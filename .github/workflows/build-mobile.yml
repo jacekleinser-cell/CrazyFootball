@@ -82,29 +82,32 @@ jobs:
 
       - name: Build iOS App & Package IPA
         run: |
-          mkdir -p build/ios artifacts Payload
+          rm -rf build/ios Payload
+          mkdir -p artifacts Payload
           if [ -d ios/App/App.xcworkspace ]; then
             xcodebuild \
               -workspace ios/App/App.xcworkspace \
               -scheme App \
               -configuration Release \
               -sdk iphoneos \
+              -destination "generic/platform=iOS" \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
               CONFIGURATION_BUILD_DIR="$(pwd)/build/ios" \
-              clean build
+              build
           else
             xcodebuild \
               -project ios/App/App.xcodeproj \
               -scheme App \
               -configuration Release \
               -sdk iphoneos \
+              -destination "generic/platform=iOS" \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
               CONFIGURATION_BUILD_DIR="$(pwd)/build/ios" \
-              clean build
+              build
           fi
 
           APP_PATH=$(find build/ios -maxdepth 3 -name "*.app" | head -n 1)
