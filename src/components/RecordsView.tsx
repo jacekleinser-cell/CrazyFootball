@@ -1,0 +1,608 @@
+import React, { useState } from 'react';
+import { ChampionshipHistory, HallOfFameEntry, LeagueAward, Player, Team, TeamStanding } from '../types';
+import { computeSeasonAwards } from '../franchise/simulation';
+import { INITIAL_HALL_OF_FAME, isPlayerHofEligible } from '../data/hallOfFame';
+import { PlayerPortrait } from './PlayerPortrait';
+import { audio } from '../utils/audio';
+import { ArrowLeft, Award, Trophy, Shield, Star } from 'lucide-react';
+
+interface RecordsViewProps {
+  teams: Team[];
+  standings?: Record<string, TeamStanding>;
+  season?: number;
+  hallOfFame?: HallOfFameEntry[];
+  history?: ChampionshipHistory[];
+  awards?: LeagueAward[];
+  userTeamId?: string;
+  initialTab?: 'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY';
+  onInductPlayer?: (player: Player, team: Team) => void;
+  onBack: () => void;
+}
+
+export const RecordsView: React.FC<RecordsViewProps> = ({
+  teams,
+  standings,
+  season = 1,
+  hallOfFame = INITIAL_HALL_OF_FAME,
+  history = [],
+  awards = [],
+  userTeamId,
+  initialTab = 'SEASON',
+  onInductPlayer,
+  onBack
+}) => {
+  const [activeTab, setActiveTab] = useState<'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY'>(initialTab);
+  const [category, setCategory] = useState<'PASSING' | 'RUSHING' | 'RECEIVING' | 'DEFENSE' | 'KICKING'>('PASSING');
+
+  const teamMap = new Map(teams.map(t => [t.id, t]));
+  const userTeam = userTeamId ? teamMap.get(userTeamId) : undefined;
+
+  const allPlayers: { player: Player; team: Team }[] = [];
+  for (const team of teams) {
+    for (const player of team.roster) {
+      allPlayers.push({ player, team });
+    }
+  }
+
+  const statMode = activeTab === 'CAREER' ? 'CAREER' : 'SEASON';
+
+  const getRankedList = () => {
+    switch (category) {
+      case 'PASSING':
+        return allPlayers
+          .filter(p => p.player.position === 'QB')
+          .sort((a, b) => {
+            const statsA = statMode === 'SEASON' ? a.player.seasonStats : a.player.careerStats;
+            const statsB = statMode === 'SEASON' ? b.player.seasonStats : b.player.careerStats;
+            return statsB.passYards - statsA.passYards;
+          });
+
+      case 'RUSHING':
+        return allPlayers
+          .filter(p => p.player.position === 'RB')
+          .sort((a, b) => {
+            const statsA = statMode === 'SEASON' ? a.player.seasonStats : a.player.careerStats;
+            const statsB = statMode === 'SEASON' ? b.player.seasonStats : b.player.careerStats;
+            return statsB.rushYards - statsA.rushYards;
+          });
+
+      case 'RECEIVING':
+        return allPlayers
+          .filter(p => p.player.position === 'WR' || p.player.position === 'TE')
+          .sort((a, b) => {
+            const statsA = statMode === 'SEASON' ? a.player.seasonStats : a.player.careerStats;
+            const statsB = statMode === 'SEASON' ? b.player.seasonStats : b.player.careerStats;
+            return statsB.recYards - statsA.recYards;
+          });
+
+      case 'DEFENSE':
+        return allPlayers
+          .filter(p => ['DE', 'LE', 'RE', 'DT', 'DT1', 'DT2', 'LB', 'CB', 'S'].includes(p.player.position))
+          .sort((a, b) => {
+            const statsA = statMode === 'SEASON' ? a.player.seasonStats : a.player.careerStats;
+            const statsB = statMode === 'SEASON' ? b.player.seasonStats : b.player.careerStats;
+            return (
+              statsB.sacks * 3 + statsB.interceptions * 4 + statsB.tacklesForLoss * 1.5 + statsB.tackles -
+              (statsA.sacks * 3 + statsA.interceptions * 4 + statsA.tacklesForLoss * 1.5 + statsA.tackles)
+            );
+          });
+
+      case 'KICKING':
+        return allPlayers
+          .filter(p => p.player.position === 'K' || p.player.position === 'P')
+          .sort((a, b) => {
+            const statsA = statMode === 'SEASON' ? a.player.seasonStats : a.player.careerStats;
+            const statsB = statMode === 'SEASON' ? b.player.seasonStats : b.player.careerStats;
+            return (
+              statsB.fgMade * 3 + statsB.puntYards * 0.02 -
+              (statsA.fgMade * 3 + statsA.puntYards * 0.02)
+            );
+          });
+    }
+  };
+
+  const liveAwardRace = computeSeasonAwards(teams, standings || {}, season);
+  const hasAnySeasonStats = allPlayers.some(
+    p => p.player.seasonStats.games > 0 || p.player.seasonStats.passYards > 0 || p.player.seasonStats.rushYards > 0
+  );
+
+  const ranked = getRankedList().slice(0, 20);
+  const inductedKeys = new Set(hallOfFame.map(h => `${h.playerName.toLowerCase()}__${h.teamId}`));
+  const eligibleUserLegends = userTeam
+    ? userTeam.roster.filter(
+        p =>
+          isPlayerHofEligible(p) &&
+          !inductedKeys.has(`${p.firstName} ${p.lastName}__${userTeam.id}`.toLowerCase())
+      )
+    : [];
+
+  return (
+    <div className="w-full max-w-6xl mx-auto flex flex-col gap-6 p-4 sm:p-6 bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              audio.playClick();
+              onBack();
+            }}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-amber-400" />
+              <h1 className="text-xl sm:text-2xl font-black font-athletic text-white">
+                HALL OF FAME &amp; LEAGUE RECORDS
+              </h1>
+            </div>
+            <div className="text-xs text-slate-400">
+              All-time legends, Crazy Bowl history &amp; statistical leaders across 32 franchises
+            </div>
+          </div>
+        </div>
+
+        {/* Mode Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+          {(
+            [
+              { id: 'SEASON', label: 'SEASON LEADERS' },
+              { id: 'CAREER', label: 'CAREER LEADERS' },
+              { id: 'HOF', label: 'HALL OF FAME' },
+              { id: 'DYNASTY', label: 'CHAMPIONS' }
+            ] as const
+          ).map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                audio.playClick();
+                setActiveTab(tab.id);
+              }}
+              className={`min-h-[38px] px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold font-athletic transition whitespace-nowrap ${
+                activeTab === tab.id ? 'bg-amber-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* HALL OF FAME TAB */}
+      {activeTab === 'HOF' && (
+        <div className="space-y-6">
+          {userTeam && eligibleUserLegends.length > 0 && onInductPlayer && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 text-amber-400" />
+                  <span className="text-[10px] font-pixel text-amber-300 uppercase">
+                    ELIGIBLE {userTeam.abbreviation} FRANCHISE LEGENDS TO HONOR
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-300">88+ OVR, 8+ Yrs, or Milestone Stats</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {eligibleUserLegends.slice(0, 6).map(p => (
+                  <div
+                    key={p.id}
+                    className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlayerPortrait portrait={p.portrait} jerseyNumber={p.number} teamColors={userTeam.colors} size={40} />
+                      <div className="min-w-0">
+                        <div className="font-bold text-xs text-white truncate">
+                          {p.firstName} {p.lastName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          {p.position} · {p.overall} OVR · {p.experience} Yrs
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        audio.playSelect();
+                        onInductPlayer(p, userTeam);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] font-athletic shrink-0 transition"
+                    >
+                      INDUCT
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Bronze/Gold Plaques Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {hallOfFame.map(entry => (
+              <div
+                key={entry.id}
+                className="p-4 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-900 to-slate-950 border-2 border-amber-500/45 shadow-xl flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <PlayerPortrait
+                      portrait={entry.portrait}
+                      jerseyNumber={entry.jerseyNumber}
+                      teamColors={entry.teamColors}
+                      size={52}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                          {entry.position} #{entry.jerseyNumber}
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded font-athletic font-bold text-[10px]"
+                          style={{ backgroundColor: entry.teamColors.primary, color: entry.teamColors.text }}
+                        >
+                          {entry.teamAbbr}
+                        </span>
+                      </div>
+                      <h3 className="font-black text-lg text-amber-200 font-athletic truncate mt-0.5">
+                        {entry.playerName}
+                      </h3>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {entry.teamName} · Class of {entry.inductedSeason}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-[9px] font-pixel text-slate-400">PEAK</div>
+                    <div className="font-mono font-black text-lg text-amber-400 tabular-nums">
+                      {entry.overallPeak}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-200 font-medium bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2">
+                  {entry.careerHighlight}
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 tabular-nums">
+                  <span>{entry.yearsPlayed} Seasons</span>
+                  <span className="text-amber-300 font-bold">
+                    {entry.championships} {entry.championships === 1 ? 'Bowl' : 'Bowls'}
+                  </span>
+                  <span className="text-emerald-300 font-bold">{entry.mvps} MVP</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* DYNASTY / CHAMPIONS TAB */}
+      {activeTab === 'DYNASTY' && (
+        <div className="space-y-5">
+          {hasAnySeasonStats && liveAwardRace.length > 0 && (
+            <div className="p-4 rounded-2xl bg-slate-900/75 border border-amber-500/35 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-pixel text-amber-400">
+                  <Star className="w-4 h-4" />
+                  <span>SEASON {season} LIVE MVP &amp; AWARDS RACE</span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400">Updated live across all 32 teams</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {liveAwardRace.map((aw, idx) => (
+                  <div
+                    key={`race-${aw.award}-${idx}`}
+                    className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-1.5"
+                  >
+                    <div className="text-[9px] font-pixel text-amber-400">
+                      {aw.award.replace(/_/g, ' ')}
+                    </div>
+                    <div className="font-bold text-xs text-white truncate">
+                      {aw.winnerName} <span className="text-amber-300">({aw.winnerTeam})</span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+                      {aw.statsSummary}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-pixel text-amber-400">
+                <Trophy className="w-4 h-4" />
+                <span>CRAZY BOWL CHAMPIONS</span>
+              </div>
+              {history.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+                  No Crazy Bowl champions recorded yet in this dynasty. Finish Season 1 Playoffs to crown your first champion!
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {[...history].reverse().map(ch => {
+                    const champ = teamMap.get(ch.championTeamId);
+                    const runner = teamMap.get(ch.runnerUpTeamId);
+                    return (
+                      <div
+                        key={ch.season}
+                        className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="px-2 py-1 rounded bg-amber-400 text-slate-950 font-pixel text-[9px] font-bold">
+                            S{ch.season}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-white truncate">
+                              {champ ? `${champ.city} ${champ.name}` : ch.championTeamId}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              def. {runner ? `${runner.city} ${runner.name}` : ch.runnerUpTeamId} · MVP: {ch.mvpName}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-mono font-black text-sm text-amber-300 tabular-nums shrink-0">
+                          {ch.championScore}-{ch.runnerUpScore}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-pixel text-sky-400">
+                <Shield className="w-4 h-4" />
+                <span>SEASON AWARDS LOG</span>
+              </div>
+              {awards.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+                  Season awards &amp; MVPs are archived at the end of every season.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {[...awards].reverse().map((aw, idx) => (
+                    <div
+                      key={`${aw.season}-${aw.award}-${idx}`}
+                      className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-pixel text-amber-400">
+                          SEASON {aw.season} · {aw.award.replace(/_/g, ' ')}
+                        </div>
+                        <div className="font-bold text-sm text-white truncate">
+                          {aw.winnerName} ({aw.winnerTeam})
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">{aw.statsSummary}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SEASON / CAREER LEADERS TABS */}
+      {(activeTab === 'SEASON' || activeTab === 'CAREER') && (
+        <>
+          {activeTab === 'SEASON' && hasAnySeasonStats && liveAwardRace[0] && (
+            <div className="p-3.5 rounded-xl bg-slate-900/80 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Star className="w-4 h-4 text-amber-400 shrink-0" />
+                <div className="text-xs truncate">
+                  <span className="font-pixel text-[10px] text-amber-400 mr-2">MVP LEADER</span>
+                  <span className="font-bold text-white">{liveAwardRace[0].winnerName}</span>
+                  <span className="text-amber-300 ml-1">({liveAwardRace[0].winnerTeam})</span>
+                  <span className="text-slate-400 font-mono ml-2 hidden sm:inline">
+                    {liveAwardRace[0].statsSummary}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  audio.playClick();
+                  setActiveTab('DYNASTY');
+                }}
+                className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 transition shrink-0"
+              >
+                Full Awards Race →
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800 w-fit">
+            {(['PASSING', 'RUSHING', 'RECEIVING', 'DEFENSE', 'KICKING'] as const).map(cat => (
+              <button
+                key={cat}
+                onClick={() => {
+                  audio.playClick();
+                  setCategory(cat);
+                }}
+                className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold font-athletic tracking-wide transition ${
+                  category === cat ? 'bg-amber-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+            <table className="w-full text-left text-xs tabular-nums">
+              <thead className="bg-slate-900 text-slate-400 font-pixel uppercase text-[10px] tracking-wider border-b border-slate-800">
+                <tr>
+                  <th className="py-3 px-4">RANK</th>
+                  <th className="py-3 px-4">PLAYER</th>
+                  <th className="py-3 px-4">TEAM</th>
+                  {category === 'PASSING' && (
+                    <>
+                      <th className="py-3 px-4 text-center">YARDS</th>
+                      <th className="py-3 px-4 text-center">TDS</th>
+                      <th className="py-3 px-4 text-center">CMP / ATT</th>
+                      <th className="py-3 px-4 text-center">INTS</th>
+                    </>
+                  )}
+                  {category === 'RUSHING' && (
+                    <>
+                      <th className="py-3 px-4 text-center">YARDS</th>
+                      <th className="py-3 px-4 text-center">TDS</th>
+                      <th className="py-3 px-4 text-center">CARRIES</th>
+                      <th className="py-3 px-4 text-center">AVG</th>
+                    </>
+                  )}
+                  {category === 'RECEIVING' && (
+                    <>
+                      <th className="py-3 px-4 text-center">YARDS</th>
+                      <th className="py-3 px-4 text-center">TDS</th>
+                      <th className="py-3 px-4 text-center">RECEPTIONS</th>
+                      <th className="py-3 px-4 text-center">AVG</th>
+                    </>
+                  )}
+                  {category === 'DEFENSE' && (
+                    <>
+                      <th className="py-3 px-4 text-center">TACKLES</th>
+                      <th className="py-3 px-4 text-center">TFL</th>
+                      <th className="py-3 px-4 text-center">SACKS</th>
+                      <th className="py-3 px-4 text-center">INTS</th>
+                      <th className="py-3 px-4 text-center">FF</th>
+                    </>
+                  )}
+                  {category === 'KICKING' && (
+                    <>
+                      <th className="py-3 px-4 text-center">FG MADE / ATT</th>
+                      <th className="py-3 px-4 text-center">FG %</th>
+                      <th className="py-3 px-4 text-center">PUNTS</th>
+                      <th className="py-3 px-4 text-center">PUNT AVG</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {ranked.map((item, idx) => {
+                  const stats = statMode === 'SEASON' ? item.player.seasonStats : item.player.careerStats;
+                  return (
+                    <tr key={item.player.id} className="hover:bg-slate-800/50 transition">
+                      <td className="py-3 px-4 font-mono font-bold">
+                        <span
+                          className={`px-2 py-0.5 rounded text-xs ${
+                            idx === 0 ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-white text-sm">
+                          {item.player.firstName} {item.player.lastName}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {item.player.position} · Age {item.player.age}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="font-bold font-athletic text-slate-300">
+                          {item.team.city} {item.team.name}
+                        </span>
+                      </td>
+
+                      {category === 'PASSING' && (
+                        <>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-amber-400 text-sm">
+                            {stats.passYards}
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-emerald-400">
+                            {stats.passTds}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-300">
+                            {stats.passCompletions} / {stats.passAttempts}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-rose-400">
+                            {stats.interceptionsThrown}
+                          </td>
+                        </>
+                      )}
+
+                      {category === 'RUSHING' && (
+                        <>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-amber-400 text-sm">
+                            {stats.rushYards}
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-emerald-400">
+                            {stats.rushTds}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-300">
+                            {stats.rushCarries}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-400">
+                            {stats.rushCarries > 0 ? (stats.rushYards / stats.rushCarries).toFixed(1) : '0.0'}
+                          </td>
+                        </>
+                      )}
+
+                      {category === 'RECEIVING' && (
+                        <>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-amber-400 text-sm">
+                            {stats.recYards}
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-emerald-400">
+                            {stats.recTds}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-300">
+                            {stats.receptions}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-400">
+                            {stats.receptions > 0 ? (stats.recYards / stats.receptions).toFixed(1) : '0.0'}
+                          </td>
+                        </>
+                      )}
+
+                      {category === 'DEFENSE' && (
+                        <>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-amber-400 text-sm">
+                            {stats.tackles}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-300">
+                            {stats.tacklesForLoss}
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-emerald-400">
+                            {stats.sacks}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-sky-400">
+                            {stats.interceptions}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-400">
+                            {stats.forcedFumbles}
+                          </td>
+                        </>
+                      )}
+
+                      {category === 'KICKING' && (
+                        <>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-amber-400 text-sm">
+                            {stats.fgMade} / {stats.fgAttempts}
+                          </td>
+                          <td className="py-3 px-4 text-center font-bold font-mono text-emerald-400">
+                            {stats.fgAttempts > 0 ? `${Math.round((stats.fgMade / stats.fgAttempts) * 100)}%` : '0%'}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-300">
+                            {stats.punts}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono text-slate-400">
+                            {stats.punts > 0 ? (stats.puntYards / stats.punts).toFixed(1) : '0.0'}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};

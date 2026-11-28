@@ -1,0 +1,6 @@
+{
+  "name": "CRAZYFOOTBALL",
+  "description": "CRAZYFOOTBALL: Build your team. Own the field. Become a legend. A complete, polished retro American football video game and deep franchise simulator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1419 @@
+# MASTER DEVELOPMENT PROMPT: BUILD GRIDIRON LEGENDS
+## A Complete Retro American Football Game Application
+
+You are an elite game development team consisting of senior game designers, gameplay programmers, UI/UX designers, pixel artists, simulation engineers, audio designers, and QA engineers.
+
+Your assignment is to DESIGN, BUILD, TEST, AND FINISH a complete, highly polished retro American football game application called **GRIDIRON LEGENDS**.
+
+This must be a fully functional, genuinely enjoyable game — not a prototype, mockup, static interface, or collection of nonfunctional screens.
+
+The game should capture the addictive gameplay loop, simplicity, depth, replayability, and team-management experience associated with games like Retro Bowl while creating its own original identity.
+
+Do not copy Retro Bowl's copyrighted artwork, branding, source code, exact interface, characters, or assets. Build an original game with comparable feature depth.
+
+---
+
+# 1. CORE VISION
+
+Create a retro-style American football game where players can:
+
+- Create and manage their own football franchise.
+- Play actual American football matches.
+- Control offensive plays.
+- Pass, run, tackle, and score touchdowns.
+- Recruit and draft new players.
+- Trade players.
+- Manage contracts and salaries.
+- Upgrade facilities.
+- Manage team morale.
+- Handle injuries.
+- Build a championship-winning team.
+- Play through multiple seasons.
+- Compete in playoffs and championships.
+- Customize their franchise.
+- Develop players throughout their careers.
+- Experience a living football universe.
+
+The game must combine two experiences:
+
+1. Arcade-style American football gameplay.
+2. Deep football franchise management.
+
+Both must be equally important.
+
+The game should be easy to learn but difficult to master.
+
+---
+
+# 2. PLATFORM AND APPLICATION REQUIREMENTS
+
+Build this as a REAL APPLICATION.
+
+The project must have:
+
+- A proper application structure.
+- A polished loading screen.
+- A main menu.
+- Persistent save data.
+- Multiple playable game modes.
+- Settings.
+- Audio controls.
+- Graphics settings where applicable.
+- Controller and keyboard support.
+- Mouse support.
+- Responsive UI.
+- Proper window resizing.
+- Full-screen support.
+- Offline single-player support.
+- Automatic saving.
+- Manual save functionality.
+- Error handling.
+
+The game should run smoothly on ordinary Windows computers.
+
+Prioritize performance and lightweight graphics.
+
+If the existing project already has a framework, inspect it and work with its existing architecture unless there is a compelling technical reason to change it.
+
+Do not unnecessarily rewrite working systems.
+
+---
+
+# 3. VISUAL DESIGN AND PIXEL ART
+
+The visual identity is extremely important.
+
+Create an authentic retro football atmosphere.
+
+Visual requirements:
+
+- Detailed pixel-art football players.
+- Pixel-art stadiums.
+- Animated crowds.
+- Pixel-art football fields.
+- Retro scoreboards.
+- Animated touchdowns.
+- Pixel-art menus.
+- Retro player portraits.
+- Animated football movement.
+- Retro weather effects.
+- Retro uniforms.
+- Classic sports-game typography.
+
+Use a consistent pixel-art rendering style.
+
+The game must look intentionally designed, not like a modern website with pixelated fonts.
+
+### Color palette
+
+Use a coordinated palette:
+
+- Deep navy.
+- Stadium green.
+- Cream white.
+- Retro gold.
+- Dark charcoal.
+- Orange football accents.
+- Team-specific colors.
+
+### Animation
+
+Include:
+
+- Player running animations.
+- Walking animations.
+- Throwing animations.
+- Catching animations.
+- Tackling animations.
+- Diving animations.
+- Touchdown celebrations.
+- Crowd reactions.
+- Referee animations.
+- Football flight animations.
+- Scoreboard transitions.
+
+Every major action should have visual feedback.
+
+---
+
+# 4. MAIN MENU
+
+Create a professional retro-style main menu.
+
+Include:
+
+- PLAY
+- CONTINUE CAREER
+- NEW CAREER
+- QUICK MATCH
+- FRANCHISE
+- TEAM MANAGEMENT
+- LEAGUE
+- STATISTICS
+- CUSTOMIZATION
+- SETTINGS
+- CREDITS
+
+The menu should feature:
+
+- Animated stadium background.
+- Pixel-art football players.
+- Stadium lights.
+- Moving crowd details.
+- Atmospheric background music.
+- Smooth menu transitions.
+
+The Continue Career button must load the user's existing career.
+
+If there is no saved career, show an appropriate message.
+
+---
+
+# 5. GAME MODES
+
+Implement the following fully functional game modes.
+
+## A. Career Mode
+
+This is the primary game mode.
+
+The player takes control of a football franchise and attempts to build a dynasty.
+
+Career mode must include:
+
+- Multiple seasons.
+- Regular-season schedules.
+- Playoff qualification.
+- Playoff brackets.
+- Championship games.
+- Team records.
+- Player development.
+- Draft classes.
+- Free agency.
+- Player contracts.
+- Team finances.
+- Coaching decisions.
+- Franchise history.
+- Season awards.
+- Career statistics.
+
+The career must continue indefinitely across seasons.
+
+Results must persist when the application closes.
+
+## B. Quick Match
+
+Allow players to immediately start a football game.
+
+Options:
+
+- Select home team.
+- Select away team.
+- Select difficulty.
+- Select quarter length.
+- Select weather.
+- Select stadium.
+- Select uniform.
+- Start match.
+
+Provide a playable match against AI-controlled opponents.
+
+## C. Exhibition Mode
+
+Allow players to create custom matchups without affecting their career.
+
+## D. Franchise Mode
+
+Give players access to the complete team-management experience.
+
+## E. Practice Mode
+
+Allow players to learn:
+
+- Passing.
+- Running.
+- Receiving.
+- Offensive positioning.
+- Defensive positioning.
+- Timing.
+- Play selection.
+
+Provide tutorial challenges and performance feedback.
+
+---
+
+# 6. FOOTBALL GAMEPLAY ENGINE
+
+THIS IS THE MOST IMPORTANT PART OF THE PROJECT.
+
+The football gameplay must be genuinely playable.
+
+Do not simulate the entire match using random numbers.
+
+Implement an actual football gameplay engine with player movement, ball physics, collision detection, player AI, and football rules.
+
+## Field
+
+Build a recognizable American football field.
+
+Include:
+
+- 100 yards of playing field.
+- End zones.
+- Yard lines.
+- Five-yard markings.
+- Yard numbers.
+- Sidelines.
+- First-down markers.
+- Line of scrimmage.
+- Goalposts.
+- Scoreboard.
+
+The camera should follow the action.
+
+## Offensive Gameplay
+
+Implement:
+
+- Quarterback control.
+- Passing.
+- Running.
+- Receiving.
+- Blocking.
+- Hand-offs.
+- Scrambling.
+- Player movement.
+- Touchdowns.
+- Field goals.
+- Extra points.
+- Two-point conversions.
+- Punts.
+
+### Passing system
+
+Create a responsive passing mechanic.
+
+The player should:
+
+1. Start a play.
+2. Control the quarterback.
+3. Identify eligible receivers.
+4. Aim toward a receiver.
+5. Select throw power.
+6. Release the football.
+7. Watch the football travel.
+8. Have the receiver attempt a catch.
+
+Include:
+
+- Short passes.
+- Medium passes.
+- Deep passes.
+- Bullet passes.
+- Lob passes.
+- Interceptions.
+- Incomplete passes.
+- Deflections.
+- Catch animations.
+
+Passing should require skill.
+
+Implement ball trajectory and reasonable flight times.
+
+Receiver routes should include:
+
+- Go routes.
+- Slants.
+- Outs.
+- Ins.
+- Posts.
+- Corners.
+- Hitches.
+- Screens.
+- Crossers.
+
+## Running system
+
+Allow players to:
+
+- Run forward.
+- Change direction.
+- Accelerate.
+- Sprint.
+- Juke.
+- Spin.
+- Stiff-arm.
+- Dive.
+- Slide where appropriate.
+- Break tackles.
+
+Running backs should have individual attributes.
+
+## Defensive Gameplay
+
+Create AI-controlled defensive opponents.
+
+Include:
+
+- Defensive linemen.
+- Linebackers.
+- Cornerbacks.
+- Safeties.
+- Tackling.
+- Pass rushing.
+- Coverage.
+- Interceptions.
+- Defensive touchdowns.
+- Forced fumbles.
+- Sacks.
+
+Defenders should react intelligently to the ball and offensive players.
+
+Create multiple defensive formations.
+
+## Football Physics
+
+Implement:
+
+- Ball velocity.
+- Ball trajectory.
+- Player momentum.
+- Acceleration.
+- Collision detection.
+- Tackling interactions.
+- Catch detection.
+- Boundary detection.
+
+Physics should feel responsive and believable while preserving the arcade experience.
+
+---
+
+# 7. COMPLETE FOOTBALL RULES
+
+Implement authentic American football rules.
+
+Include:
+
+- Four quarters.
+- Game clock.
+- Play clock.
+- Four downs.
+- Ten yards for a first down.
+- Touchdowns.
+- Extra points.
+- Two-point conversions.
+- Field goals.
+- Safeties.
+- Punts.
+- Kickoffs.
+- Overtime.
+- Halftime.
+- Timeouts.
+- Possession changes.
+- Turnovers.
+- Interceptions.
+- Fumbles.
+- Incomplete passes.
+- Out-of-bounds plays.
+- Touchbacks.
+
+Include penalties:
+
+- Holding.
+- False start.
+- Offside.
+- Pass interference.
+- Roughing the passer.
+- Delay of game.
+- Illegal formation.
+
+Penalties should affect the game correctly.
+
+The scoreboard must update immediately.
+
+The game must correctly track:
+
+- Down.
+- Distance.
+- Ball position.
+- Possession.
+- Time remaining.
+- Score.
+- Quarter.
+- Timeouts.
+
+---
+
+# 8. PLAYER ROSTER AND ATTRIBUTES
+
+Every player must have their own identity and statistics.
+
+Create the following positions:
+
+OFFENSE:
+- QB
+- RB
+- WR
+- TE
+- OL
+
+DEFENSE:
+- DE
+- DT
+- LB
+- CB
+- S
+
+SPECIAL TEAMS:
+- K
+- P
+
+Every player should have:
+
+- First name.
+- Last name.
+- Unique player ID.
+- Age.
+- Position.
+- Overall rating.
+- Potential.
+- Experience.
+- Contract.
+- Salary.
+- Morale.
+- Stamina.
+- Injury status.
+- Career statistics.
+- Player portrait.
+- Jersey number.
+
+### Attributes
+
+Quarterback:
+- Throwing power.
+- Accuracy.
+- Passing vision.
+- Mobility.
+- Awareness.
+
+Running back:
+- Speed.
+- Acceleration.
+- Agility.
+- Strength.
+- Ball security.
+
+Wide receiver:
+- Speed.
+- Catching.
+- Route running.
+- Agility.
+- Jumping.
+
+Offensive line:
+- Blocking.
+- Strength.
+- Awareness.
+- Pass protection.
+
+Defensive players:
+- Tackling.
+- Speed.
+- Strength.
+- Coverage.
+- Awareness.
+- Pass rushing.
+
+Kicker:
+- Kick power.
+- Accuracy.
+
+Player ratings should directly influence gameplay.
+
+A highly rated quarterback should generally perform better than a poorly rated quarterback, but should not be guaranteed success.
+
+---
+
+# 9. TEAM MANAGEMENT
+
+Create a detailed team management system.
+
+Players should be able to:
+
+- View the entire roster.
+- Change the starting lineup.
+- Change player positions where appropriate.
+- Bench players.
+- Release players.
+- Trade players.
+- Sign free agents.
+- Review contracts.
+- Manage the salary cap.
+- View injuries.
+- Review player development.
+
+Include a roster screen with player portraits and ratings.
+
+Allow selecting individual players to open a detailed profile.
+
+---
+
+# 10. PLAYER DRAFT SYSTEM
+
+Create a complete draft system.
+
+Include:
+
+- Multiple draft rounds.
+- Generated draft prospects.
+- Prospect rankings.
+- Position filters.
+- Player scouting.
+- Draft potential.
+- Player attributes.
+- Draft selections.
+- Draft history.
+
+Prospects should have varying potential and abilities.
+
+Allow users to scout players before selecting them.
+
+Generate new draft classes each season.
+
+Make draft decisions meaningful.
+
+---
+
+# 11. TRADING AND FREE AGENCY
+
+Implement a functional player marketplace.
+
+### Trading
+
+Allow players to:
+
+- Select players to trade.
+- Receive trade offers.
+- Trade for players.
+- Trade draft picks.
+- Evaluate trade value.
+
+AI teams should make reasonable offers.
+
+### Free Agency
+
+Include:
+
+- Available players.
+- Asking salaries.
+- Contract lengths.
+- Player ratings.
+- Player potential.
+- Position filters.
+- Signing negotiations.
+
+Teams should have limited financial resources.
+
+---
+
+# 12. COACHING SYSTEM
+
+Create a coaching system.
+
+Include:
+
+- Head coach.
+- Offensive coordinator.
+- Defensive coordinator.
+- Special teams coach.
+
+Coaches should have attributes and experience.
+
+Allow users to hire and fire coaches.
+
+Coaching upgrades should influence:
+
+- Player development.
+- Offensive effectiveness.
+- Defensive effectiveness.
+- Injury recovery.
+- Team morale.
+
+Include coaching decisions and staff management.
+
+---
+
+# 13. TEAM MORALE AND MEDIA
+
+Create a dynamic team morale system.
+
+Morale should be affected by:
+
+- Winning.
+- Losing.
+- Player performance.
+- Playing time.
+- Contract negotiations.
+- Team chemistry.
+- Coaching decisions.
+- Press conferences.
+
+Include media interactions.
+
+Examples:
+
+- Respond to questions about a losing streak.
+- Praise a player.
+- Defend a player.
+- Discuss upcoming opponents.
+- Respond after a championship win.
+
+Choices should influence morale and team relationships.
+
+---
+
+# 14. INJURY SYSTEM
+
+Implement realistic but arcade-friendly injuries.
+
+Include:
+
+- Minor injuries.
+- Moderate injuries.
+- Severe injuries.
+- Recovery times.
+- Injury reports.
+- Player availability.
+- Injury risk.
+- Medical staff upgrades.
+
+Injuries should influence roster decisions.
+
+Never allow an injured unavailable player to appear in active gameplay.
+
+---
+
+# 15. STADIUM AND FACILITY UPGRADES
+
+Allow players to improve their franchise.
+
+Upgradeable facilities:
+
+- Stadium.
+- Training facilities.
+- Medical facilities.
+- Recruitment facilities.
+- Team headquarters.
+
+Upgrades should have meaningful gameplay effects.
+
+Stadium upgrades should improve atmosphere and franchise revenue.
+
+Training upgrades should improve development.
+
+Medical upgrades should improve recovery.
+
+Recruitment upgrades should improve scouting.
+
+---
+
+# 16. LEAGUE AND SEASON SYSTEM
+
+Create a complete fictional professional football league.
+
+Include:
+
+- Multiple divisions.
+- Multiple conferences.
+- Unique teams.
+- Team logos.
+- Team colors.
+- Team uniforms.
+- Team rosters.
+- Team records.
+- Weekly schedules.
+
+Generate a complete season schedule.
+
+Implement standings based on wins and losses.
+
+Include tiebreakers.
+
+Allow users to view:
+
+- League standings.
+- Upcoming games.
+- Previous results.
+- Team records.
+- Playoff qualification.
+- Playoff brackets.
+
+The league must progress correctly from week to week.
+
+Other teams must play their matches even when the user is not controlling them.
+
+Their results should be simulated using team strength, player quality, and reasonable variance.
+
+---
+
+# 17. PLAYOFFS AND CHAMPIONSHIP
+
+Implement a complete postseason.
+
+Include:
+
+- Playoff qualification.
+- Seeding.
+- Bracket generation.
+- Elimination games.
+- Conference championships.
+- Grand championship.
+
+Create a special championship presentation.
+
+Include:
+
+- Championship introduction.
+- Stadium atmosphere.
+- Special scoreboard.
+- Trophy presentation.
+- Player celebration.
+- Championship history.
+- Season awards.
+
+Winning a championship should feel rewarding.
+
+---
+
+# 18. STATISTICS AND RECORDS
+
+Track comprehensive statistics.
+
+### Player statistics
+
+Quarterbacks:
+- Passing yards.
+- Passing touchdowns.
+- Completions.
+- Attempts.
+- Interceptions.
+- Completion percentage.
+
+Running backs:
+- Carries.
+- Rushing yards.
+- Rushing touchdowns.
+- Yards per carry.
+
+Receivers:
+- Receptions.
+- Receiving yards.
+- Receiving touchdowns.
+- Drops.
+
+Defense:
+- Tackles.
+- Sacks.
+- Interceptions.
+- Forced fumbles.
+- Fumble recoveries.
+- Defensive touchdowns.
+
+Special teams:
+- Field goals.
+- Field goal percentage.
+- Punts.
+- Punt average.
+
+### Team statistics
+
+- Points scored.
+- Points allowed.
+- Offensive yards.
+- Defensive yards.
+- Turnovers.
+- Wins.
+- Losses.
+- Championships.
+
+Include:
+
+- Season statistics.
+- Career statistics.
+- League leaders.
+- Franchise records.
+- All-time records.
+- Player awards.
+
+Statistics must be calculated from actual game events rather than randomly generated display values.
+
+---
+
+# 19. PLAYER DEVELOPMENT AND AGING
+
+Players should develop over time.
+
+Include:
+
+- Experience progression.
+- Attribute improvement.
+- Potential limits.
+- Age-related decline.
+- Retirement.
+- Player career histories.
+
+Young players should generally have more development potential.
+
+Older players may decline.
+
+Allow users to develop players through training.
+
+Make player progression meaningful and balanced.
+
+---
+
+# 20. UNIFORM AND FRANCHISE CUSTOMIZATION
+
+Allow users to customize:
+
+- Team name.
+- Team abbreviation.
+- Team logo.
+- Primary color.
+- Secondary color.
+- Helmet color.
+- Jersey color.
+- Pants color.
+- Socks.
+- Jersey numbers.
+- Stadium name.
+
+Include multiple uniform styles.
+
+Allow home and away uniforms.
+
+Provide a live preview.
+
+Create an original logo editor using shapes and available pixel-art graphics.
+
+Do not use real professional team logos or copyrighted branding.
+
+---
+
+# 21. WEATHER AND STADIUM CONDITIONS
+
+Add changing game environments.
+
+Weather conditions:
+
+- Sunny.
+- Cloudy.
+- Rain.
+- Snow.
+- Wind.
+- Night games.
+
+Weather must influence gameplay.
+
+For example:
+
+- Rain can make catching more difficult.
+- Snow can affect visibility.
+- Wind can influence kicks and long passes.
+- Stadium conditions can affect atmosphere.
+
+Add different stadium environments.
+
+---
+
+# 22. DIFFICULTY AND GAME SETTINGS
+
+Include:
+
+- Rookie.
+- Easy.
+- Normal.
+- Hard.
+- Expert.
+
+Allow users to adjust:
+
+- Quarter length.
+- Game speed.
+- Passing difficulty.
+- Defensive difficulty.
+- AI intelligence.
+- Weather frequency.
+- Injuries.
+- Rules.
+
+Difficulty should affect the AI and gameplay fairly.
+
+Do not make higher difficulty simply increase random interceptions.
+
+---
+
+# 23. CONTROLS
+
+Support keyboard, mouse, and game controllers.
+
+Provide a customizable control menu.
+
+Example keyboard controls:
+
+- WASD / Arrow keys: Movement.
+- Mouse: Aim passes.
+- Space: Throw / confirm action.
+- Shift: Sprint.
+- E: Juke.
+- Q: Spin.
+- Ctrl: Dive.
+- Escape: Pause.
+
+Controls must be responsive.
+
+Allow remapping.
+
+Provide clear tutorials.
+
+---
+
+# 24. AUDIO AND SOUND EFFECTS
+
+Create a complete sound system.
+
+Include:
+
+- Retro background music.
+- Stadium ambience.
+- Crowd reactions.
+- Whistles.
+- Football sounds.
+- Running sounds.
+- Tackling sounds.
+- Catch sounds.
+- Touchdown music.
+- Menu sounds.
+- Championship music.
+
+Allow users to independently control:
+
+- Music volume.
+- Sound effects volume.
+- Crowd volume.
+
+Include mute options.
+
+Use original or properly licensed audio.
+
+---
+
+# 25. USER INTERFACE
+
+The UI must look like a real premium retro sports game.
+
+Design every screen consistently.
+
+Required screens:
+
+1. Loading screen.
+2. Main menu.
+3. Career selection.
+4. Team selection.
+5. Team management.
+6. Roster.
+7. Player profiles.
+8. Match preparation.
+9. Live gameplay.
+10. Pause menu.
+11. Halftime.
+12. Match results.
+13. League standings.
+14. Schedule.
+15. Draft.
+16. Free agency.
+17. Trading.
+18. Coaching.
+19. Facilities.
+20. Statistics.
+21. Playoffs.
+22. Championship.
+23. Customization.
+24. Settings.
+
+Every button must work.
+
+Every screen must be connected to the correct game systems.
+
+No decorative buttons that do nothing.
+
+---
+
+# 26. SAVE SYSTEM
+
+Implement reliable local save functionality.
+
+Save:
+
+- Career progress.
+- Current season.
+- Team information.
+- Player rosters.
+- Player statistics.
+- League standings.
+- Schedule.
+- Draft history.
+- Financial information.
+- Coaches.
+- Injuries.
+- Stadium upgrades.
+- Settings.
+- Customization.
+- Career history.
+
+Requirements:
+
+- Automatic saving.
+- Manual saving.
+- Save validation.
+- Backup saves.
+- Recovery from corrupted saves.
+- Multiple save slots.
+- New career functionality.
+- Delete career confirmation.
+
+Never overwrite an existing career without confirmation.
+
+---
+
+# 27. AI OPPONENT SYSTEM
+
+The AI must make intelligent football decisions.
+
+Offensive AI:
+
+- Select appropriate plays.
+- Read defensive positioning.
+- Decide when to pass.
+- Decide when to run.
+- Manage fourth downs.
+- Manage clock situations.
+
+Defensive AI:
+
+- Cover receivers.
+- Rush the quarterback.
+- React to passes.
+- Pursue ball carriers.
+- Defend the end zone.
+- Adjust to offensive formations.
+
+Franchise AI:
+
+- Draft players.
+- Sign free agents.
+- Trade players.
+- Manage rosters.
+- Develop prospects.
+- Make coaching changes.
+
+Teams should have individual identities and strengths.
+
+---
+
+# 28. GAMEPLAY FEEDBACK AND PRESENTATION
+
+Add satisfying game presentation.
+
+Include:
+
+- Touchdown celebrations.
+- First-down notifications.
+- Interception announcements.
+- Sack notifications.
+- Big-play camera effects.
+- Scoreboard animations.
+- Halftime summaries.
+- Postgame summaries.
+- Player of the game.
+- Championship celebrations.
+
+The player should always understand what happened and why.
+
+---
+
+# 29. OPTIONAL ADVANCED FEATURES
+
+Build these after the core game works.
+
+- Historical season records.
+- Hall of Fame.
+- Career achievements.
+- Unlockable uniforms.
+- Unlockable stadium themes.
+- Special tournaments.
+- Custom leagues.
+- Custom teams.
+- Fantasy-style player challenges.
+- Daily challenges.
+- Local multiplayer.
+- Online multiplayer architecture for future expansion.
+- Cloud save architecture for future expansion.
+
+Do not let optional features delay the completion of core gameplay.
+
+---
+
+# 30. TECHNICAL ARCHITECTURE
+
+Build a maintainable, modular application.
+
+Separate systems into modules:
+
+- Game engine.
+- Physics engine.
+- Player controller.
+- Football rules engine.
+- Match simulation.
+- AI engine.
+- Player database.
+- Team management.
+- League management.
+- Career management.
+- Draft system.
+- Trading system.
+- Coaching system.
+- Statistics engine.
+- Save system.
+- Audio system.
+- UI system.
+- Customization system.
+
+Use strongly typed data structures where supported.
+
+Avoid giant files containing the entire game.
+
+Use reusable components.
+
+Keep game logic separate from UI.
+
+Use deterministic logic where possible for reproducible simulation and debugging.
+
+Handle errors properly.
+
+Avoid unnecessary dependencies.
+
+Optimize rendering and memory usage.
+
+---
+
+# 31. DEVELOPMENT PHASES
+
+Do not attempt to fake completion by creating every screen at once.
+
+Build and verify the game in phases.
+
+### PHASE 1 — Foundation
+
+- Inspect the project.
+- Establish architecture.
+- Create game state.
+- Create save system.
+- Build main menu.
+- Build settings.
+- Create original pixel-art visual direction.
+
+### PHASE 2 — Playable Football
+
+- Create field.
+- Create player movement.
+- Implement quarterback.
+- Implement receivers.
+- Implement throwing.
+- Implement catching.
+- Implement running.
+- Implement defenders.
+- Implement tackling.
+- Implement scoring.
+- Implement game clock and downs.
+
+At the end of this phase, a complete match must be playable.
+
+### PHASE 3 — Football Rules
+
+- Implement all scoring.
+- Implement possession.
+- Implement penalties.
+- Implement kickoffs.
+- Implement punts.
+- Implement field goals.
+- Implement overtime.
+
+Test all rule situations.
+
+### PHASE 4 — Franchise Management
+
+- Create teams.
+- Create players.
+- Implement rosters.
+- Implement contracts.
+- Implement trading.
+- Implement free agency.
+- Implement coaching.
+- Implement injuries.
+- Implement morale.
+
+### PHASE 5 — Career Mode
+
+- Implement league.
+- Generate schedules.
+- Simulate other teams.
+- Implement standings.
+- Implement playoffs.
+- Implement championships.
+- Implement multiple seasons.
+
+### PHASE 6 — Progression
+
+- Implement draft.
+- Implement player development.
+- Implement aging.
+- Implement retirement.
+- Implement career records.
+
+### PHASE 7 — Presentation
+
+- Complete pixel-art assets.
+- Add animations.
+- Add sound.
+- Add stadium environments.
+- Polish UI.
+- Add celebrations.
+
+### PHASE 8 — Testing and Release
+
+- Test every game mode.
+- Test all buttons.
+- Test saving.
+- Test loading.
+- Test gameplay.
+- Test AI.
+- Test career progression.
+- Test different screen sizes.
+- Fix all crashes.
+- Fix all major bugs.
+- Build the final application.
+
+---
+
+# 32. MANDATORY TESTING
+
+Do not claim a feature works just because its screen exists.
+
+Test the actual functionality.
+
+Required tests:
+
+- Start a new career.
+- Load an existing career.
+- Complete a football game.
+- Score a touchdown.
+- Complete a pass.
+- Throw an interception.
+- Perform a successful run.
+- Complete a field goal.
+- Handle a turnover.
+- Advance the game clock.
+- Advance downs.
+- Finish a season.
+- Generate standings.
+- Enter playoffs.
+- Win a championship.
+- Draft a player.
+- Sign a free agent.
+- Complete a trade.
+- Upgrade a facility.
+- Save and reload.
+- Simulate another team's game.
+- Progress into another season.
+
+Fix discovered issues before moving on.
+
+---
+
+# 33. QUALITY REQUIREMENTS
+
+The final game must satisfy these requirements:
+
+- Fully playable.
+- Visually consistent.
+- Smooth animations.
+- Responsive controls.
+- Functional game AI.
+- Accurate football scoring.
+- Working football rules.
+- Meaningful player attributes.
+- Working team management.
+- Functional career progression.
+- Persistent save data.
+- No broken navigation.
+- No placeholder functionality.
+- No fake statistics.
+- No nonfunctional buttons.
+- No unfinished critical screens.
+
+Prioritize fun and responsiveness over unnecessary complexity.
+
+Make the first match enjoyable within seconds of opening the game.
+
+---
+
+# 34. FINAL DEVELOPMENT INSTRUCTIONS
+
+You are responsible for actually building this application.
+
+Do not respond with a plan and stop.
+
+Do not simply describe what needs to be implemented.
+
+Inspect the existing project first.
+
+Then implement the application directly in the project files.
+
+Preserve existing working functionality.
+
+Do not delete files or rewrite architecture without a good reason.
+
+Work in manageable phases and verify each phase before continuing.
+
+If a feature is too large, implement a functional version first and improve it afterward.
+
+Never create fake functionality to make a progress report look better.
+
+If a feature is incomplete, explicitly identify it.
+
+After implementation:
+
+1. Run the application.
+2. Run all available tests.
+3. Build the production application.
+4. Fix build errors.
+5. Fix runtime errors.
+6. Verify that all critical gameplay systems work.
+7. Provide a detailed completion report.
+
+The final deliverable must be a working, installable application, not merely a website preview.
+
+If the selected framework supports packaging, produce the appropriate Windows application installer or executable.
+
+---
+
+# FINAL GOAL
+
+Deliver a complete retro American football experience that combines addictive arcade football gameplay with deep franchise management.
+
+Players should be able to start with a weak franchise, build their roster, develop young players, make difficult management decisions, compete against rival teams, reach the playoffs, win championships, and create a football dynasty.
+
+The game should feel nostalgic, exciting, challenging, rewarding, and highly replayable.
+
+**BUILD THE ACTUAL GAME. DO NOT STOP AT THE DESIGN OR PROTOTYPE STAGE.**

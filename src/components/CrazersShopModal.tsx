@@ -1,0 +1,980 @@
+import React, { useMemo, useState } from 'react';
+import { CareerSaveData, Player, Position } from '../types';
+import { calculateOverall, calculateQbMaxThrowYards, generatePlayer } from '../data/teams';
+import { audio } from '../utils/audio';
+import {
+  Zap,
+  X,
+  UserPlus,
+  DollarSign,
+  Sparkles,
+  TrendingUp,
+  Users,
+  ShoppingBag,
+  Crosshair,
+  ShieldCheck,
+  HeartPulse,
+  Award,
+  Building2,
+  Unlock,
+  Flame
+} from 'lucide-react';
+
+interface CrazersShopModalProps {
+  crazers: number;
+  careerData: CareerSaveData | null;
+  onSpendCrazers: (cost: number) => boolean;
+  onUpdateCareer: (updated: CareerSaveData) => void;
+  onOpenRoster?: () => void;
+  onOpenFreeAgency?: () => void;
+  onClose: () => void;
+}
+
+type ShopCategory = 'ALL' | 'PLAYERS' | 'UPGRADES' | 'FRANCHISE' | 'GEAR';
+
+export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
+  crazers,
+  careerData,
+  onSpendCrazers,
+  onUpdateCareer,
+  onOpenRoster,
+  onOpenFreeAgency,
+  onClose
+}) => {
+  const [category, setCategory] = useState<ShopCategory>('ALL');
+  const [notice, setNotice] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const userTeam = careerData?.teams.find(t => t.id === careerData.userTeamId) || null;
+  const currentPayroll = userTeam ? userTeam.roster.reduce((sum, p) => sum + p.contractSalary, 0) : 0;
+  const capSpace = userTeam ? userTeam.salaryCap - currentPayroll : 0;
+
+  const defaultPlayerId = useMemo(() => {
+    if (!userTeam || userTeam.roster.length === 0) return '';
+    const qb = userTeam.roster.find(p => p.position === 'QB');
+    return (qb || userTeam.roster[0]).id;
+  }, [userTeam]);
+
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
+  const activePlayer: Player | null = useMemo(() => {
+    if (!userTeam || userTeam.roster.length === 0) return null;
+    return (
+      userTeam.roster.find(p => p.id === (selectedPlayerId || defaultPlayerId)) ||
+      userTeam.roster[0]
+    );
+  }, [userTeam, selectedPlayerId, defaultPlayerId]);
+
+  const updateActiveTeam = (updater: (team: NonNullable<typeof userTeam>) => NonNullable<typeof userTeam>) => {
+    if (!careerData || !userTeam) return;
+    const nextTeam = updater(userTeam);
+    const updatedTeams = careerData.teams.map(t => (t.id === nextTeam.id ? nextTeam : t));
+    onUpdateCareer({ ...careerData, teams: updatedTeams });
+  };
+
+  const requireCareer = (): boolean => {
+    if (!careerData || !userTeam) {
+      audio.playClick();
+      setNotice({
+        text: 'Load or start a Career Franchise first to deliver shop items directly to your club.',
+        type: 'error'
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const handleBuyPlayerPack = (
+    cost: number,
+    minOvr: number,
+    maxOvr: number,
+    positions: Position[],
+    packName: string
+  ) => {
+    if (!requireCareer() || !userTeam) return;
+
+    const pos = positions[Math.floor(Math.random() * positions.length)];
+    const tier = minOvr + Math.floor(Math.random() * (maxOvr - minOvr + 1));
+    const generated = generatePlayer(pos, tier);
+    const star: Player = {
+      ...generated,
+      contractYears: 3,
+      upgradesUsed: 0,
+      maxUpgrades: 5
+    };
+
+    if (star.contractSalary > capSpace) {
+      audio.playClick();
+      setNotice({
+        text: `Not enough Salary Cap Space! This ${star.position} needs $${star.contractSalary}M Cap Space ($${capSpace.toFixed(1)}M open). Grab +$15M Cap Relief below!`,
+        type: 'error'
+      });
+      return;
+    }
+
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+
+    updateActiveTeam(team => ({
+      ...team,
+      roster: [star, ...team.roster]
+    }));
+
+    audio.playSelect();
+    setNotice({
+      text: `${packName}: Signed #${star.number} ${star.firstName} ${star.lastName} (${star.position}, ${star.overall} OVR · $${star.contractSalary}M Cap) to ${userTeam.name}!`,
+      type: 'success'
+    });
+  };
+
+  const handleTrainPlayer = (mode: 'QB_ARM' | 'SPEED_AGILITY' | 'ALL_ATTRS') => {
+    if (!requireCareer() || !activePlayer) return;
+    const cost = mode === 'ALL_ATTRS' ? 85 : mode === 'QB_ARM' ? 75 : 55;
+    const used = activePlayer.upgradesUsed ?? 0;
+    const limit = activePlayer.maxUpgrades ?? 5;
+
+    if (mode === 'QB_ARM' && activePlayer.position !== 'QB') {
+      audio.playClick();
+      setNotice({ text: 'Select a QB (like QB1) above to run the Arm Cannon Clinic!', type: 'error' });
+      return;
+    }
+    if (used >= limit) {
+      audio.playClick();
+      setNotice({
+        text: `Drawing Limit reached (${used}/${limit}) for ${activePlayer.firstName} ${activePlayer.lastName}. Unlock +1 Slot below!`,
+        type: 'error'
+      });
+      return;
+    }
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+
+    const clamp99 = (v: number) => Math.min(99, v);
+    const attrs = { ...activePlayer.attributes };
+    if (mode === 'QB_ARM') {
+      attrs.throwPower = clamp99((attrs.throwPower ?? 75) + 4);
+      attrs.throwAccuracy = clamp99((attrs.throwAccuracy ?? 75) + 3);
+      attrs.vision = clamp99((attrs.vision ?? 75) + 2);
+    } else if (mode === 'ALL_ATTRS') {
+      (Object.keys(attrs) as (keyof typeof attrs)[]).forEach(k => {
+        const val = attrs[k];
+        if (typeof val === 'number') {
+          attrs[k] = clamp99(val + 2);
+        }
+      });
+    } else {
+      attrs.speed = clamp99(attrs.speed + 3);
+      attrs.agility = clamp99(attrs.agility + 3);
+      attrs.stamina = clamp99(attrs.stamina + 2);
+      if (activePlayer.position === 'QB') {
+        attrs.mobility = clamp99((attrs.mobility ?? 72) + 3);
+      }
+    }
+
+    const calculated = calculateOverall(activePlayer.position, attrs);
+    const nextOverall = Math.min(99, Math.max(activePlayer.overall + (mode === 'ALL_ATTRS' ? 2 : 1), calculated));
+    const upgraded: Player = {
+      ...activePlayer,
+      overall: nextOverall,
+      potential: Math.max(activePlayer.potential, nextOverall),
+      attributes: attrs,
+      upgradesUsed: used + 1,
+      maxUpgrades: limit
+    };
+
+    updateActiveTeam(team => ({
+      ...team,
+      roster: team.roster.map(p => (p.id === upgraded.id ? upgraded : p))
+    }));
+    audio.playSelect();
+
+    if (mode === 'QB_ARM') {
+      const nextLimit = calculateQbMaxThrowYards(attrs.throwPower ?? 75, 100);
+      setNotice({
+        text: `${upgraded.firstName} ${upgraded.lastName}: ${attrs.throwPower} THP · Throw Limit now ${nextLimit} YDS (${nextOverall} OVR)!`,
+        type: 'success'
+      });
+    } else if (mode === 'ALL_ATTRS') {
+      setNotice({
+        text: `Full-Attribute Clinic complete! +2 to ALL attributes on ${upgraded.firstName} ${upgraded.lastName} (${nextOverall} OVR)!`,
+        type: 'success'
+      });
+    } else {
+      setNotice({
+        text: `${upgraded.firstName} ${upgraded.lastName} boosted to ${attrs.speed} SPD / ${attrs.agility} AGI / ${attrs.stamina} STA (${nextOverall} OVR)!`,
+        type: 'success'
+      });
+    }
+  };
+
+  const handleUnlockDrawingLimit = () => {
+    if (!requireCareer() || !activePlayer) return;
+    const cost = 110;
+    const currentMax = activePlayer.maxUpgrades ?? 5;
+    if (currentMax >= 8) {
+      audio.playClick();
+      setNotice({
+        text: `${activePlayer.firstName} ${activePlayer.lastName} is already at the maximum 8 Drawing Limit slots!`,
+        type: 'error'
+      });
+      return;
+    }
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+
+    const nextMax = currentMax + 1;
+    updateActiveTeam(team => ({
+      ...team,
+      roster: team.roster.map(p => (p.id === activePlayer.id ? { ...p, maxUpgrades: nextMax } : p))
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Unlocked +1 Drawing Limit slot for ${activePlayer.firstName} ${activePlayer.lastName} (now ${nextMax} max upgrades)!`,
+      type: 'success'
+    });
+  };
+
+  const handleTeamConditioning = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 70;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      roster: team.roster.map(p => ({
+        ...p,
+        attributes: {
+          ...p.attributes,
+          stamina: Math.min(99, p.attributes.stamina + 3),
+          awareness: Math.min(99, p.attributes.awareness + 2),
+          ...(p.attributes.jumping !== undefined ? { jumping: Math.min(99, p.attributes.jumping + 2) } : {})
+        }
+      }))
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Team Conditioning Surge complete! All ${userTeam.roster.length} players gained +3 Stamina, +2 Awareness & +2 Jumping!`,
+      type: 'success'
+    });
+  };
+
+  const handleMedicalRehab = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 50;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    let healedCount = 0;
+    updateActiveTeam(team => ({
+      ...team,
+      roster: team.roster.map(p => {
+        if (p.injuryStatus) healedCount++;
+        return { ...p, injuryStatus: undefined, morale: Math.min(100, p.morale + 6) };
+      })
+    }));
+    audio.playSelect();
+    setNotice({
+      text: healedCount > 0
+        ? `Cleared ${healedCount} injury(s) & restored team health +6% morale!`
+        : `Roster recovery complete! Every player gained +6% morale!`,
+      type: 'success'
+    });
+  };
+
+  const handleCapRelief = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 130;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      salaryCap: team.salaryCap + 15
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Expanded ${userTeam.name} Salary Cap by +$15M! New Cap: $${userTeam.salaryCap + 15}M!`,
+      type: 'success'
+    });
+  };
+
+  const handleBuyBudgetBoost = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 85;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      budget: team.budget + 20
+    }));
+    audio.playSelect();
+    setNotice({ text: `Added +$20M Franchise Capital to ${userTeam.name}!`, type: 'success' });
+  };
+
+  const handleBuyDraftPick = () => {
+    if (!requireCareer() || !careerData || !userTeam) return;
+    const cost = 165;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      draftPicks: [
+        {
+          id: `pick-shop-${Date.now()}`,
+          round: 1,
+          year: careerData.season + (careerData.phase === 'DRAFT' ? 0 : 1),
+          originalTeamId: team.id
+        },
+        ...team.draftPicks
+      ]
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Acquired an extra 1st-Round Draft Pick for ${userTeam.name}!`,
+      type: 'success'
+    });
+  };
+
+  const handleFacilityFastTrack = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 115;
+    const keys = ['training', 'medical', 'scouting', 'stadium', 'headquarters'] as const;
+    const lowest = keys.find(k => userTeam.facilities[k] < 5);
+    if (!lowest) {
+      audio.playClick();
+      setNotice({ text: `All ${userTeam.name} facilities are already maxed at Lv. 5!`, type: 'error' });
+      return;
+    }
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    const nextLv = Math.min(5, userTeam.facilities[lowest] + 1);
+    updateActiveTeam(team => ({
+      ...team,
+      facilities: {
+        ...team.facilities,
+        [lowest]: nextLv
+      }
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Upgraded ${lowest.toUpperCase()} Facility to Lv. ${nextLv}!`,
+      type: 'success'
+    });
+  };
+
+  const handleBuyMoraleBoost = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 60;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      fanApproval: Math.min(100, team.fanApproval + 12),
+      chemistry: Math.min(100, (team.chemistry || 80) + 12),
+      roster: team.roster.map(p => ({ ...p, morale: Math.min(100, p.morale + 12) }))
+    }));
+    audio.playSelect();
+    setNotice({ text: `Boosted ${userTeam.name} Chemistry, Fan Approval & Player Morale by +12%!`, type: 'success' });
+  };
+
+  const handleEquipPlayerDrip = () => {
+    if (!requireCareer() || !activePlayer) return;
+    const cost = 40;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      roster: team.roster.map(p =>
+        p.id === activePlayer.id
+          ? {
+              ...p,
+              morale: Math.min(100, p.morale + 5),
+              equipment: {
+                ...p.equipment,
+                visor: true,
+                helmetStripe: true,
+                gloves: true,
+                armSleeves: true,
+                socksStyle: 'HIGH'
+              }
+            }
+          : p
+      )
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Equipped Pro Visor, Gloves, Sleeves & High Socks on ${activePlayer.firstName} ${activePlayer.lastName}!`,
+      type: 'success'
+    });
+  };
+
+  const handleTeamSwagKit = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 65;
+    if (!onSpendCrazers(cost)) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
+    updateActiveTeam(team => ({
+      ...team,
+      fanApproval: Math.min(100, team.fanApproval + 8),
+      roster: team.roster.map(p => ({
+        ...p,
+        equipment: {
+          ...p.equipment,
+          helmetStripe: true,
+          gloves: true,
+          socksStyle: 'HIGH'
+        }
+      }))
+    }));
+    audio.playSelect();
+    setNotice({
+      text: `Equipped Game-Day Swag Uniform Kit across ${userTeam.name} (+8% Fan Approval)!`,
+      type: 'success'
+    });
+  };
+
+  const showSection = (sec: Exclude<ShopCategory, 'ALL'>) => category === 'ALL' || category === sec;
+
+  return (
+    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50">
+      <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <ShoppingBag className="w-5 h-5 text-amber-400" />
+            <div>
+              <h2 className="text-xl font-black font-athletic text-white">CRAZERS EXCHANGE SHOP</h2>
+              <div className="text-xs text-slate-400">
+                Sign players, boost QB arm range, unlock upgrades &amp; expand cap space
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {userTeam && (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono tabular-nums">
+                Cap: <strong className={capSpace > 0 ? 'text-emerald-400' : 'text-rose-400'}>${capSpace.toFixed(1)}M</strong>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs font-mono font-bold text-amber-300">
+              <Zap className="w-4 h-4 text-amber-400" />
+              <span>{crazers} CRAZERS</span>
+            </div>
+            <button
+              onClick={() => { audio.playClick(); onClose(); }}
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+              aria-label="Close Shop"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(['ALL', 'PLAYERS', 'UPGRADES', 'FRANCHISE', 'GEAR'] as ShopCategory[]).map(tab => (
+            <button
+              key={tab}
+              onClick={() => { audio.playClick(); setCategory(tab); }}
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black font-athletic tracking-wider transition whitespace-nowrap ${
+                category === tab
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        {notice && (
+          <div className={`px-4 py-2.5 rounded-xl border text-xs font-bold ${
+            notice.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+          }`}>
+            {notice.text}
+          </div>
+        )}
+
+        {/* Active Target Player Selector for Upgrades & Gear */}
+        {userTeam && activePlayer && (category === 'ALL' || category === 'UPGRADES' || category === 'GEAR') && (
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-[10px] font-pixel text-amber-400 uppercase">TRAINING &amp; GEAR TARGET</div>
+              <div className="text-xs text-slate-300 font-semibold truncate">
+                #{activePlayer.number} {activePlayer.firstName} {activePlayer.lastName} · {activePlayer.position} · {activePlayer.overall} OVR
+                {activePlayer.position === 'QB' && (
+                  <span className="text-amber-300 font-mono">
+                    {' '}· Throw Limit {calculateQbMaxThrowYards(activePlayer.attributes.throwPower ?? 75, 100)} YDS
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-400 font-mono">
+                Drawing Limit: {activePlayer.upgradesUsed ?? 0}/{activePlayer.maxUpgrades ?? 5}
+              </div>
+            </div>
+
+            <select
+              value={activePlayer.id}
+              onChange={e => { audio.playClick(); setSelectedPlayerId(e.target.value); }}
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white outline-none"
+            >
+              {userTeam.roster.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.position} · #{p.number} {p.firstName[0]}. {p.lastName} ({p.overall} OVR)
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {!userTeam && (
+          <div className="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300">
+            Load or start a Career Franchise to deliver purchased players, QB clinics &amp; cap boosts directly to your club. You earn Crazers in Quick Match, Franchise &amp; Practice Drills!
+          </div>
+        )}
+
+        {/* Shop Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {showSection('PLAYERS') && (
+            <>
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
+                    <UserPlus className="w-4 h-4" />
+                    <span>ROOKIE PROSPECT PACK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Affordable 76–82 OVR high-upside prospect at a skill or defense spot (low Cap hit).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 90}
+                  onClick={() => handleBuyPlayerPack(90, 76, 82, ['RB', 'WR', 'TE', 'LB', 'CB'], 'Rookie Prospect Pack')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 90 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-orange-400 font-athletic font-black text-base">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>TRENCHES ENFORCER PACK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Sign an 82–88 OVR Offensive Lineman or Pass Rusher to win the line of scrimmage.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 120}
+                  onClick={() => handleBuyPlayerPack(120, 82, 88, ['LT', 'LG', 'C', 'RG', 'RT', 'DE', 'DT'], 'Trenches Enforcer Pack')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 120 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-sky-400 font-athletic font-black text-base">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>SHUTDOWN SECONDARY PACK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Add an 82–89 OVR ball-hawk Cornerback, Safety, or Linebacker (uses Cap Space).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 130}
+                  onClick={() => handleBuyPlayerPack(130, 82, 89, ['CB', 'S', 'LB'], 'Shutdown Secondary Pack')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 130 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-400 font-athletic font-black text-base">
+                    <UserPlus className="w-4 h-4" />
+                    <span>STAR PLAYER PACK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Sign a newly scouted 83–90 OVR impact player directly to your roster (uses Cap Space).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 140}
+                  onClick={() => handleBuyPlayerPack(140, 83, 90, ['RB', 'WR', 'TE', 'DE', 'LB', 'CB', 'S'], 'Star Player Pack')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 140 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-indigo-500/35 flex flex-col justify-between gap-3 sm:col-span-2">
+                <div>
+                  <div className="flex items-center gap-2 text-indigo-400 font-athletic font-black text-base">
+                    <Sparkles className="w-4 h-4" />
+                    <span>FRANCHISE LEGEND PACK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Acquire an elite 88–94 OVR offensive superstar (QB, WR, or RB) — uses real Salary Cap space.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 195}
+                  onClick={() => handleBuyPlayerPack(195, 88, 94, ['QB', 'WR', 'RB'], 'Franchise Legend Pack')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 195 CRAZERS</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {showSection('UPGRADES') && (
+            <>
+              <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/35 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-400 font-athletic font-black text-base">
+                    <Crosshair className="w-4 h-4" />
+                    <span>QB ARM CANNON CLINIC</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    +4 Throw Power, +3 Accuracy &amp; +2 Vision on selected QB — extends live Throwing Limit YDS!
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 75}
+                  onClick={() => handleTrainPlayer('QB_ARM')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>TRAIN QB FOR 75 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-cyan-400 font-athletic font-black text-base">
+                    <Flame className="w-4 h-4" />
+                    <span>SPEED, AGILITY &amp; STAMINA CAMP</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    +3 Speed, +3 Agility &amp; +2 Stamina (+3 Mobility on QB) for the selected player above.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 55}
+                  onClick={() => handleTrainPlayer('SPEED_AGILITY')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>TRAIN FOR 55 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/35 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
+                    <Sparkles className="w-4 h-4" />
+                    <span>ALL-ATTRIBUTE LEVEL-UP CLINIC</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    +2 to EVERY attribute on the selected player (Speed, Stamina, Awareness, Jumping &amp; Skills).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 85}
+                  onClick={() => handleTrainPlayer('ALL_ATTRS')}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>LEVEL UP ALL FOR 85 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-violet-400 font-athletic font-black text-base">
+                    <Unlock className="w-4 h-4" />
+                    <span>+1 DRAWING LIMIT SLOT</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Expand the selected player's Drawing Limit by +1 upgrade slot (from 5 up to max 8!).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 110}
+                  onClick={handleUnlockDrawingLimit}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>UNLOCK FOR 110 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
+                    <TrendingUp className="w-4 h-4" />
+                    <span>TEAM CONDITIONING SURGE</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    +3 Stamina, +2 Awareness &amp; +2 Jumping across every player on your active roster.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 70}
+                  onClick={handleTeamConditioning}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BOOST TEAM FOR 70 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3 sm:col-span-2">
+                <div>
+                  <div className="flex items-center gap-2 text-rose-400 font-athletic font-black text-base">
+                    <HeartPulse className="w-4 h-4" />
+                    <span>MEDICAL REHAB EXPRESS</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Instantly heal all active roster injuries and restore +6% Morale across the locker room.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 50}
+                  onClick={handleMedicalRehab}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>HEAL ROSTER FOR 50 CRAZERS</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {showSection('FRANCHISE') && (
+            <>
+              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/35 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
+                    <DollarSign className="w-4 h-4" />
+                    <span>+$15M SALARY CAP RELIEF</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Permanently raise your club's Salary Cap by +$15M to fit more stars &amp; legends.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 130}
+                  onClick={handleCapRelief}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 130 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-300 font-athletic font-black text-base">
+                    <DollarSign className="w-4 h-4" />
+                    <span>+$20M CAPITAL INJECTION</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Convert Crazers into +$20M team budget for stadium &amp; facility construction.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 85}
+                  onClick={handleBuyBudgetBoost}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 85 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-300 font-athletic font-black text-base">
+                    <Award className="w-4 h-4" />
+                    <span>1ST-ROUND DRAFT PICK</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Acquire an extra 1st-Round Draft Pick for your upcoming Draft war room.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 165}
+                  onClick={handleBuyDraftPick}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 165 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-indigo-300 font-athletic font-black text-base">
+                    <Building2 className="w-4 h-4" />
+                    <span>FACILITY FAST-TRACK (+1 LV)</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Immediately upgrade your lowest stadium, training, medical, or scouting facility by +1 Level.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 115}
+                  onClick={handleFacilityFastTrack}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>UPGRADE FOR 115 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3 sm:col-span-2">
+                <div>
+                  <div className="flex items-center gap-2 text-sky-400 font-athletic font-black text-base">
+                    <TrendingUp className="w-4 h-4" />
+                    <span>CHEMISTRY &amp; HYPE SURGE</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Boost Team Chemistry, Fan Approval, and every player's Morale by +12%.
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 60}
+                  onClick={handleBuyMoraleBoost}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>BUY FOR 60 CRAZERS</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {showSection('GEAR') && (
+            <>
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-amber-300 font-athletic font-black text-base">
+                    <Sparkles className="w-4 h-4" />
+                    <span>PRO VISOR &amp; CHROME DRIP</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Equip tinted visor, helmet stripe, gloves, sleeves &amp; high socks on selected player (+5% Morale).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 40}
+                  onClick={handleEquipPlayerDrip}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>EQUIP FOR 40 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-pink-400 font-athletic font-black text-base">
+                    <Sparkles className="w-4 h-4" />
+                    <span>TEAM SWAG UNIFORM KIT</span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Outfit the entire squad with helmet stripes, pro gloves &amp; high socks (+8% Fan Approval).
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 65}
+                  onClick={handleTeamSwagKit}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-40 text-white font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>OUTFIT FOR 65 CRAZERS</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Direct Links to Roster Upgrades & Free Agency */}
+        {userTeam && (onOpenRoster || onOpenFreeAgency) && (
+          <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-slate-400">
+              Manage individual player upgrades &amp; free agent signings:
+            </div>
+            <div className="flex items-center gap-2">
+              {onOpenRoster && (
+                <button
+                  onClick={() => { audio.playSelect(); onClose(); onOpenRoster(); }}
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs font-athletic flex items-center gap-1.5"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>ROSTER STUDIO</span>
+                </button>
+              )}
+              {onOpenFreeAgency && (
+                <button
+                  onClick={() => { audio.playSelect(); onClose(); onOpenFreeAgency(); }}
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-xs font-athletic flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>FREE AGENCY</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

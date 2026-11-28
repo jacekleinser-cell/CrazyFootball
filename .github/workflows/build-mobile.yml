@@ -1,0 +1,123 @@
+name: Build CRAZYFOOTBALL APK & IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: node scripts/build-mobile.mjs --platform=android --skip-build
+
+      - name: Build Android APK (Debug / Sideloadable)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/CRAZYFOOTBALL-Android.apk
+
+      - name: Upload CRAZYFOOTBALL-Android.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-Android-APK
+          path: artifacts/CRAZYFOOTBALL-Android.apk
+          retention-days: 30
+
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: node scripts/build-mobile.mjs --platform=ios --skip-build
+
+      - name: Install CocoaPods if Podfile present
+        run: |
+          if [ -f ios/App/Podfile ]; then
+            cd ios/App && pod install
+          fi
+
+      - name: Build iOS App & Package IPA
+        run: |
+          mkdir -p build/ios artifacts Payload
+          if [ -d ios/App/App.xcworkspace ]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              CONFIGURATION_BUILD_DIR="$(pwd)/build/ios" \
+              clean build
+          else
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              CONFIGURATION_BUILD_DIR="$(pwd)/build/ios" \
+              clean build
+          fi
+
+          APP_PATH=$(find build/ios -maxdepth 3 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: Built .app bundle not found"
+            exit 1
+          fi
+          cp -R "$APP_PATH" Payload/
+          zip -r -y artifacts/CRAZYFOOTBALL-iOS.ipa Payload
+
+      - name: Upload CRAZYFOOTBALL-iOS.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-iOS-IPA
+          path: artifacts/CRAZYFOOTBALL-iOS.ipa
+          retention-days: 30

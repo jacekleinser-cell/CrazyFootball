@@ -1,0 +1,415 @@
+export type Position = 
+  | 'QB' | 'RB' | 'WR' | 'TE' | 'OL'
+  | 'LT' | 'LG' | 'C' | 'RG' | 'RT'
+  | 'DE' | 'DT' | 'LB' | 'CB' | 'S'
+  | 'K' | 'P';
+
+export type PositionCategory = 'OFFENSE' | 'DEFENSE' | 'SPECIAL';
+
+export type BodyType = 'AGILE' | 'BALANCED' | 'TALL_LEAN' | 'POWER_BUILD' | 'HEAVY_LINEMAN';
+
+export type PlayerPersonality =
+  | 'Natural Leader'
+  | 'Competitive'
+  | 'Quiet Professional'
+  | 'Team Player'
+  | 'Ambitious Rookie'
+  | 'Veteran Leader'
+  | 'Inconsistent Performer';
+
+export type StadiumType =
+  | 'CLASSIC_OUTDOOR'
+  | 'MODERN_DOME'
+  | 'SMALL_TOWN'
+  | 'CHAMPIONSHIP_COLISEUM'
+  | 'SNOW_COLISEUM';
+
+export interface PlayerEquipment {
+  helmetStripe: boolean;
+  visor: boolean;
+  gloves: boolean;
+  armSleeves: boolean;
+  socksStyle: 'HIGH' | 'LOW';
+  cleatColor: string;
+}
+
+export interface PlayerAttributes {
+  // Common ratings
+  speed: number;       // 1 - 99
+  strength: number;    // 1 - 99
+  agility: number;     // 1 - 99
+  awareness: number;   // 1 - 99
+  stamina: number;     // 1 - 99
+  
+  // QB ratings
+  throwPower?: number;
+  throwAccuracy?: number;
+  vision?: number;
+  mobility?: number;
+
+  // Skill positions (RB, WR, TE)
+  carrying?: number;
+  catching?: number;
+  routeRunning?: number;
+  jumping?: number;
+
+  // Linemen (OL, LT, LG, C, RG, RT, DE, DT)
+  passBlock?: number;
+  runBlock?: number;
+  passRush?: number;
+  runDefense?: number;
+
+  // Defense (LB, CB, S)
+  tackling?: number;
+  coverage?: number;
+
+  // Kicker / Punter
+  kickPower?: number;
+  kickAccuracy?: number;
+}
+
+export interface PlayerStats {
+  games: number;
+  // Passing
+  passYards: number;
+  passTds: number;
+  passAttempts: number;
+  passCompletions: number;
+  interceptionsThrown: number;
+  sacksTaken: number;
+  
+  // Rushing
+  rushCarries: number;
+  rushYards: number;
+  rushTds: number;
+  fumbles: number;
+  
+  // Receiving
+  receptions: number;
+  recYards: number;
+  recTds: number;
+  targets: number;
+  drops: number;
+
+  // Defense
+  tackles: number;
+  tacklesForLoss: number;
+  sacks: number;
+  interceptions: number;
+  forcedFumbles: number;
+  defensiveTds: number;
+
+  // Special Teams
+  fgMade: number;
+  fgAttempts: number;
+  punts: number;
+  puntYards: number;
+}
+
+export interface PlayerPortrait {
+  skinTone: number; // 0 - 4
+  hairColor: string;
+  hairStyle: number; // 0 - 5
+  facialHair: number; // 0 - 4
+}
+
+export interface Player {
+  id: string;
+  firstName: string;
+  lastName: string;
+  position: Position;
+  age: number;
+  height: string;     // e.g. "6'2\""
+  weight: number;     // lbs
+  bodyType: BodyType;
+  experience: number; // years in league
+  number: number;
+  overall: number;    // calculated 40 - 99
+  potential: number;  // 50 - 99
+  contractYears: number;
+  contractSalary: number; // in millions e.g. 12.5
+  morale: number;     // 0 - 100
+  personality: PlayerPersonality;
+  equipment: PlayerEquipment;
+  injuryStatus?: {
+    type: string;
+    weeksRemaining: number;
+  };
+  portrait: PlayerPortrait;
+  attributes: PlayerAttributes;
+  seasonStats: PlayerStats;
+  careerStats: PlayerStats;
+  upgradesUsed?: number;
+  maxUpgrades?: number;
+  isBenched?: boolean;
+}
+
+export const MAX_ROSTER_SIZE = 24;
+
+export interface TeamColors {
+  primary: string;
+  secondary: string;
+  accent: string;
+  helmet: string;
+  jersey: string;
+  pants: string;
+  socks: string;
+  text: string;
+}
+
+export interface FacilityLevels {
+  stadium: number;    // 1 - 5
+  training: number;   // 1 - 5
+  medical: number;    // 1 - 5
+  scouting: number;   // 1 - 5
+  headquarters: number; // 1 - 5
+}
+
+export interface Coach {
+  id: string;
+  name: string;
+  role: 'HEAD_COACH' | 'OFFENSIVE_COORD' | 'DEFENSIVE_COORD' | 'SPECIAL_TEAMS';
+  rating: number; // 1 - 5 stars
+  perk: string;
+  salary: number; // millions
+}
+
+export interface DraftPick {
+  id?: string;
+  round: number;
+  year: number;
+  originalTeamId?: string;
+}
+
+export type BallStyle =
+  | 'CLASSIC'
+  | 'RETRO_STRIPE'
+  | 'NEON_NIGHT'
+  | 'CHAMPIONSHIP_GOLD'
+  | 'SNOW_GRIP';
+
+export type UniformStyle = 'PRIMARY' | 'AWAY_WHITE' | 'ALTERNATE' | 'COLOR_RUSH';
+
+export type GameplanType = 'BALANCED' | 'AIR_RAID' | 'GROUND_POUND' | 'BLITZ_HEAVY' | 'PREVENT_SHELL';
+
+export interface PreGameConfig {
+  ballStyle: BallStyle;
+  homeUniform: UniformStyle;
+  awayUniform: UniformStyle;
+  weather: WeatherType;
+  gameplan?: GameplanType;
+}
+
+export interface Team {
+  id: string;
+  city: string;
+  name: string;
+  abbreviation: string;
+  conference: 'AFC' | 'NFC';
+  division: 'EAST' | 'NORTH' | 'SOUTH' | 'WEST';
+  stadiumName: string;
+  stadiumType: StadiumType;
+  colors: TeamColors;
+  logoIcon: string;
+  fanApproval: number; // 0 - 100
+  chemistry: number;   // 0 - 100
+  budget: number;      // in millions
+  salaryCap: number;   // default 200 ($200M)
+  facilities: FacilityLevels;
+  coaches: Coach[];
+  roster: Player[];
+  draftPicks: DraftPick[];
+}
+
+export interface GameScheduleMatch {
+  id: string;
+  week: number;
+  homeTeamId: string;
+  awayTeamId: string;
+  isPlayed: boolean;
+  homeScore?: number;
+  awayScore?: number;
+  isPlayoff?: boolean;
+  playoffRound?: 'WILD_CARD' | 'DIVISIONAL' | 'CONFERENCE' | 'CRAZY_BOWL';
+}
+
+export interface TeamStanding {
+  teamId: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  streak: number; // positive for wins, negative for losses
+  divisionWins: number;
+  divisionLosses: number;
+  confWins: number;
+  confLosses: number;
+}
+
+export interface LeagueAward {
+  season: number;
+  award: 'MVP' | 'OPOY' | 'DPOY' | 'ROOKIE_OF_YEAR' | 'COACH_OF_YEAR';
+  winnerName: string;
+  winnerTeam: string;
+  statsSummary: string;
+}
+
+export interface ChampionshipHistory {
+  season: number;
+  championTeamId: string;
+  runnerUpTeamId: string;
+  championScore: number;
+  runnerUpScore: number;
+  mvpName: string;
+}
+
+export interface HallOfFameEntry {
+  id: string;
+  playerName: string;
+  position: Position;
+  teamId: string;
+  teamName: string;
+  teamAbbr: string;
+  teamColors: TeamColors;
+  inductedSeason: number;
+  yearsPlayed: number;
+  championships: number;
+  mvps: number;
+  portrait: PlayerPortrait;
+  jerseyNumber: number;
+  overallPeak: number;
+  careerHighlight: string;
+  careerStats: PlayerStats;
+}
+
+export interface RivalryRecord {
+  key: string;
+  teamAId: string;
+  teamBId: string;
+  rivalryName: string;
+  trophyName: string;
+  intensity: number; // 1 - 100
+  winsA: number;
+  winsB: number;
+  ties: number;
+  lastWinnerId?: string;
+  lastScore?: string;
+}
+
+export type WeatherType = 'CLEAR' | 'CLOUDY' | 'RAIN' | 'SNOW' | 'WINDY' | 'NIGHT' | 'FOG';
+
+export type FieldCondition = 'DRY_TURF' | 'DAMP' | 'WET_SLIPPERY' | 'MUDDY' | 'FROZEN' | 'MISTY';
+
+export interface MatchEnvironmentState {
+  fieldCondition: FieldCondition;
+  fogDensity: number;        // 0.0 - 0.85
+  rainIntensity: number;     // 0.0 - 1.0
+  windSpeedMph: number;      // 0 - 25
+  windDirection: -1 | 1;     // crosswind (-1 topward, +1 bottomward)
+  windAlongX: number;        // -1.0 (headwind) to +1.0 (tailwind)
+  turfGrip: number;          // 0.76 - 1.0
+  visibilityPct: number;     // 40 - 100
+  lightningFlash: number;    // 0.0 - 1.0 brief storm flash
+  ballFocusPctX?: number;    // 0 - 100 viewport focus X for fog cutout
+  ballFocusPctY?: number;    // 0 - 100 viewport focus Y for fog cutout
+}
+
+export type GameDifficulty = 'Rookie' | 'Pro' | 'All-Star' | 'Legend' | 'Easy' | 'Normal' | 'Hard' | 'Expert';
+
+export interface GameSettings {
+  difficulty: GameDifficulty;
+  quarterLength: number; // minutes: 1, 2, 3, 5
+  soundVolume: number;   // 0 - 100
+  musicVolume: number;   // 0 - 100
+  crowdVolume: number;   // 0 - 100
+  weatherFrequency: 'Low' | 'Normal' | 'High';
+  crtFilter: boolean;
+  showPassGuide: boolean;
+  onScreenControls: boolean;
+  gameSpeed: number;     // 1.0, 1.25, 1.5
+  cpuDefenseOdds?: number;  // 60 - 140 (100 = default)
+  cpuOffenseOdds?: number;  // 60 - 140 (100 = default)
+  leagueParityOdds?: number; // 60 - 140 (100 = default)
+}
+
+export interface CareerSaveData {
+  version: number;
+  slotId: number;
+  userTeamId: string;
+  coachName: string;
+  crazers?: number;
+  practiceState?: {
+    week: number;
+    repsUsed: number;
+    playerXp: Record<string, number>;
+  };
+  season: number;
+  week: number; // 0=Season-Start Draft, 1 to 18 Regular Season, 19=WildCard, 20=Divisional, 21=Conf, 22=CrazyBowl, 23=Offseason
+  phase: 'REGULAR_SEASON' | 'PLAYOFFS' | 'CHAMPIONSHIP' | 'OFFSEASON' | 'DRAFT';
+  teams: Team[];
+  schedule: GameScheduleMatch[];
+  standings: Record<string, TeamStanding>;
+  history: ChampionshipHistory[];
+  awards: LeagueAward[];
+  hallOfFame?: HallOfFameEntry[];
+  rivalries?: Record<string, RivalryRecord>;
+  inProgressMatch?: {
+    matchId: string;
+    week: number;
+    homeTeamId: string;
+    awayTeamId: string;
+    isPlayoff?: boolean;
+  };
+  recentNews?: {
+    id: string;
+    week: number;
+    category: 'INJURY' | 'RECOVERY' | 'UPSET' | 'MILESTONE';
+    text: string;
+  }[];
+  settings: GameSettings;
+  createdAt: string;
+  lastPlayedAt: string;
+}
+
+export type PlayRouteType = 
+  | 'STREAK'
+  | 'SLANT'
+  | 'OUT'
+  | 'IN'
+  | 'POST'
+  | 'CORNER'
+  | 'CURL'
+  | 'HITCH'
+  | 'COMEBACK'
+  | 'WHEEL'
+  | 'SEAM'
+  | 'SCREEN'
+  | 'DRAG'
+  | 'FADE'
+  | 'DIG'
+  | 'FLAT'
+  | 'CUSTOM';
+
+export interface CustomRouteOffset {
+  dx: number; // pixel offset from receiver start X
+  dy: number; // pixel offset from receiver start Y
+}
+
+export interface OffensivePlay {
+  id: string;
+  name: string;
+  type: 'PASS' | 'RUN';
+  formation: 'SHOTGUN' | 'I_FORMATION' | 'SINGLEBACK';
+  description: string;
+  routes: {
+    receiverIndex: number;
+    route: PlayRouteType;
+  }[];
+  customWaypoints?: Record<number, CustomRouteOffset[]>;
+  isRunLeft?: boolean;
+  isRunInside?: boolean;
+  isQbBootleg?: boolean;
+}
+
+export type TrainingFocus = 'PASSING' | 'SPEED' | 'STRENGTH' | 'CATCHING' | 'DEFENSE' | 'TACTICAL';
