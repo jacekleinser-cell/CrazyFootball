@@ -2,6 +2,7 @@ import { Team, GameScheduleMatch, TeamStanding, CareerSaveData } from '../types'
 import { generatePlayer } from '../data/teams';
 import { INITIAL_HALL_OF_FAME, isPlayerHofEligible, buildHofEntry } from '../data/hallOfFame';
 import { computeSeasonAwards } from './simulation';
+import { formatPlayerName } from '../utils/storage';
 
 export function initializeStandings(teams: Team[]): Record<string, TeamStanding> {
   const standings: Record<string, TeamStanding> = {};
@@ -424,7 +425,7 @@ export function advancePlayoffOrSeasonState(career: CareerSaveData): CareerSaveD
               runnerUpTeamId,
               championScore,
               runnerUpScore,
-              mvpName: mvpPlayer ? `${mvpPlayer.firstName} ${mvpPlayer.lastName}` : 'Team MVP'
+              mvpName: mvpPlayer ? formatPlayerName(mvpPlayer) : 'Team MVP'
             }
           ];
 

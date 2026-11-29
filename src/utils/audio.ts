@@ -318,8 +318,8 @@ class SoundSystem {
     osc2.stop(now + duration + 0.02);
   }
 
-  // Natural Football Throw (pure air swoosh, no synth laser beep)
-  public playThrow() {
+  // Natural Football Throw (crisp spiral air-whistle on pinpoint darts, subtle flutter on wobble throws)
+  public playThrow(quality: 'PINPOINT' | 'NORMAL' | 'WOBBLE' = 'NORMAL') {
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.sfxVol <= 0 || !this.pinkNoiseBuffer) return;
 
@@ -329,21 +329,37 @@ class SoundSystem {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
+    const peakFreq = quality === 'PINPOINT' ? 1480 : quality === 'WOBBLE' ? 880 : 1150;
     filter.frequency.setValueAtTime(360, now);
-    filter.frequency.exponentialRampToValueAtTime(1150, now + 0.06);
-    filter.frequency.exponentialRampToValueAtTime(380, now + 0.16);
-    filter.Q.setValueAtTime(1.9, now);
+    filter.frequency.exponentialRampToValueAtTime(peakFreq, now + 0.055);
+    filter.frequency.exponentialRampToValueAtTime(360, now + 0.17);
+    filter.Q.setValueAtTime(quality === 'PINPOINT' ? 2.5 : 1.7, now);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.01, now);
-    gain.gain.linearRampToValueAtTime(0.38, now + 0.035);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    gain.gain.linearRampToValueAtTime(quality === 'PINPOINT' ? 0.44 : 0.38, now + 0.032);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxGain);
     noise.start(now);
-    noise.stop(now + 0.18);
+    noise.stop(now + 0.19);
+
+    if (quality === 'PINPOINT') {
+      const zip = this.ctx.createOscillator();
+      const zGain = this.ctx.createGain();
+      zip.type = 'sine';
+      zip.frequency.setValueAtTime(520, now + 0.01);
+      zip.frequency.exponentialRampToValueAtTime(860, now + 0.09);
+      zGain.gain.setValueAtTime(0.001, now + 0.01);
+      zGain.gain.linearRampToValueAtTime(0.075, now + 0.035);
+      zGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      zip.connect(zGain);
+      zGain.connect(this.sfxGain);
+      zip.start(now + 0.01);
+      zip.stop(now + 0.12);
+    }
   }
 
   // Crisp Leather Glove Catch Pop
@@ -630,13 +646,175 @@ class SoundSystem {
     });
   }
 
-  // Full Stadium Brass & Organ Touchdown Anthem + Roar
+  // Big Gain / Chunk Play Crowd Surge & Brass Stab
+  public playBigPlay() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    this.triggerCrowdRoar(0.75);
+    const now = this.ctx.currentTime;
+    this.playWarmOrgan(392.0, now, 0.11, 0.14);
+    this.playWarmOrgan(523.25, now + 0.09, 0.22, 0.17);
+  }
+
+  // Heavy Quarterback Sack Crunch + Stadium Hype Sting
+  public playSack(byUserDefense = false) {
+    this.playHitImpact(1.4);
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    if (byUserDefense) {
+      this.triggerCrowdRoar(0.88);
+      const now = this.ctx.currentTime;
+      this.playWarmOrgan(293.66, now + 0.08, 0.12, 0.15);
+      this.playWarmOrgan(440.0, now + 0.18, 0.26, 0.18);
+    } else {
+      this.playCrowdGroan();
+    }
+  }
+
+  // Referee Penalty Flag: Double Sharp Pea-Whistle + Cloth Flag Toss
+  public playPenaltyFlag() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    const now = this.ctx.currentTime;
+    [0, 0.16].forEach((offset) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + offset;
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc1.type = 'sine';
+      osc2.type = 'sine';
+      osc1.frequency.setValueAtTime(2850, t);
+      osc2.frequency.setValueAtTime(3020, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.16, t + 0.015);
+      gain.gain.setValueAtTime(0.14, t + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(this.sfxGain);
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + 0.14);
+      osc2.stop(t + 0.14);
+    });
+  }
+
+  // Booth Review / Red Challenge Flag Chime
+  public playChallengeHorn() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    const now = this.ctx.currentTime;
+    this.playWarmOrgan(440, now, 0.16, 0.18);
+    this.playWarmOrgan(554.37, now + 0.14, 0.24, 0.2);
+  }
+
+  // Review Verdict (Overturned vs Stands)
+  public playReviewVerdict(inUserFavor: boolean) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    const now = this.ctx.currentTime;
+    if (inUserFavor) {
+      this.triggerCrowdRoar(0.95);
+      this.playWarmOrgan(392.0, now, 0.12, 0.18);
+      this.playWarmOrgan(523.25, now + 0.11, 0.34, 0.22);
+    } else {
+      this.playCrowdGroan();
+      this.playWarmOrgan(311.13, now, 0.14, 0.16);
+      this.playWarmOrgan(246.94, now + 0.13, 0.32, 0.18);
+    }
+  }
+
+  // Chain Gang Links Clink
+  public playChainMeasure() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
+    const now = this.ctx.currentTime;
+    [0, 0.12, 0.24].forEach((offset, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1600 + i * 240, t);
+      g.gain.setValueAtTime(0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.055);
+    });
+  }
+
+  // Stadium 3rd/4th Down "STOMP - STOMP - CLAP" Build-Up
+  public playThirdDownChant() {
+    this.initContext();
+    if (!this.ctx || !this.crowdGain || this.crowdVol <= 0) return;
+    const now = this.ctx.currentTime;
+    [0, 0.22].forEach((offset) => {
+      if (!this.ctx || !this.crowdGain) return;
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(92, t);
+      osc.frequency.exponentialRampToValueAtTime(36, t + 0.12);
+      g.gain.setValueAtTime(0.38, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(this.crowdGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+    if (this.noiseBuffer) {
+      const t = now + 0.44;
+      const clap = this.ctx.createBufferSource();
+      clap.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1150, t);
+      bp.Q.setValueAtTime(0.9, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.26, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      clap.connect(bp);
+      bp.connect(g);
+      g.connect(this.crowdGain);
+      clap.start(t);
+      clap.stop(t + 0.13);
+    }
+  }
+
+  // Full Stadium Brass & Organ Touchdown Anthem + Cheering Crowd + Stadium Horn
   public playTouchdownFanfare() {
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
 
     this.triggerCrowdRoar(1.0);
     const now = this.ctx.currentTime;
+
+    // Warm low stadium airhorn blast under the anthem
+    const horn = this.ctx.createOscillator();
+    const hornSub = this.ctx.createOscillator();
+    const hornFilter = this.ctx.createBiquadFilter();
+    const hornGain = this.ctx.createGain();
+    horn.type = 'sawtooth';
+    hornSub.type = 'triangle';
+    horn.frequency.setValueAtTime(130.81, now);
+    hornSub.frequency.setValueAtTime(196.0, now);
+    hornFilter.type = 'lowpass';
+    hornFilter.frequency.setValueAtTime(720, now);
+    hornGain.gain.setValueAtTime(0.001, now);
+    hornGain.gain.linearRampToValueAtTime(0.14, now + 0.06);
+    hornGain.gain.setValueAtTime(0.11, now + 0.42);
+    hornGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    horn.connect(hornFilter);
+    hornSub.connect(hornFilter);
+    hornFilter.connect(hornGain);
+    hornGain.connect(this.sfxGain);
+    horn.start(now);
+    hornSub.start(now);
+    horn.stop(now + 0.75);
+    hornSub.stop(now + 0.75);
 
     const melody = [
       { f: 261.63, t: 0.0, d: 0.12 },  // C4
@@ -649,7 +827,7 @@ class SoundSystem {
 
     melody.forEach((n) => {
       this.playWarmOrgan(n.f, now + n.t, n.d, 0.22);
-      this.playWarmOrgan(n.f * 1.5, now + n.t, n.d, 0.07); // 5th harmonic warmth
+      this.playWarmOrgan(n.f * 1.5, now + n.t, n.d, 0.08);
     });
 
     this.playWarmBass(130.81, now, 0.34, 0.28);
@@ -696,24 +874,34 @@ class SoundSystem {
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
 
-    this.triggerCrowdRoar(0.8);
+    this.triggerCrowdRoar(0.85);
     const now = this.ctx.currentTime;
     [392.0, 493.88, 587.33, 783.99].forEach((freq, idx) => {
-      this.playWarmOrgan(freq, now + idx * 0.085, 0.32, 0.16);
+      this.playWarmOrgan(freq, now + idx * 0.085, 0.32, 0.17);
     });
   }
 
-  public playInterception() {
+  public playInterception(byUserDefense = false) {
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
 
-    this.triggerCrowdRoar(0.8);
+    if (byUserDefense) {
+      this.triggerCrowdRoar(0.95);
+    } else {
+      this.playCrowdGroan();
+    }
     const now = this.ctx.currentTime;
-    const notes = [
-      { f: 349.23, t: 0.0, d: 0.14 },
-      { f: 311.13, t: 0.14, d: 0.14 },
-      { f: 261.63, t: 0.28, d: 0.42 },
-    ];
+    const notes = byUserDefense
+      ? [
+          { f: 392.0, t: 0.0, d: 0.12 },
+          { f: 493.88, t: 0.12, d: 0.12 },
+          { f: 587.33, t: 0.24, d: 0.40 },
+        ]
+      : [
+          { f: 349.23, t: 0.0, d: 0.14 },
+          { f: 311.13, t: 0.14, d: 0.14 },
+          { f: 261.63, t: 0.28, d: 0.42 },
+        ];
     notes.forEach((n) => {
       this.playWarmOrgan(n.f, now + n.t, n.d, 0.18);
     });
@@ -811,18 +999,89 @@ class SoundSystem {
     if (this.isAllMuted() || this.crowdVol <= 0) return;
     if (!this.ctx || !this.crowdFilter || !this.crowdBoostGain) return;
     const now = this.ctx.currentTime;
-    const peakFreq = 460 + intensity * 280;
-    const peakGain = 0.22 + intensity * 0.28;
+    const peakFreq = 520 + intensity * 380;
+    const peakGain = 0.26 + intensity * 0.34;
 
     this.crowdFilter.frequency.cancelScheduledValues(now);
     this.crowdFilter.frequency.setValueAtTime(this.crowdFilter.frequency.value, now);
-    this.crowdFilter.frequency.linearRampToValueAtTime(peakFreq, now + 0.35);
-    this.crowdFilter.frequency.exponentialRampToValueAtTime(320, now + 2.4);
+    this.crowdFilter.frequency.linearRampToValueAtTime(peakFreq, now + 0.30);
+    this.crowdFilter.frequency.exponentialRampToValueAtTime(340, now + 2.6);
 
     this.crowdBoostGain.gain.cancelScheduledValues(now);
     this.crowdBoostGain.gain.setValueAtTime(this.crowdBoostGain.gain.value, now);
-    this.crowdBoostGain.gain.linearRampToValueAtTime(peakGain, now + 0.25);
-    this.crowdBoostGain.gain.exponentialRampToValueAtTime(0.18, now + 2.4);
+    this.crowdBoostGain.gain.linearRampToValueAtTime(peakGain, now + 0.22);
+    this.crowdBoostGain.gain.exponentialRampToValueAtTime(0.18, now + 2.6);
+
+    // Layered multi-band cheering voice swell + stadium applause burst
+    if (this.pinkNoiseBuffer && this.crowdGain) {
+      const cheer = this.ctx.createBufferSource();
+      cheer.buffer = this.pinkNoiseBuffer;
+      const formant = this.ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.setValueAtTime(760, now);
+      formant.frequency.linearRampToValueAtTime(1180, now + 0.35);
+      formant.frequency.exponentialRampToValueAtTime(620, now + 1.9);
+      formant.Q.setValueAtTime(0.75, now);
+
+      const cGain = this.ctx.createGain();
+      cGain.gain.setValueAtTime(0.001, now);
+      cGain.gain.linearRampToValueAtTime(0.28 * intensity, now + 0.18);
+      cGain.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+
+      cheer.connect(formant);
+      formant.connect(cGain);
+      cGain.connect(this.crowdGain);
+      cheer.start(now);
+      cheer.stop(now + 2.05);
+    }
+
+    // Extra clap shimmer on big touchdowns/stops
+    if (intensity >= 0.7 && this.noiseBuffer && this.crowdGain) {
+      for (let i = 0; i < 4; i++) {
+        const ct = now + 0.08 + i * 0.19;
+        const clap = this.ctx.createBufferSource();
+        clap.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1600 + i * 180, ct);
+        bp.Q.setValueAtTime(0.85, ct);
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(0.001, ct);
+        cg.gain.linearRampToValueAtTime(0.11 * intensity, ct + 0.04);
+        cg.gain.exponentialRampToValueAtTime(0.001, ct + 0.32);
+        clap.connect(bp);
+        bp.connect(cg);
+        cg.connect(this.crowdGain);
+        clap.start(ct);
+        clap.stop(ct + 0.34);
+      }
+    }
+  }
+
+  public playCrowdGroan() {
+    if (this.isAllMuted() || this.crowdVol <= 0) return;
+    this.initContext();
+    if (!this.ctx || !this.crowdGain || !this.pinkNoiseBuffer) return;
+
+    const now = this.ctx.currentTime;
+    const groan = this.ctx.createBufferSource();
+    groan.buffer = this.pinkNoiseBuffer;
+    const formant = this.ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(520, now);
+    formant.frequency.exponentialRampToValueAtTime(210, now + 1.05);
+    formant.Q.setValueAtTime(1.8, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+
+    groan.connect(formant);
+    formant.connect(g);
+    g.connect(this.crowdGain);
+    groan.start(now);
+    groan.stop(now + 1.2);
   }
 
   public stopCrowdAmbience() {

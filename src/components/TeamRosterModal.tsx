@@ -3,6 +3,7 @@ import { Player, Team, TeamStanding } from '../types';
 import { PlayerPortrait } from './PlayerPortrait';
 import { calculateTeamRating } from '../franchise/simulation';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { X, Users, Shield, Award, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface TeamRosterModalProps {
@@ -202,7 +203,7 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
                           {player.position}
                         </span>
                         <span className="font-bold text-sm text-white truncate">
-                          {player.firstName} {player.lastName}
+                          {formatPlayerName(player)}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">

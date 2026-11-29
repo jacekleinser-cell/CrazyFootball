@@ -691,7 +691,7 @@ export const INITIAL_TEAMS: Team[] = NFL_TEAM_CONFIGS.map((cfg, idx) => ({
   fanApproval: cfg.fanApproval,
   chemistry: 80 + (idx % 16),
   budget: cfg.budget,
-  salaryCap: 200,
+  salaryCap: 300,
   facilities: {
     stadium: cfg.tier >= 86 ? 5 : cfg.tier >= 81 ? 4 : 3,
     training: cfg.tier >= 85 ? 5 : cfg.tier >= 80 ? 4 : 3,

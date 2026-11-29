@@ -4,327 +4,375 @@ import {
   X,
   BookOpen,
   Gamepad2,
-  ClipboardList,
-  Trophy,
-  Dumbbell,
-  Zap,
   Shield,
-  Users,
+  Flag,
+  ShoppingBag,
   Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  SkipForward,
   CheckCircle2,
-  Timer
+  Save
 } from 'lucide-react';
 
 interface GameGuideModalProps {
   onClose: () => void;
 }
 
-type GuideTab = 'START' | 'CONTROLS' | 'TIMEOUTS' | 'FRANCHISE' | 'TRAINING';
+interface GuideStep {
+  id: number;
+  shortLabel: string;
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  accentColor: string;
+  tip: string;
+  controls: {
+    action: string;
+    buttons: string[];
+    detail: string;
+  }[];
+}
 
-const TABS: { id: GuideTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'START', label: 'Start & Slots', icon: <BookOpen className="w-3.5 h-3.5" /> },
-  { id: 'CONTROLS', label: 'Touch Controls', icon: <Gamepad2 className="w-3.5 h-3.5" /> },
-  { id: 'TIMEOUTS', label: 'Plays & Timeouts', icon: <ClipboardList className="w-3.5 h-3.5" /> },
-  { id: 'FRANCHISE', label: 'Draft & Trades', icon: <Trophy className="w-3.5 h-3.5" /> },
-  { id: 'TRAINING', label: 'Training & Shop', icon: <Dumbbell className="w-3.5 h-3.5" /> }
+const GUIDE_STEPS: GuideStep[] = [
+  {
+    id: 1,
+    shortLabel: '1. Save Slots',
+    title: 'Career Save Slots & Backups',
+    subtitle: 'Your franchise lives inside Slot 1, 2, or 3 — everything saves automatically.',
+    icon: <Save className="w-5 h-5 text-amber-400" />,
+    accentColor: 'border-amber-400/50 bg-amber-500/10 text-amber-300',
+    tip: 'Every Slot keeps its own Team, Crazers Wallet, Draft Picks, Practice XP, and Gear. Always check the top-left Slot badge to see which franchise you are managing.',
+    controls: [
+      {
+        action: 'Pick or Switch Slots',
+        buttons: ['SLOT 1 / 2 / 3', 'SAVE SLOTS'],
+        detail: 'Load an existing career, start a fresh team, or export/import .json backup files from your device.'
+      },
+      {
+        action: 'Season-Start Draft & Trades',
+        buttons: ['DRAFT BOARD', 'TRADES'],
+        detail: 'Open your career with a 7-round draft, then deal picks or starters before the Week 9 Trade Deadline.'
+      },
+      {
+        action: 'Live Match Lock & Difficulty',
+        buttons: ['SETTINGS', 'RESUME / FORFEIT'],
+        detail: 'Games lock once kicked off for realism. Tune Difficulty, Quarter Length, CPU Odds, or Controls in Settings.'
+      }
+    ]
+  },
+  {
+    id: 2,
+    shortLabel: '2. Passing',
+    title: 'Snap, Slingshot Aim & Quick Pass',
+    subtitle: 'Read the routes pre-snap, call audibles, and fire dots into tight windows.',
+    icon: <Gamepad2 className="w-5 h-5 text-amber-400" />,
+    accentColor: 'border-amber-400/50 bg-amber-500/10 text-amber-300',
+    tip: 'Watch your QB Throw Power ring and defender leverage. Throwing off-balance or under blitz pressure adds scatter — step into throws or dump off to [3] TE / RB.',
+    controls: [
+      {
+        action: 'Call Plays & Snap',
+        buttons: ['PLAYBOOK', 'FLIP', 'AUDIBLE', 'SNAP BALL', 'Space'],
+        detail: 'Pick from 68+ plays, mirror routes with FLIP, or change pre-snap with AUDIBLE. Tap SNAP BALL or press Space to hike.'
+      },
+      {
+        action: 'Slingshot Pass (Precision)',
+        buttons: ['TOUCH & PULL BACK', 'RELEASE'],
+        detail: 'Touch anywhere and pull back to aim the dotted trajectory arc directly into open turf, then release to throw.'
+      },
+      {
+        action: 'Instant Quick Throw',
+        buttons: ['TAP RECEIVER', '[1] WR1', '[2] WR2', '[3] TE'],
+        detail: 'Tap any route-running receiver on the field, press the on-screen [1] [2] [3] buttons, or hit number keys 1 / 2 / 3.'
+      },
+      {
+        action: 'Custom Play A Timeout',
+        buttons: ['PAUSE', 'PLAY A TIMEOUT', 'APPLY & SNAP'],
+        detail: 'Once per game, draw bespoke receiver routes directly onto the turf chalkboard before snapping.'
+      }
+    ]
+  },
+  {
+    id: 3,
+    shortLabel: '3. Run, Hurdle & Slide',
+    title: 'Ball Carrier, Hurdles & QB Slides',
+    subtitle: 'Cut through holes, leap defenders mid-stride, and slide feet-first to protect your QB.',
+    icon: <Sparkles className="w-5 h-5 text-emerald-400" />,
+    accentColor: 'border-emerald-400/50 bg-emerald-500/10 text-emerald-300',
+    tip: 'Scrambling past the line of scrimmage turns your DIVE button into SLIDE — sliding ends the play safely feet-first with zero fumble risk!',
+    controls: [
+      {
+        action: 'Steer & Sprint',
+        buttons: ['DRAG FIELD', 'WASD / ARROWS', 'SHIFT'],
+        detail: 'Ball carriers auto-advance downfield. Drag anywhere (or hold WASD/Arrows) to weave lanes; hold Shift or drag farther to sprint.'
+      },
+      {
+        action: 'Juke Left / Right',
+        buttons: ['SWIPE UP / DOWN', 'JUKE ▲ / ▼', 'Q / E'],
+        detail: 'Sharp lateral cuts scaled by Agility rating make defenders whiff in the open field.'
+      },
+      {
+        action: 'Athletic Hurdle',
+        buttons: ['QUICK TAP TURF', 'HURDLE', 'Space'],
+        detail: 'Time a jump cleanly over an incoming low tackler — Jumping & Agility decide whether you clear them cleanly.'
+      },
+      {
+        action: 'QB Feet-First Slide or Dive',
+        buttons: ['SLIDE / DIVE', 'SWIPE RIGHT', 'F / Enter'],
+        detail: 'As a scrambling QB past the line, hit SLIDE to protect yourself (late diving defenders get flagged!). With RB/WR, DIVE for extra yardage.'
+      }
+    ]
+  },
+  {
+    id: 4,
+    shortLabel: '4. Defense & Picks',
+    title: 'Real Defense, Sheds & Interceptions',
+    subtitle: 'Track the sky-blue pass target, time your Ball-Hawk leap, and jump passing lanes.',
+    icon: <Shield className="w-5 h-5 text-sky-400" />,
+    accentColor: 'border-sky-400/50 bg-sky-500/10 text-sky-300',
+    tip: 'When the CPU throws a pass, a glowing sky-blue PICK / LEAP ring appears where the ball will land. Sprint inside it and press PICK / LEAP (Space) right as the ball arrives for an interception!',
+    controls: [
+      {
+        action: 'Steer & Switch Defender',
+        buttons: ['DRAG / WASD', 'TAP PLAYER', 'SWITCH', 'Tab'],
+        detail: 'Steer your highlighted defender manually. Tap any defender on turf or hit SWITCH (Tab) to jump to the nearest player.'
+      },
+      {
+        action: 'Ball-Hawk Pick & Swat',
+        buttons: ['PICK / LEAP', 'TAP BALL ZONE', 'Space'],
+        detail: 'While the pass is airborne, press PICK / LEAP to lunge toward the sky-blue landing zone and high-point the interception.'
+      },
+      {
+        action: 'Shed Offensive Linemen',
+        buttons: ['SHED', 'SWIPE UP / DOWN', 'Q / E'],
+        detail: 'When engaged by a blocker (amber BLOCKED! alert), hit SHED to rip past the OL and pressure the quarterback.'
+      },
+      {
+        action: 'Hit-Stick Diving Tackle',
+        buttons: ['HIT-STICK', 'SWIPE AT CARRIER', 'F / Enter'],
+        detail: 'Launch a hard diving tackle to force fumbles — just do not dive into a sliding QB or throw-released QB!'
+      }
+    ]
+  },
+  {
+    id: 5,
+    shortLabel: '5. Flags & Reviews',
+    title: 'Two-Way Penalties, Challenges & Replays',
+    subtitle: 'Refs call fouls on BOTH teams — and close calls go under the Booth Review hood.',
+    icon: <Flag className="w-5 h-5 text-rose-400" />,
+    accentColor: 'border-rose-400/50 bg-rose-500/10 text-rose-300',
+    tip: 'Penalties now cut both ways: Illegal Forward Pass, Offensive Holding, Roughing the Passer, Unnecessary Roughness on slides, and Defensive Pass Interference apply to both YOU and the CPU.',
+    controls: [
+      {
+        action: 'Accept or Decline Flags',
+        buttons: ['ACCEPT PENALTY', 'DECLINE PENALTY'],
+        detail: 'Flags show whether the foul is on YOUR TEAM or OPPONENT. Accept yardage & auto first downs, or decline to keep the play result.'
+      },
+      {
+        action: 'Coach Challenge Flag',
+        buttons: ['CHALLENGE (2)', 'RED FLAG'],
+        detail: 'On tight sideline catches, 4th-down spots, or 1-yard line stops, throw the red flag pre-snap to trigger a slow-mo Booth Review.'
+      },
+      {
+        action: 'Instant Replays',
+        buttons: ['REPLAY', '0.5X / 1.0X', 'SKIP'],
+        detail: 'Big plays, TDs, and turnovers replay automatically, or tap REPLAY pre-snap to rewatch the previous snap.'
+      }
+    ]
+  },
+  {
+    id: 6,
+    shortLabel: '6. Roster & Slot Shop',
+    title: 'Roster Stats, Practice & In-Slot Shop',
+    subtitle: 'Everything you buy or train in the Slot Shop works directly on the field.',
+    icon: <ShoppingBag className="w-5 h-5 text-emerald-400" />,
+    accentColor: 'border-emerald-400/50 bg-emerald-500/10 text-emerald-300',
+    tip: 'The Crazers Shop lives strictly inside your active Franchise Save Slot so every player pack, attribute boost, stadium upgrade, and drip gear piece attaches to that exact slot.',
+    controls: [
+      {
+        action: 'Slot-Scoped Crazers Shop',
+        buttons: ['SHOP BUTTON (TOP BAR)', 'ELITE PACKS', 'SWAG GEAR'],
+        detail: 'Open Shop from the top header inside any loaded Save Slot. Swag Gear (Visors, Gloves, Arm Sleeves, High Socks) renders live on your player sprites!'
+      },
+      {
+        action: 'Roster & League Stats',
+        buttons: ['ROSTER', 'LEADERS & HOF'],
+        detail: 'Inspect full offense & defense stats for every player (formatted J. Allen), promote bench players, or boost attributes directly.'
+      },
+      {
+        action: 'Practice Academy',
+        buttons: ['PRACTICE', 'PASSING / AGILITY / DEFENSE / KICK'],
+        detail: 'Earn free Crazers and fill Skill XP bars to permanently +1 attributes for players inside your current Save Slot.'
+      }
+    ]
+  }
 ];
 
 export const GameGuideModal: React.FC<GameGuideModalProps> = ({ onClose }) => {
-  const [activeTab, setActiveTab] = useState<GuideTab>('START');
+  const [stepIdx, setStepIdx] = useState(0);
+  const step = GUIDE_STEPS[stepIdx];
+  const isFirst = stepIdx === 0;
+  const isLast = stepIdx === GUIDE_STEPS.length - 1;
 
   return (
-    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 z-50">
-      <div className="bg-slate-900 border border-slate-700/90 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/80">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+    <div className="fixed inset-0 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 z-50">
+      <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        {/* Top Header + Prominent Skip Button */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/85">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
               <BookOpen className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-lg sm:text-xl font-black font-athletic text-white tracking-wide">
-                CRAZYFOOTBALL HANDBOOK
-              </h2>
-              <p className="text-[11px] text-slate-400 font-athletic">
-                Complete Guide to Touch Controls, Strategy &amp; Franchise Management
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-xl font-black font-athletic text-white tracking-wide truncate">
+                  HOW TO PLAY CRAZYFOOTBALL
+                </h2>
+                <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel text-[9px] shrink-0">
+                  {stepIdx + 1}/{GUIDE_STEPS.length}
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-300 font-athletic truncate">
+                Interactive Controls, Defense Picks, Penalties &amp; Franchise Walkthrough
               </p>
             </div>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => {
+                audio.playClick();
+                onClose();
+              }}
+              className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-athletic font-bold text-xs transition"
+            >
+              <SkipForward className="w-3.5 h-3.5 text-amber-400" />
+              <span>Skip Guide</span>
+            </button>
+            <button
+              onClick={() => {
+                audio.playClick();
+                onClose();
+              }}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+              aria-label="Close guide"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Step Pills */}
+        <div className="flex items-center gap-1.5 px-4 sm:px-6 py-2.5 bg-slate-950/60 border-b border-slate-800 overflow-x-auto">
+          {GUIDE_STEPS.map((s, idx) => (
+            <button
+              key={s.id}
+              onClick={() => {
+                audio.playClick();
+                setStepIdx(idx);
+              }}
+              className={`min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold font-athletic whitespace-nowrap transition shrink-0 border ${
+                idx === stepIdx
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+                  : idx < stepIdx
+                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60 hover:bg-emerald-900/60'
+                    : 'bg-slate-800/80 text-slate-200 border-slate-700 hover:bg-slate-800'
+              }`}
+            >
+              {idx < stepIdx && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+              <span>{s.shortLabel}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Active Step Content */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+          <div className={`rounded-xl border p-4 ${step.accentColor}`}>
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 shrink-0">
+                {step.icon}
+              </div>
+              <div>
+                <h3 className="text-base sm:text-lg font-black font-athletic text-white tracking-wide">
+                  {step.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
+                  {step.subtitle}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Visual Button & Action Cards */}
+          <div className="space-y-2.5">
+            {step.controls.map(ctrl => (
+              <div
+                key={ctrl.action}
+                className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 sm:p-4 flex flex-col gap-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-black font-athletic text-sm text-white">
+                    {ctrl.action}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ctrl.buttons.map(btn => (
+                      <span
+                        key={btn}
+                        className="px-2.5 py-1 rounded-md bg-slate-800 border border-amber-400/50 text-amber-300 font-pixel text-[9px] tracking-wide shadow-sm"
+                      >
+                        {btn}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {ctrl.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-slate-950/90 border border-sky-500/35 rounded-xl p-3.5 text-xs sm:text-sm text-sky-200 leading-relaxed">
+            <strong className="text-sky-300 uppercase font-athletic tracking-wider">Pro Tip:</strong>{' '}
+            {step.tip}
+          </div>
+        </div>
+
+        {/* Footer Stepper + Skip */}
+        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-800 bg-slate-950/95 flex items-center justify-between gap-3">
+          <button
+            onClick={() => {
+              audio.playClick();
+              if (!isFirst) setStepIdx(s => s - 1);
+            }}
+            disabled={isFirst}
+            className="min-h-[42px] flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-100 border border-slate-600 font-athletic font-bold text-xs sm:text-sm transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
 
           <button
             onClick={() => {
               audio.playClick();
               onClose();
             }}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
-            aria-label="Close guide"
+            className="hidden sm:inline-flex min-h-[42px] items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 font-athletic font-bold text-xs transition"
           >
-            <X className="w-4 h-4" />
+            <SkipForward className="w-3.5 h-3.5 text-amber-400" />
+            <span>Skip Guide</span>
           </button>
-        </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 px-4 sm:px-6 py-2.5 bg-slate-950/50 border-b border-slate-800 overflow-x-auto">
-          {TABS.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                audio.playClick();
-                setActiveTab(tab.id);
-              }}
-              className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold font-athletic whitespace-nowrap transition shrink-0 ${
-                activeTab === tab.id
-                  ? 'bg-amber-400 text-slate-950 shadow'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
-          {activeTab === 'START' && (
-            <div className="space-y-4">
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  1. Independent Save Slots (Slots 1, 2 &amp; 3)
-                </h3>
-                <p className="text-slate-300">
-                  Every save slot is a completely separate franchise universe. Slot 1, Slot 2, and Slot 3 each keep their own team, roster, draft picks, schedule, standings, coaching staff, practice XP, and Crazers wallet.
-                </p>
-                <ul className="space-y-1.5 text-slate-300 pt-1">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Switch between slots anytime from <strong>Save Slots</strong>, or export/import <strong>.json</strong> backup files straight from your device.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Careers auto-save after every play decision, trade, draft pick, and finished game.</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  2. Season Flow &amp; Pre-Game Setup
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-3">
-                    <div className="font-bold text-white mb-1">Season-Start Draft</div>
-                    <div className="text-xs text-slate-400">Every new career &amp; offseason opens with a 7-round draft before Week 1 kicks off.</div>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-3">
-                    <div className="font-bold text-white mb-1">18-Week Regular Season</div>
-                    <div className="text-xs text-slate-400">Play weekly matchups or simulate. Rivalry wins grant an extra +100 Crazers bonus.</div>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-3">
-                    <div className="font-bold text-white mb-1">Playoffs &amp; Crazy Bowl</div>
-                    <div className="text-xs text-slate-400">Top division &amp; wild-card seeds battle through 4 rounds for the Crazy Bowl ring.</div>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-400 pt-1">
-                  Before every game, the <strong>Pre-Game Setup</strong> screen lets you choose Home/Away/Alternate uniforms, football style, gameplan, weather, and tap either team to scout their full roster.
-                </p>
-              </div>
-
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-1.5">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  3. Realistic In-Game Lock
-                </h3>
-                <p className="text-slate-300">
-                  Once a season match kicks off, closing or exiting mid-game locks that matchup until you either <strong>Resume</strong> or <strong>Forfeit</strong> — no free restarts. Adjust CPU Defense, CPU Offense, and Parity odds anytime in <strong>Settings</strong>.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'CONTROLS' && (
-            <div className="space-y-4">
-              <div className="bg-amber-500/10 border border-amber-500/35 rounded-xl p-3.5 text-amber-200 text-xs font-semibold">
-                CRAZYFOOTBALL uses 100% mobile touch &amp; drag gestures on the field — no clutter, no keyboard controls.
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-amber-400 text-sm">
-                    <Zap className="w-4 h-4" />
-                    <span>OFFENSE · PASSING</span>
-                  </div>
-                  <ul className="space-y-1.5 text-xs text-slate-300">
-                    <li><strong>Snap:</strong> Tap your play card or the Snap prompt on the field.</li>
-                    <li><strong>Aim &amp; Throw:</strong> Touch anywhere and <strong>pull back</strong> (slingshot) to aim the dotted trajectory arc, then release to throw.</li>
-                    <li><strong>Quick Throw:</strong> Tap near an open receiver after the snap to fire toward their stride.</li>
-                    <li><strong>Throw Limit &amp; Realism:</strong> Your QB&apos;s Throw Power sets max range. Throwing off-balance or under blitz pressure adds realistic scatter; receivers can drop tough passes or get broken up by DBs.</li>
-                    <li><strong>QB Scramble:</strong> Pull forward past the line of scrimmage or steer with the left thumb pad to tuck and run.</li>
-                  </ul>
-                </div>
-
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-emerald-400 text-sm">
-                    <Sparkles className="w-4 h-4" />
-                    <span>OFFENSE · BALL CARRIER</span>
-                  </div>
-                  <ul className="space-y-1.5 text-xs text-slate-300">
-                    <li><strong>Auto-Run &amp; Steer:</strong> Runners automatically sprint forward downfield — drag up/down or use the thumb pad to weave through lanes.</li>
-                    <li><strong>Juke Left / Right:</strong> Quick <strong>Swipe Up</strong> or <strong>Swipe Down</strong> across the turf to cut past tacklers.</li>
-                    <li><strong>Dive Forward:</strong> <strong>Swipe Forward</strong> (right) for extra yards, first downs, or goal-line TDs.</li>
-                    <li><strong>Hurdle / Stiff-Arm:</strong> Short <strong>Tap</strong> on the right side of the field when closing in on a defender.</li>
-                  </ul>
-                </div>
-
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-sky-400 text-sm">
-                    <Shield className="w-4 h-4" />
-                    <span>DEFENSE</span>
-                  </div>
-                  <ul className="space-y-1.5 text-xs text-slate-300">
-                    <li><strong>Control Defender:</strong> Steer the highlighted defender with the left thumb pad; tap another defender to switch closest to the ball.</li>
-                    <li><strong>Shed Blocks:</strong> Offensive linemen can engage and hold you — <strong>Swipe Up/Down</strong> to spin/shed off blocks.</li>
-                    <li><strong>Diving Tackle:</strong> <strong>Swipe toward</strong> the ball carrier to lunge for a hit-stick stop or forced fumble.</li>
-                    <li><strong>Pass Coverage:</strong> Stay in the throwing lane and tap when the ball arrives to swat or pick it off.</li>
-                  </ul>
-                </div>
-
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-rose-400 text-sm">
-                    <Timer className="w-4 h-4" />
-                    <span>SPECIAL TEAMS &amp; KICKING</span>
-                  </div>
-                  <ul className="space-y-1.5 text-xs text-slate-300">
-                    <li><strong>Field Goals &amp; PATs:</strong> Choose Kick or Go For It on 4th down. Aim direction and tap at the sweet spot on the power arc to split the uprights.</li>
-                    <li><strong>Punts &amp; Kickoffs:</strong> Tap to launch high-hangtime kicks; wind speed and weather visibly push the ball flight.</li>
-                    <li><strong>2-Point Conversions:</strong> After any touchdown, go for 1-pt PAT or call an offensive play for 2 points.</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'TIMEOUTS' && (
-            <div className="space-y-4">
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  Playbook, Audibles &amp; 68+ Formations
-                </h3>
-                <p className="text-slate-300">
-                  Between snaps you get 4 tailored play calls spanning Inside/Outside Runs, Quick Slants, Screens, Play Action, Deep Posts, Four Verticals, RPOs, and Blitzes. Use your <strong>Audible</strong> charges pre-snap to switch the play if the defense shows heavy coverage or stacks the box.
-                </p>
-              </div>
-
-              <div className="bg-slate-950 border border-amber-500/35 rounded-xl p-4 space-y-2.5">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  3 Standard Timeouts + 1 &ldquo;Play A Timeout&rdquo; Custom Route Designer
-                </h3>
-                <p className="text-slate-300">
-                  Each half gives you <strong>3 Regular Timeouts</strong> to stop the game clock, plus <strong>1 special &ldquo;Play A Timeout&rdquo;</strong> per game:
-                </p>
-                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-300 pl-1">
-                  <li>Open the in-game <strong>Pause</strong> menu while on offense and tap <strong>Play A Timeout</strong>.</li>
-                  <li>Pick a receiver slot (<strong>[1] WR1</strong>, <strong>[2] WR2</strong>, or <strong>[3] TE/RB</strong>).</li>
-                  <li>Draw their custom route path directly on the tactical turf board with your finger.</li>
-                  <li>Tap <strong>Apply &amp; Snap</strong> — your receivers run the exact routes you drew!</li>
-                </ol>
-                <p className="text-[11px] text-slate-400">
-                  Note: Custom route drawing respects the QB&apos;s maximum throw-range boundary so routes stay realistic and catchable.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'FRANCHISE' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-amber-400 text-sm">
-                    <Users className="w-4 h-4" />
-                    <span>22-MAN ROSTER, BENCH &amp; UPGRADES</span>
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    Manage up to <strong>22 players</strong> across Active Starters and your Bench. Newly drafted or signed players start on the bench until you promote or swap them into a starting slot.
-                  </p>
-                  <p className="text-xs text-slate-300">
-                    Open <strong>Lineup &amp; Roster</strong> to upgrade individual attributes (Speed, Catching, Throw Power, Accuracy, Strength, Stamina, Tackling) directly using <strong>Crazers</strong>.
-                  </p>
-                </div>
-
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 font-black font-athletic text-emerald-400 text-sm">
-                    <Trophy className="w-4 h-4" />
-                    <span>REALISTIC CONTENDER / REBUILDER TRADES</span>
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    The Trade Engine inspects each AI GM&apos;s live <strong>record and positional needs</strong>:
-                  </p>
-                  <ul className="space-y-1 text-xs text-slate-300">
-                    <li><strong>Contenders</strong> chase win-now starters at needed positions and trade away draft picks.</li>
-                    <li><strong>Rebuilders</strong> demand young prospects and high-value projected 7-round draft picks.</li>
-                    <li><strong>Week 9 Trade Deadline:</strong> Player &amp; pick trades are open during Pre-Season &amp; Weeks 1–9, locking after Week 9.</li>
-                    <li><strong>Cap &amp; Star Tax:</strong> Salaries count against your Salary Cap; 90+ OVR cornerstones require strong multi-asset packages.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-1.5">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  Draft, Free Agency, Coaching Staff &amp; Hall of Fame
-                </h3>
-                <p className="text-xs text-slate-300">
-                  Scout prospects only if you want deeper insight, trade picks for Crazers or extra selections, hire real Head Coaches &amp; Coordinators for scheme boosts, and enshrine retired franchise icons into the Hall of Fame.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'TRAINING' && (
-            <div className="space-y-4">
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  Practice Academy &amp; Skill XP Progression
-                </h3>
-                  <p className="text-xs text-slate-300">
-                    Open Practice Academy directly inside your loaded Franchise Save Slot to run Passing, Agility, Block-Shed/Tackle, and Kicking drills for that slot&apos;s roster:
-                  </p>
-                <ul className="space-y-1.5 text-xs text-slate-300 pt-1">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span><strong>Position-Matched Drills:</strong> Training a QB in Passing or WR/RB in Agility earns full Skill XP toward their core attribute. Off-position drills focus on Stamina conditioning.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span><strong>100 XP = Real +1 Attribute Upgrade:</strong> Filling a player&apos;s XP bar permanently boosts their attribute and OVR inside that save slot!</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span><strong>Weekly Camp Rep Budget:</strong> Upgrading your <strong>Training Facility</strong> increases weekly camp reps (5 reps/wk at Lv.1 up to 9 reps/wk at Lv.5).</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                <h3 className="text-sm font-black font-athletic text-amber-400 uppercase tracking-wider">
-                  Facilities, Medical Rehab &amp; Crazers Economy
-                </h3>
-                <p className="text-xs text-slate-300">
-                  Invest Crazers into your <strong>Training Center</strong> (XP &amp; reps), <strong>Medical Rehab</strong> (faster injury recovery), and <strong>Stadium</strong> (fan approval &amp; home-field edge). Earn Crazers from wins, stats, Practice Drills, Rivalry trophies (+100 Crazers), and Crazy Bowl titles (+300 Crazers). Note: free-agent/roster Crazers purchases still count toward your team&apos;s Salary Cap!
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-800 bg-slate-950/90 flex items-center justify-end">
           <button
             onClick={() => {
               audio.playSelect();
-              onClose();
+              if (isLast) onClose();
+              else setStepIdx(s => s + 1);
             }}
-            className="min-h-[42px] px-6 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm font-athletic tracking-wider transition shadow"
+            className="min-h-[42px] flex items-center gap-1.5 px-6 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm font-athletic tracking-wider transition shadow"
           >
-            GOT IT — BACK TO FIELD
+            <span>{isLast ? 'DONE — LET’S PLAY' : 'NEXT STEP'}</span>
+            {!isLast && <ChevronRight className="w-4 h-4" />}
           </button>
         </div>
       </div>

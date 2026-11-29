@@ -2,7 +2,8 @@ import { CareerSaveData, GameSettings, GameDifficulty, TeamColors } from '../typ
 import { INITIAL_TEAMS } from '../data/teams';
 import { INITIAL_HALL_OF_FAME } from '../data/hallOfFame';
 import { initializeRivalries } from '../data/rivalries';
-import { generateSeasonSchedule, initializeStandings } from '../franchise/schedule';
+import { generateSeasonSchedule, initializeStandings, advancePlayoffOrSeasonState } from '../franchise/schedule';
+import { simulateWeek } from '../franchise/simulation';
 
 const SAVE_PREFIX = 'crazyfootball_slot_';
 const SETTINGS_KEY = 'crazyfootball_settings';
@@ -166,6 +167,13 @@ export function loadCareer(slotId: number): CareerSaveData | null {
           if (conf === 'CHAMPIONS') return { ...t, conference: 'NFC' as const };
           return t;
         });
+        // Ensure realistic modern NFL salary cap ($275M-$310M) and eliminate starting cap deficits
+        parsed.teams = parsed.teams.map(t => {
+          const currentPayroll = (t.roster || []).reduce((sum, p) => sum + p.contractSalary, 0);
+          const minCap = Math.max(300, Math.ceil(currentPayroll + 35));
+          const normalizedCap = Math.max(t.salaryCap || 300, minCap);
+          return { ...t, salaryCap: normalizedCap };
+        });
         const userTeam = parsed.teams.find(t => t.id === parsed.userTeamId);
         if (userTeam && userTeam.roster) {
           if (!parsed.hallOfFame || parsed.hallOfFame.length === 0) {
@@ -194,7 +202,41 @@ export function loadCareer(slotId: number): CareerSaveData | null {
               return { ...t, draftPicks: [...existing, ...extraRounds] };
             });
           }
-          return parsed;
+          // Self-heal partially simulated weeks (e.g. from Week 1 played while career.week was still 0)
+          let repairedData = parsed;
+          let didRepairStats = false;
+          const playedWeeks = new Set(
+            repairedData.schedule.filter(m => m.isPlayed).map(m => m.week)
+          );
+          const sortedPlayedWeeks = Array.from(playedWeeks).sort((a, b) => a - b);
+          for (const w of sortedPlayedWeeks) {
+            const weekMatches = repairedData.schedule.filter(m => m.week === w);
+            if (weekMatches.some(m => m.isPlayed) && weekMatches.some(m => !m.isPlayed)) {
+              simulateWeek(
+                w,
+                repairedData.schedule,
+                repairedData.teams,
+                repairedData.standings,
+                undefined,
+                undefined,
+                repairedData.rivalries
+              );
+              didRepairStats = true;
+            }
+          }
+          if (sortedPlayedWeeks.length > 0 && (repairedData.week === 0 || repairedData.phase === 'DRAFT')) {
+            const latestPlayed = sortedPlayedWeeks[sortedPlayedWeeks.length - 1];
+            repairedData = advancePlayoffOrSeasonState({
+              ...repairedData,
+              week: Math.max(1, repairedData.week, latestPlayed),
+              phase: latestPlayed >= 22 ? 'CHAMPIONSHIP' : latestPlayed >= 19 ? 'PLAYOFFS' : 'REGULAR_SEASON'
+            });
+            didRepairStats = true;
+          }
+          if (didRepairStats) {
+            localStorage.setItem(`${SAVE_PREFIX}${slotId}`, JSON.stringify(repairedData));
+          }
+          return repairedData;
         }
       }
     }
@@ -367,3 +409,27 @@ export function importCareerFromJson(slotId: number, jsonStr: string): boolean {
   }
   return false;
 }
+
+export function formatPlayerName(player?: { firstName?: string; lastName?: string; name?: string } | null): string {
+  if (!player) return 'Player';
+  if (player.firstName && player.lastName) {
+    const initial = player.firstName.trim().charAt(0).toUpperCase();
+    const last = player.lastName.trim();
+    return `${initial}. ${last}`;
+  }
+  if (player.name) {
+    const parts = player.name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return `${parts[0].charAt(0)}. ${parts.slice(1).join(' ')}`;
+    }
+    return player.name;
+  }
+  return 'Player';
+}
+
+export function formatMoney(amount: number): string {
+  const isNeg = amount < -0.001;
+  const abs = Math.abs(amount).toFixed(1);
+  return isNeg ? `-$${abs}M` : `$${abs}M`;
+}
+

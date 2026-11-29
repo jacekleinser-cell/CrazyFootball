@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Player, PlayerAttributes, Position, Team, MAX_ROSTER_SIZE } from '../types';
 import { ATTRIBUTE_META, calculateOverall, calculateQbMaxThrowYards } from '../data/teams';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import {
   ArrowLeft,
@@ -125,7 +126,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
       setSelectedPlayer(healed);
     }
     setRosterNotice({
-      text: `${player.firstName} ${player.lastName} cleared by Medical Staff and ready for action!`,
+      text: `${formatPlayerName(player)} cleared by Medical Staff and ready for action!`,
       type: 'success'
     });
   };
@@ -186,7 +187,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         setSelectedPlayer({ ...player, isBenched: true });
       }
       setRosterNotice({
-        text: `${player.firstName} ${player.lastName} moved to the Bench.`,
+        text: `${formatPlayerName(player)} moved to the Bench.`,
         type: 'success'
       });
     } else {
@@ -207,7 +208,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         setSelectedPlayer(unbenched);
       }
       setRosterNotice({
-        text: `${player.firstName} ${player.lastName} activated into the Starting Lineup!`,
+        text: `${formatPlayerName(player)} activated into the Starting Lineup!`,
         type: 'success'
       });
     }
@@ -236,7 +237,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (selectedPlayer?.id === p1.id) setSelectedPlayer(swappedP1);
     if (selectedPlayer?.id === p2.id) setSelectedPlayer(swappedP2);
     setRosterNotice({
-      text: `Swapped #${p1.number} ${p1.lastName} with #${p2.number} ${p2.lastName}!`,
+      text: `Swapped #${p1.number} ${formatPlayerName(p1)} with #${p2.number} ${formatPlayerName(p2)}!`,
       type: 'success'
     });
   };
@@ -256,7 +257,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     audio.playSelect();
     if (selectedPlayer?.id === player.id) setSelectedPlayer(target);
     setRosterNotice({
-      text: `${player.firstName} ${player.lastName} set as starting ${player.position}1!`,
+      text: `${formatPlayerName(player)} set as starting ${player.position}1!`,
       type: 'success'
     });
   };
@@ -283,7 +284,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (used >= limit) {
       audio.playClick();
       setRosterNotice({
-        text: `Drawing Limit reached (${used}/${limit}) for ${player.firstName} ${player.lastName}.`,
+        text: `Drawing Limit reached (${used}/${limit}) for ${formatPlayerName(player)}.`,
         type: 'error'
       });
       return;
@@ -354,7 +355,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     setSelectedPlayer(updatedPlayer);
     audio.playSelect();
     setRosterNotice({
-      text: `Unlocked +1 Drawing Limit slot (${nextLimit}/${MAX_EXPANDABLE_LIMIT}) for ${player.lastName}!`,
+      text: `Unlocked +1 Drawing Limit slot (${nextLimit}/${MAX_EXPANDABLE_LIMIT}) for ${formatPlayerName(player)}!`,
       type: 'success'
     });
   };
@@ -370,7 +371,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (used >= limit) {
       audio.playClick();
       setRosterNotice({
-        text: `Drawing Limit reached (${used}/${limit}) for ${player.firstName} ${player.lastName}.`,
+        text: `Drawing Limit reached (${used}/${limit}) for ${formatPlayerName(player)}.`,
         type: 'error'
       });
       return;
@@ -471,7 +472,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     setSelectedPlayer(upgradedPlayer);
     audio.playSelect();
     setRosterNotice({
-      text: `Upgraded ${player.lastName} to ${nextOverall} OVR! (${used + 1}/${limit} Drawing Limit)`,
+      text: `Upgraded ${formatPlayerName(player)} to ${nextOverall} OVR! (${used + 1}/${limit} Drawing Limit)`,
       type: 'success'
     });
   };
@@ -558,7 +559,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   />
                   <div className="min-w-0">
                     <div className="font-bold text-white text-sm truncate group-hover:text-amber-300 transition">
-                      {player.firstName[0]}. {player.lastName}
+                      {formatPlayerName(player)}
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                       #{player.number} · {player.position} · Age {player.age}
@@ -720,7 +721,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     className="text-left min-w-0 flex-1 hover:text-amber-300 transition"
                   >
                     <div className="font-bold text-white truncate">
-                      {inj.position} #{inj.number} {inj.firstName[0]}. {inj.lastName}
+                      {inj.position} #{inj.number} {formatPlayerName(inj)}
                     </div>
                     <div className="text-[11px] text-rose-300 font-mono">
                       {inj.injuryStatus!.type} · {inj.injuryStatus!.weeksRemaining} WK{inj.injuryStatus!.weeksRemaining > 1 ? 'S' : ''}
@@ -747,7 +748,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
           <div className="flex items-center gap-2 font-bold text-amber-300">
             <ArrowRightLeft className="w-4 h-4 text-amber-400 animate-pulse" />
             <span>
-              SWAP SPOTS ACTIVE: Select any player to swap with #{swapSourcePlayer.number} {swapSourcePlayer.firstName} {swapSourcePlayer.lastName} ({swapSourcePlayer.position})
+              SWAP SPOTS ACTIVE: Select any player to swap with #{swapSourcePlayer.number} {formatPlayerName(swapSourcePlayer)} ({swapSourcePlayer.position})
             </span>
           </div>
           <button
@@ -873,7 +874,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-white text-sm truncate">
-                        #{player.number} {player.firstName} {player.lastName}
+                        #{player.number} {formatPlayerName(player)}
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono">
                         Age {player.age} · Pot: {player.potential} · ${player.contractSalary}M
@@ -961,7 +962,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                       />
                       <div>
                         <div className="font-bold text-white text-sm">
-                          #{player.number} {player.firstName} {player.lastName}
+                          #{player.number} {formatPlayerName(player)}
                         </div>
                         <div className="text-[11px] text-slate-400">
                           {player.experience === 0 ? 'Rookie' : `${player.experience} yrs exp`}
@@ -1065,7 +1066,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     </span>
                   </div>
                   <h3 className="text-xl sm:text-2xl font-black font-athletic text-white mt-1">
-                    {selectedPlayer.firstName} {selectedPlayer.lastName}
+                    {formatPlayerName(selectedPlayer)}
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-0.5">
                     <span>Age {selectedPlayer.age}</span>
@@ -1132,7 +1133,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   setSwapSourcePlayer(selectedPlayer);
                   setSelectedPlayer(null);
                   setRosterNotice({
-                    text: `Swap mode activated for #${selectedPlayer.number} ${selectedPlayer.lastName}. Tap any other player to swap!`,
+                    text: `Swap mode activated for #${selectedPlayer.number} ${formatPlayerName(selectedPlayer)}. Tap any other player to swap!`,
                     type: 'success'
                   });
                 }}

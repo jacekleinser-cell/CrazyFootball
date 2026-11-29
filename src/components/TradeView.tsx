@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { DraftPick, GameDifficulty, Player, Team, TeamStanding, MAX_ROSTER_SIZE } from '../types';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { ArrowLeft, ArrowRightLeft, ChevronDown, Search, Check, Users, BatteryCharging, Inbox, X, RefreshCw, TrendingUp, Lock, AlertTriangle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -137,9 +138,9 @@ export const TradeView: React.FC<TradeViewProps> = ({
       const requestedPick = idx === 1 && uPicks.length > 0 ? uPicks[Math.floor(Math.random() * uPicks.length)] : undefined;
 
       const notes = [
-        `"We're looking to bolster our ${requested.position} depth and are prepared to send ${offered.position} ${offered.lastName} (${offered.overall} OVR)${offeredPick ? ` plus a Rnd ${offeredPick.round} pick` : ''}."`,
-        `"Our coaching staff believes ${requested.firstName} ${requested.lastName} fits our scheme perfectly. Take a look at this offer."`,
-        `"Need a reliable playmaker? We are offering ${offered.firstName} ${offered.lastName} (${offered.overall} OVR). Let's make this deal happen."`
+        `"We're looking to bolster our ${requested.position} depth and are prepared to send ${offered.position} ${formatPlayerName(offered)} (${offered.overall} OVR)${offeredPick ? ` plus a Rnd ${offeredPick.round} pick` : ''}."`,
+        `"Our coaching staff believes ${formatPlayerName(requested)} fits our scheme perfectly. Take a look at this offer."`,
+        `"Need a reliable playmaker? We are offering ${formatPlayerName(offered)} (${offered.overall} OVR). Let's make this deal happen."`
       ];
 
       list.push({
@@ -624,7 +625,7 @@ export const TradeView: React.FC<TradeViewProps> = ({
                       {offer.offeredPlayers.map(p => (
                         <div key={p.id} className="flex items-center justify-between text-xs">
                           <div>
-                            <span className="font-bold text-white">{p.firstName} {p.lastName}</span>
+                            <span className="font-bold text-white">{formatPlayerName(p)}</span>
                             <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-pixel">{p.position}</span>
                           </div>
                           <span className="font-mono font-bold text-emerald-400">{p.overall} OVR · ${p.contractSalary}M</span>
@@ -644,7 +645,7 @@ export const TradeView: React.FC<TradeViewProps> = ({
                       {offer.requestedPlayers.map(p => (
                         <div key={p.id} className="flex items-center justify-between text-xs">
                           <div>
-                            <span className="font-bold text-white">{p.firstName} {p.lastName}</span>
+                            <span className="font-bold text-white">{formatPlayerName(p)}</span>
                             <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-pixel">{p.position}</span>
                           </div>
                           <span className="font-mono font-bold text-slate-300">{p.overall} OVR · ${p.contractSalary}M</span>
@@ -960,7 +961,7 @@ export const TradeView: React.FC<TradeViewProps> = ({
                       {p.position}
                     </span>
                     <div>
-                      <div className="font-bold text-white text-xs">{p.firstName} {p.lastName}</div>
+                      <div className="font-bold text-white text-xs">{formatPlayerName(p)}</div>
                       <div className="text-[10px] text-slate-400 font-mono tabular-nums">
                         OVR: {p.overall} · Age: {p.age} · ${p.contractSalary}M
                       </div>
@@ -1046,7 +1047,7 @@ export const TradeView: React.FC<TradeViewProps> = ({
                       {p.position}
                     </span>
                     <div>
-                      <div className="font-bold text-white text-xs">{p.firstName} {p.lastName}</div>
+                      <div className="font-bold text-white text-xs">{formatPlayerName(p)}</div>
                       <div className="text-[10px] text-slate-400 font-mono tabular-nums">
                         OVR: {p.overall} · Age: {p.age} · ${p.contractSalary}M
                       </div>

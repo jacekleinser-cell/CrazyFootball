@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { CareerSaveData, Player, Position } from '../types';
+import { CareerSaveData, Player, Position, Team } from '../types';
 import { calculateOverall, calculateQbMaxThrowYards, generatePlayer } from '../data/teams';
+import { formatPlayerName, formatMoney } from '../utils/storage';
 import { audio } from '../utils/audio';
 import {
   Zap,
@@ -17,12 +18,15 @@ import {
   Award,
   Building2,
   Unlock,
-  Flame
+  Flame,
+  LayoutGrid,
+  RefreshCw
 } from 'lucide-react';
 
 interface CrazersShopModalProps {
   crazers: number;
-  careerData: CareerSaveData | null;
+  careerData: CareerSaveData;
+  onApplyShopTransaction?: (cost: number, updater: (latestCareer: CareerSaveData) => CareerSaveData) => boolean;
   onSpendCrazers: (cost: number) => boolean;
   onUpdateCareer: (updated: CareerSaveData) => void;
   onOpenRoster?: () => void;
@@ -32,9 +36,12 @@ interface CrazersShopModalProps {
 
 type ShopCategory = 'ALL' | 'PLAYERS' | 'UPGRADES' | 'FRANCHISE' | 'GEAR';
 
+const MAX_ROSTER_SIZE = 24;
+
 export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   crazers,
   careerData,
+  onApplyShopTransaction,
   onSpendCrazers,
   onUpdateCareer,
   onOpenRoster,
@@ -63,18 +70,30 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     );
   }, [userTeam, selectedPlayerId, defaultPlayerId]);
 
-  const updateActiveTeam = (updater: (team: NonNullable<typeof userTeam>) => NonNullable<typeof userTeam>) => {
-    if (!careerData || !userTeam) return;
-    const nextTeam = updater(userTeam);
-    const updatedTeams = careerData.teams.map(t => (t.id === nextTeam.id ? nextTeam : t));
-    onUpdateCareer({ ...careerData, teams: updatedTeams });
+  const runTeamPurchase = (cost: number, updater: (team: Team, latestCareer: CareerSaveData) => Team): boolean => {
+    if (onApplyShopTransaction) {
+      return onApplyShopTransaction(cost, (latestCareer) => ({
+        ...latestCareer,
+        teams: latestCareer.teams.map(t =>
+          t.id === latestCareer.userTeamId ? updater(t, latestCareer) : t
+        )
+      }));
+    }
+    if (!userTeam) return false;
+    if (!onSpendCrazers(cost)) return false;
+    const nextTeam = updater(userTeam, careerData);
+    onUpdateCareer({
+      ...careerData,
+      teams: careerData.teams.map(t => (t.id === nextTeam.id ? nextTeam : t))
+    });
+    return true;
   };
 
   const requireCareer = (): boolean => {
     if (!careerData || !userTeam) {
       audio.playClick();
       setNotice({
-        text: 'Load or start a Career Franchise first to deliver shop items directly to your club.',
+        text: 'Open or create a Save Slot first so purchases deliver directly to that slot.',
         type: 'error'
       });
       return false;
@@ -91,6 +110,15 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   ) => {
     if (!requireCareer() || !userTeam) return;
 
+    if (userTeam.roster.length >= MAX_ROSTER_SIZE) {
+      audio.playClick();
+      setNotice({
+        text: `Roster full (${userTeam.roster.length}/${MAX_ROSTER_SIZE}) in Slot #${careerData.slotId}. Release or trade a player in Roster Studio first!`,
+        type: 'error'
+      });
+      return;
+    }
+
     const pos = positions[Math.floor(Math.random() * positions.length)];
     const tier = minOvr + Math.floor(Math.random() * (maxOvr - minOvr + 1));
     const generated = generatePlayer(pos, tier);
@@ -98,7 +126,8 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
       ...generated,
       contractYears: 3,
       upgradesUsed: 0,
-      maxUpgrades: 5
+      maxUpgrades: 5,
+      isBenched: false
     };
 
     if (star.contractSalary > capSpace) {
@@ -110,20 +139,43 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
       return;
     }
 
-    if (!onSpendCrazers(cost)) {
+    let placedAsStarter = false;
+    const purchased = runTeamPurchase(cost, (team) => {
+      const activeStarters = team.roster.filter(p => !p.isBenched);
+      const samePosStarters = activeStarters
+        .filter(p => p.position === star.position)
+        .sort((a, b) => a.overall - b.overall);
+
+      if (activeStarters.length < 22) {
+        placedAsStarter = true;
+        return { ...team, roster: [{ ...star, isBenched: false }, ...team.roster] };
+      }
+
+      const targetReplace = samePosStarters[0] || [...activeStarters].sort((a, b) => a.overall - b.overall)[0];
+      if (targetReplace && star.overall >= targetReplace.overall) {
+        placedAsStarter = true;
+        return {
+          ...team,
+          roster: [
+            { ...star, isBenched: false },
+            ...team.roster.map(p => (p.id === targetReplace.id ? { ...p, isBenched: true } : p))
+          ]
+        };
+      }
+
+      placedAsStarter = false;
+      return { ...team, roster: [...team.roster, { ...star, isBenched: true }] };
+    });
+
+    if (!purchased) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
 
-    updateActiveTeam(team => ({
-      ...team,
-      roster: [star, ...team.roster]
-    }));
-
     audio.playSelect();
     setNotice({
-      text: `${packName}: Signed #${star.number} ${star.firstName} ${star.lastName} (${star.position}, ${star.overall} OVR · $${star.contractSalary}M Cap) to ${userTeam.name}!`,
+      text: `${packName}: Signed #${star.number} ${formatPlayerName(star)} (${star.position}, ${star.overall} OVR · $${star.contractSalary}M Cap) as ${placedAsStarter ? 'Active Starter' : 'Bench Depth'} in Slot #${careerData.slotId}!`,
       type: 'success'
     });
   };
@@ -142,14 +194,9 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     if (used >= limit) {
       audio.playClick();
       setNotice({
-        text: `Drawing Limit reached (${used}/${limit}) for ${activePlayer.firstName} ${activePlayer.lastName}. Unlock +1 Slot below!`,
+        text: `Drawing Limit reached (${used}/${limit}) for ${formatPlayerName(activePlayer)}. Unlock +1 Slot below!`,
         type: 'error'
       });
-      return;
-    }
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
 
@@ -186,26 +233,31 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
       maxUpgrades: limit
     };
 
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       roster: team.roster.map(p => (p.id === upgraded.id ? upgraded : p))
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
 
     if (mode === 'QB_ARM') {
       const nextLimit = calculateQbMaxThrowYards(attrs.throwPower ?? 75, 100);
       setNotice({
-        text: `${upgraded.firstName} ${upgraded.lastName}: ${attrs.throwPower} THP · Throw Limit now ${nextLimit} YDS (${nextOverall} OVR)!`,
+        text: `${formatPlayerName(upgraded)}: ${attrs.throwPower} THP · Throw Limit now ${nextLimit} YDS (${nextOverall} OVR)!`,
         type: 'success'
       });
     } else if (mode === 'ALL_ATTRS') {
       setNotice({
-        text: `Full-Attribute Clinic complete! +2 to ALL attributes on ${upgraded.firstName} ${upgraded.lastName} (${nextOverall} OVR)!`,
+        text: `Full-Attribute Clinic complete! +2 to ALL attributes on ${formatPlayerName(upgraded)} (${nextOverall} OVR)!`,
         type: 'success'
       });
     } else {
       setNotice({
-        text: `${upgraded.firstName} ${upgraded.lastName} boosted to ${attrs.speed} SPD / ${attrs.agility} AGI / ${attrs.stamina} STA (${nextOverall} OVR)!`,
+        text: `${formatPlayerName(upgraded)} boosted to ${attrs.speed} SPD / ${attrs.agility} AGI / ${attrs.stamina} STA (${nextOverall} OVR)!`,
         type: 'success'
       });
     }
@@ -218,25 +270,25 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     if (currentMax >= 8) {
       audio.playClick();
       setNotice({
-        text: `${activePlayer.firstName} ${activePlayer.lastName} is already at the maximum 8 Drawing Limit slots!`,
+        text: `${formatPlayerName(activePlayer)} is already at the maximum 8 Drawing Limit slots!`,
         type: 'error'
       });
       return;
     }
-    if (!onSpendCrazers(cost)) {
+
+    const nextMax = currentMax + 1;
+    const ok = runTeamPurchase(cost, (team) => ({
+      ...team,
+      roster: team.roster.map(p => (p.id === activePlayer.id ? { ...p, maxUpgrades: nextMax } : p))
+    }));
+    if (!ok) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
-
-    const nextMax = currentMax + 1;
-    updateActiveTeam(team => ({
-      ...team,
-      roster: team.roster.map(p => (p.id === activePlayer.id ? { ...p, maxUpgrades: nextMax } : p))
-    }));
     audio.playSelect();
     setNotice({
-      text: `Unlocked +1 Drawing Limit slot for ${activePlayer.firstName} ${activePlayer.lastName} (now ${nextMax} max upgrades)!`,
+      text: `Unlocked +1 Drawing Limit slot for ${formatPlayerName(activePlayer)} (now ${nextMax} max upgrades)!`,
       type: 'success'
     });
   };
@@ -244,12 +296,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleTeamConditioning = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 70;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       roster: team.roster.map(p => ({
         ...p,
@@ -261,6 +308,11 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
         }
       }))
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({
       text: `Team Conditioning Surge complete! All ${userTeam.roster.length} players gained +3 Stamina, +2 Awareness & +2 Jumping!`,
@@ -271,19 +323,19 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleMedicalRehab = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 50;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
     let healedCount = 0;
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       roster: team.roster.map(p => {
         if (p.injuryStatus) healedCount++;
         return { ...p, injuryStatus: undefined, morale: Math.min(100, p.morale + 6) };
       })
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({
       text: healedCount > 0
@@ -296,18 +348,19 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleCapRelief = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 130;
-    if (!onSpendCrazers(cost)) {
+    const nextCap = userTeam.salaryCap + 15;
+    const ok = runTeamPurchase(cost, (team) => ({
+      ...team,
+      salaryCap: team.salaryCap + 15
+    }));
+    if (!ok) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
-    updateActiveTeam(team => ({
-      ...team,
-      salaryCap: team.salaryCap + 15
-    }));
     audio.playSelect();
     setNotice({
-      text: `Expanded ${userTeam.name} Salary Cap by +$15M! New Cap: $${userTeam.salaryCap + 15}M!`,
+      text: `Expanded ${userTeam.name} Salary Cap by +$15M! New Cap: $${nextCap}M!`,
       type: 'success'
     });
   };
@@ -315,15 +368,15 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleBuyBudgetBoost = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 85;
-    if (!onSpendCrazers(cost)) {
+    const ok = runTeamPurchase(cost, (team) => ({
+      ...team,
+      budget: team.budget + 20
+    }));
+    if (!ok) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
-    updateActiveTeam(team => ({
-      ...team,
-      budget: team.budget + 20
-    }));
     audio.playSelect();
     setNotice({ text: `Added +$20M Franchise Capital to ${userTeam.name}!`, type: 'success' });
   };
@@ -331,23 +384,23 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleBuyDraftPick = () => {
     if (!requireCareer() || !careerData || !userTeam) return;
     const cost = 165;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team, latest) => ({
       ...team,
       draftPicks: [
         {
           id: `pick-shop-${Date.now()}`,
           round: 1,
-          year: careerData.season + (careerData.phase === 'DRAFT' ? 0 : 1),
+          year: latest.season + (latest.phase === 'DRAFT' ? 0 : 1),
           originalTeamId: team.id
         },
         ...team.draftPicks
       ]
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({
       text: `Acquired an extra 1st-Round Draft Pick for ${userTeam.name}!`,
@@ -365,19 +418,19 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
       setNotice({ text: `All ${userTeam.name} facilities are already maxed at Lv. 5!`, type: 'error' });
       return;
     }
-    if (!onSpendCrazers(cost)) {
+    const nextLv = Math.min(5, userTeam.facilities[lowest] + 1);
+    const ok = runTeamPurchase(cost, (team) => ({
+      ...team,
+      facilities: {
+        ...team.facilities,
+        [lowest]: Math.min(5, team.facilities[lowest] + 1)
+      }
+    }));
+    if (!ok) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
       return;
     }
-    const nextLv = Math.min(5, userTeam.facilities[lowest] + 1);
-    updateActiveTeam(team => ({
-      ...team,
-      facilities: {
-        ...team.facilities,
-        [lowest]: nextLv
-      }
-    }));
     audio.playSelect();
     setNotice({
       text: `Upgraded ${lowest.toUpperCase()} Facility to Lv. ${nextLv}!`,
@@ -388,17 +441,17 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleBuyMoraleBoost = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 60;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       fanApproval: Math.min(100, team.fanApproval + 12),
       chemistry: Math.min(100, (team.chemistry || 80) + 12),
       roster: team.roster.map(p => ({ ...p, morale: Math.min(100, p.morale + 12) }))
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({ text: `Boosted ${userTeam.name} Chemistry, Fan Approval & Player Morale by +12%!`, type: 'success' });
   };
@@ -406,12 +459,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleEquipPlayerDrip = () => {
     if (!requireCareer() || !activePlayer) return;
     const cost = 40;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       roster: team.roster.map(p =>
         p.id === activePlayer.id
@@ -430,9 +478,14 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
           : p
       )
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({
-      text: `Equipped Pro Visor, Gloves, Sleeves & High Socks on ${activePlayer.firstName} ${activePlayer.lastName}!`,
+      text: `Equipped Pro Visor, Gloves, Sleeves & High Socks on ${formatPlayerName(activePlayer)} (visible live on field)!`,
       type: 'success'
     });
   };
@@ -440,12 +493,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const handleTeamSwagKit = () => {
     if (!requireCareer() || !userTeam) return;
     const cost = 65;
-    if (!onSpendCrazers(cost)) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    updateActiveTeam(team => ({
+    const ok = runTeamPurchase(cost, (team) => ({
       ...team,
       fanApproval: Math.min(100, team.fanApproval + 8),
       roster: team.roster.map(p => ({
@@ -454,76 +502,131 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
           ...p.equipment,
           helmetStripe: true,
           gloves: true,
+          armSleeves: true,
           socksStyle: 'HIGH'
         }
       }))
     }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      return;
+    }
     audio.playSelect();
     setNotice({
-      text: `Equipped Game-Day Swag Uniform Kit across ${userTeam.name} (+8% Fan Approval)!`,
+      text: `Equipped Game-Day Swag Uniform Kit across ${userTeam.name} (+8% Fan Approval & live field gear)!`,
+      type: 'success'
+    });
+  };
+
+  const handleRestructureCap = () => {
+    if (!userTeam) return;
+    runTeamPurchase(0, (team) => {
+      const payroll = team.roster.reduce((sum, p) => sum + p.contractSalary, 0);
+      const targetCap = Math.max(team.salaryCap || 300, Math.ceil(payroll + 35));
+      return {
+        ...team,
+        salaryCap: targetCap
+      };
+    });
+    audio.playSelect();
+    setNotice({
+      text: `Cap Restructured! Modernized salary cap to provide +$35.0M room for franchise moves.`,
       type: 'success'
     });
   };
 
   const showSection = (sec: Exclude<ShopCategory, 'ALL'>) => category === 'ALL' || category === sec;
 
+  const TABS: { id: ShopCategory; label: string; icon: React.ReactNode }[] = [
+    { id: 'ALL', label: 'ALL', icon: <LayoutGrid className="w-4 h-4 shrink-0" /> },
+    { id: 'PLAYERS', label: 'PLAYERS', icon: <Users className="w-4 h-4 shrink-0" /> },
+    { id: 'UPGRADES', label: 'UPGRADES', icon: <Zap className="w-4 h-4 shrink-0" /> },
+    { id: 'FRANCHISE', label: 'FRANCHISE', icon: <Building2 className="w-4 h-4 shrink-0" /> },
+    { id: 'GEAR', label: 'GEAR', icon: <Sparkles className="w-4 h-4 shrink-0" /> }
+  ];
+
   return (
-    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50">
-      <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-50">
+      <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-4xl w-full h-[90vh] max-h-[860px] shadow-2xl flex flex-col overflow-hidden">
+        {/* Pinned Header */}
+        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-700 bg-slate-900/95 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-amber-400" />
+            <ShoppingBag className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
-              <h2 className="text-xl font-black font-athletic text-white">CRAZERS EXCHANGE SHOP</h2>
-              <div className="text-xs text-slate-400">
-                Sign players, boost QB arm range, unlock upgrades &amp; expand cap space
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-black font-athletic text-white">CRAZERS EXCHANGE SHOP</h2>
+                {userTeam && (
+                  <span className="px-2 py-0.5 rounded-md bg-sky-500 border border-sky-300 text-slate-950 font-mono font-black text-[11px]">
+                    SLOT #{careerData.slotId} · {userTeam.abbreviation}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-slate-300">
+                Upgrades deliver live to {userTeam ? `${userTeam.city} ${userTeam.name} (Slot #${careerData.slotId})` : 'this Save Slot'}
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {userTeam && (
-              <div className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono tabular-nums">
-                Cap: <strong className={capSpace > 0 ? 'text-emerald-400' : 'text-rose-400'}>${capSpace.toFixed(1)}M</strong>
+              <div className="flex items-center gap-1.5">
+                <div className="px-3 py-1.5 rounded-xl bg-slate-800 border-2 border-slate-600 text-xs font-mono font-bold text-slate-100 tabular-nums">
+                  Cap: <strong className={capSpace >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{formatMoney(capSpace)}</strong>
+                </div>
+                {capSpace < 0 && (
+                  <button
+                    onClick={handleRestructureCap}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] font-athletic flex items-center gap-1 shadow"
+                    title="Rebalance payroll cap to modern NFL $300M tier (+35M room)"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>RESTORE CAP (+35M)</span>
+                  </button>
+                )}
               </div>
             )}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs font-mono font-bold text-amber-300">
-              <Zap className="w-4 h-4 text-amber-400" />
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 border-2 border-amber-300 text-xs font-mono font-black text-slate-950">
+              <Zap className="w-4 h-4 fill-current shrink-0" />
               <span>{crazers} CRAZERS</span>
             </div>
             <button
               onClick={() => { audio.playClick(); onClose(); }}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+              className="min-h-[42px] px-3.5 flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-500 text-white text-xs font-black font-athletic"
               aria-label="Close Shop"
             >
               <X className="w-4 h-4" />
+              <span>CLOSE</span>
             </button>
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {(['ALL', 'PLAYERS', 'UPGRADES', 'FRANCHISE', 'GEAR'] as ShopCategory[]).map(tab => (
+        {/* Pinned Category Filter Tabs */}
+        <div className="shrink-0 px-4 sm:px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/40 flex items-center gap-2 overflow-x-auto">
+          {TABS.map(tab => (
             <button
-              key={tab}
-              onClick={() => { audio.playClick(); setCategory(tab); }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black font-athletic tracking-wider transition whitespace-nowrap ${
-                category === tab
-                  ? 'bg-amber-400 text-slate-950 shadow'
-                  : 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white'
+              key={tab.id}
+              onClick={() => { audio.playClick(); setCategory(tab.id); }}
+              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-black font-athletic tracking-wider border-2 transition whitespace-nowrap shrink-0 flex items-center gap-2 ${
+                category === tab.id
+                  ? 'bg-amber-400 border-amber-300 text-slate-950 shadow-md'
+                  : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-500'
               }`}
             >
-              {tab}
+              {tab.icon}
+              <span>{tab.label}</span>
             </button>
           ))}
         </div>
 
+        {/* Scrollable Catalog Body */}
+        <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 flex flex-col gap-4">
+
         {notice && (
           <div className={`px-4 py-2.5 rounded-xl border text-xs font-bold ${
             notice.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+              : 'bg-rose-500/15 border-rose-400/50 text-rose-200'
           }`}>
             {notice.text}
           </div>
@@ -531,11 +634,11 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
 
         {/* Active Target Player Selector for Upgrades & Gear */}
         {userTeam && activePlayer && (category === 'ALL' || category === 'UPGRADES' || category === 'GEAR') && (
-          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
-              <div className="text-[10px] font-pixel text-amber-400 uppercase">TRAINING &amp; GEAR TARGET</div>
-              <div className="text-xs text-slate-300 font-semibold truncate">
-                #{activePlayer.number} {activePlayer.firstName} {activePlayer.lastName} · {activePlayer.position} · {activePlayer.overall} OVR
+              <div className="text-[10px] font-pixel text-amber-400 uppercase">TRAINING &amp; GEAR TARGET (SLOT #{careerData.slotId})</div>
+              <div className="text-xs text-slate-200 font-semibold truncate">
+                #{activePlayer.number} {formatPlayerName(activePlayer)} · {activePlayer.position} · {activePlayer.overall} OVR
                 {activePlayer.position === 'QB' && (
                   <span className="text-amber-300 font-mono">
                     {' '}· Throw Limit {calculateQbMaxThrowYards(activePlayer.attributes.throwPower ?? 75, 100)} YDS
@@ -550,11 +653,11 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
             <select
               value={activePlayer.id}
               onChange={e => { audio.playClick(); setSelectedPlayerId(e.target.value); }}
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white outline-none"
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-800 border-2 border-slate-600 text-xs font-bold text-white outline-none"
             >
               {userTeam.roster.map(p => (
                 <option key={p.id} value={p.id}>
-                  {p.position} · #{p.number} {p.firstName[0]}. {p.lastName} ({p.overall} OVR)
+                  {p.position} · #{p.number} {formatPlayerName(p)} ({p.overall} OVR)
                 </option>
               ))}
             </select>
@@ -974,6 +1077,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

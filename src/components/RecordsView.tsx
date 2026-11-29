@@ -4,6 +4,7 @@ import { computeSeasonAwards } from '../franchise/simulation';
 import { INITIAL_HALL_OF_FAME, isPlayerHofEligible } from '../data/hallOfFame';
 import { PlayerPortrait } from './PlayerPortrait';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { ArrowLeft, Award, Trophy, Shield, Star } from 'lucide-react';
 
 interface RecordsViewProps {
@@ -193,7 +194,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       <PlayerPortrait portrait={p.portrait} jerseyNumber={p.number} teamColors={userTeam.colors} size={40} />
                       <div className="min-w-0">
                         <div className="font-bold text-xs text-white truncate">
-                          {p.firstName} {p.lastName}
+                          {formatPlayerName(p)}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
                           {p.position} · {p.overall} OVR · {p.experience} Yrs
@@ -243,7 +244,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                         </span>
                       </div>
                       <h3 className="font-black text-lg text-amber-200 font-athletic truncate mt-0.5">
-                        {entry.playerName}
+                        {formatPlayerName({ name: entry.playerName })}
                       </h3>
                       <div className="text-[11px] text-slate-400 truncate">
                         {entry.teamName} · Class of {entry.inductedSeason}
@@ -297,7 +298,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       {aw.award.replace(/_/g, ' ')}
                     </div>
                     <div className="font-bold text-xs text-white truncate">
-                      {aw.winnerName} <span className="text-amber-300">({aw.winnerTeam})</span>
+                      {formatPlayerName({ name: aw.winnerName })} <span className="text-amber-300">({aw.winnerTeam})</span>
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
                       {aw.statsSummary}
@@ -337,7 +338,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                               {champ ? `${champ.city} ${champ.name}` : ch.championTeamId}
                             </div>
                             <div className="text-[11px] text-slate-400 truncate">
-                              def. {runner ? `${runner.city} ${runner.name}` : ch.runnerUpTeamId} · MVP: {ch.mvpName}
+                              def. {runner ? `${runner.city} ${runner.name}` : ch.runnerUpTeamId} · MVP: {formatPlayerName({ name: ch.mvpName })}
                             </div>
                           </div>
                         </div>
@@ -372,7 +373,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                           SEASON {aw.season} · {aw.award.replace(/_/g, ' ')}
                         </div>
                         <div className="font-bold text-sm text-white truncate">
-                          {aw.winnerName} ({aw.winnerTeam})
+                          {formatPlayerName({ name: aw.winnerName })} ({aw.winnerTeam})
                         </div>
                         <div className="text-[11px] text-slate-400 truncate">{aw.statsSummary}</div>
                       </div>
@@ -394,7 +395,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 <Star className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="text-xs truncate">
                   <span className="font-pixel text-[10px] text-amber-400 mr-2">MVP LEADER</span>
-                  <span className="font-bold text-white">{liveAwardRace[0].winnerName}</span>
+                  <span className="font-bold text-white">{formatPlayerName({ name: liveAwardRace[0].winnerName })}</span>
                   <span className="text-amber-300 ml-1">({liveAwardRace[0].winnerTeam})</span>
                   <span className="text-slate-400 font-mono ml-2 hidden sm:inline">
                     {liveAwardRace[0].statsSummary}
@@ -496,7 +497,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-white text-sm">
-                          {item.player.firstName} {item.player.lastName}
+                          {formatPlayerName(item.player)}
                         </div>
                         <div className="text-[11px] text-slate-400">
                           {item.player.position} · Age {item.player.age}

@@ -1,5 +1,6 @@
 import { Team, GameScheduleMatch, TeamStanding, RivalryRecord } from '../types';
 import { recordRivalryMatchResult } from '../data/rivalries';
+import { formatPlayerName } from '../utils/storage';
 
 export interface SimNewsEvent {
   id: string;
@@ -184,7 +185,7 @@ export function computeSeasonAwards(
     awards.push({
       season,
       award: 'MVP',
-      winnerName: `${mvpPick.player.firstName} ${mvpPick.player.lastName}`,
+      winnerName: formatPlayerName(mvpPick.player),
       winnerTeam: mvpPick.team.abbreviation,
       statsSummary: summarizePlayer(mvpPick.player)
     });
@@ -193,7 +194,7 @@ export function computeSeasonAwards(
     awards.push({
       season,
       award: 'OPOY',
-      winnerName: `${opoyPick.player.firstName} ${opoyPick.player.lastName}`,
+      winnerName: formatPlayerName(opoyPick.player),
       winnerTeam: opoyPick.team.abbreviation,
       statsSummary: summarizePlayer(opoyPick.player)
     });
@@ -202,7 +203,7 @@ export function computeSeasonAwards(
     awards.push({
       season,
       award: 'DPOY',
-      winnerName: `${dpoyPick.player.firstName} ${dpoyPick.player.lastName}`,
+      winnerName: formatPlayerName(dpoyPick.player),
       winnerTeam: dpoyPick.team.abbreviation,
       statsSummary: summarizePlayer(dpoyPick.player)
     });
@@ -211,7 +212,7 @@ export function computeSeasonAwards(
     awards.push({
       season,
       award: 'ROOKIE_OF_YEAR',
-      winnerName: `${royPick.player.firstName} ${royPick.player.lastName}`,
+      winnerName: formatPlayerName(royPick.player),
       winnerTeam: royPick.team.abbreviation,
       statsSummary: summarizePlayer(royPick.player)
     });
@@ -482,7 +483,7 @@ function distributeStats(
         id: `inj-${week}-${picked.id}`,
         week,
         category: 'INJURY',
-        text: `${team.abbreviation} ${picked.position} #${picked.number} ${picked.firstName} ${picked.lastName} suffered a ${type} (Out ${weeks} wk${weeks > 1 ? 's' : ''}).`
+        text: `${team.abbreviation} ${picked.position} #${picked.number} ${formatPlayerName(picked)} suffered a ${type} (Out ${weeks} wk${weeks > 1 ? 's' : ''}).`
       });
     }
   }
@@ -503,7 +504,7 @@ export function recoverTeamInjuries(team: Team, week = 1, newsFeed?: SimNewsEven
           id: `rec-${week}-${p.id}`,
           week,
           category: 'RECOVERY',
-          text: `${team.abbreviation} ${p.position} ${p.firstName} ${p.lastName} cleared from ${oldType} injury.`
+          text: `${team.abbreviation} ${p.position} ${formatPlayerName(p)} cleared from ${oldType} injury.`
         });
       }
     }
@@ -629,7 +630,7 @@ export function simulateWeek(
                   id: `inj-wk-${week}-${target.id}`,
                   week,
                   category: 'INJURY',
-                  text: `${t.abbreviation} ${target.position} #${target.number} ${target.firstName} ${target.lastName} out ${weeks} wk${weeks > 1 ? 's' : ''} (${type}).`
+                  text: `${t.abbreviation} ${target.position} #${target.number} ${formatPlayerName(target)} out ${weeks} wk${weeks > 1 ? 's' : ''} (${type}).`
                 });
               }
             }

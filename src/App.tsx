@@ -40,7 +40,8 @@ import {
   setActiveSlotId,
   getCrazers,
   addCrazers,
-  spendCrazers
+  spendCrazers,
+  formatPlayerName
 } from './utils/storage';
 import { simulateWeek, updateStandingsWithMatch, recoverTeamInjuries, SimNewsEvent } from './franchise/simulation';
 import {
@@ -178,6 +179,35 @@ export default function App() {
     return true;
   };
 
+  const handleApplyShopTransaction = (
+    cost: number,
+    updater: (latestCareer: CareerSaveData) => CareerSaveData
+  ): boolean => {
+    if (!careerData) return false;
+    const res = spendCrazers(cost, careerData.slotId);
+    if (!res.success) return false;
+    setCrazers(res.balance);
+    setCareerData(prev => {
+      const base = prev || careerData;
+      const modified = updater(base);
+      const synced: CareerSaveData = { ...modified, crazers: res.balance };
+      saveCareer(synced);
+      return synced;
+    });
+    setSaveRefreshKey(k => k + 1);
+    return true;
+  };
+
+  const triggerFirstLaunchGuideIfNeeded = () => {
+    try {
+      if (!localStorage.getItem('crazyfootball_guide_seen')) {
+        setShowGuide(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
   // Sync audio volumes whenever settings update
   useEffect(() => {
     audio.setVolumes(settings.soundVolume, settings.musicVolume, settings.crowdVolume);
@@ -236,7 +266,7 @@ export default function App() {
     };
     setCareerData(updatedCareer);
     saveCareer(updatedCareer);
-    showToast(`${player.firstName} ${player.lastName} inducted into the CrazyFootball Hall of Fame!`);
+    showToast(`${formatPlayerName(player)} inducted into the CrazyFootball Hall of Fame!`);
   };
 
   // Handler: Continue Career
@@ -349,11 +379,15 @@ export default function App() {
     setActiveMatch(nextActiveMatch);
     setPendingMatchSetup(null);
 
-    // If career match, set inProgressMatch lock
+    // If career match, set inProgressMatch lock & promote draft week if needed
     if (!pendingMatchSetup.isQuickMatch && pendingMatchSetup.scheduleMatchRef && careerData) {
       const matchRef = pendingMatchSetup.scheduleMatchRef;
-      const updatedCareer = {
+      const effectiveWeek = Math.max(careerData.week, matchRef.week, 1);
+      const effectivePhase = effectiveWeek >= 22 ? 'CHAMPIONSHIP' : effectiveWeek >= 19 ? 'PLAYOFFS' : 'REGULAR_SEASON';
+      const updatedCareer: CareerSaveData = {
         ...careerData,
+        week: effectiveWeek,
+        phase: careerData.phase === 'DRAFT' ? effectivePhase : careerData.phase,
         inProgressMatch: {
           matchId: matchRef.id || `${matchRef.week}-${matchRef.homeTeamId}-${matchRef.awayTeamId}`,
           week: matchRef.week,
@@ -374,7 +408,19 @@ export default function App() {
     if (!careerData) return;
     audio.playSelect();
 
-    let working = careerData.week >= 19 ? ensurePlayoffWeekMatches(careerData) : { ...careerData };
+    const targetWeek = Math.max(1, _match?.week || careerData.week);
+    let working: CareerSaveData = careerData.week >= 19
+      ? ensurePlayoffWeekMatches(careerData)
+      : {
+          ...careerData,
+          week: Math.max(careerData.week, targetWeek),
+          phase: careerData.phase === 'DRAFT' ? 'REGULAR_SEASON' : careerData.phase,
+          schedule: careerData.schedule.map(m => ({ ...m })),
+          teams: careerData.teams.map(t => ({ ...t })),
+          standings: Object.fromEntries(
+            Object.entries(careerData.standings).map(([k, v]) => [k, { ...v }])
+          )
+        };
     working.rivalries = working.rivalries || initializeRivalries(working.teams);
     const odds = {
       cpuDefenseOdds: settings.cpuDefenseOdds,
@@ -384,7 +430,9 @@ export default function App() {
     };
 
     const simNews: SimNewsEvent[] = [];
-    simulateWeek(working.week, working.schedule, working.teams, working.standings, undefined, odds, working.rivalries, simNews);
+    for (let w = 1; w <= targetWeek; w++) {
+      simulateWeek(w, working.schedule, working.teams, working.standings, undefined, odds, working.rivalries, simNews);
+    }
     working = advancePlayoffOrSeasonState({
       ...working,
       recentNews: [...simNews, ...(working.recentNews || [])].slice(0, 12)
@@ -459,7 +507,8 @@ export default function App() {
     homeScore: number,
     awayScore: number,
     finalHomeTeam?: Team,
-    finalAwayTeam?: Team
+    finalAwayTeam?: Team,
+    challengeBonusCrazers = 0
   ) => {
     if (!activeMatch) return;
 
@@ -469,19 +518,29 @@ export default function App() {
     const userPoints = activeMatch.isUserHome ? homeScore : awayScore;
     const rivalryMeta = describeMatchupRivalry(activeMatch.homeTeam, activeMatch.awayTeam);
     const rivalryBonus = rivalryMeta.isRivalry && userWon ? 100 : 0;
-    const matchCrazers = 60 + (userWon ? 80 : 0) + rivalryBonus + Math.min(80, userPoints * 2);
-    handleEarnCrazers(
-      matchCrazers,
-      rivalryBonus > 0 ? 'Rivalry Victory Bonus' : userWon ? 'Victory Reward' : 'Match Reward'
-    );
+    const matchCrazers = 60 + (userWon ? 80 : 0) + rivalryBonus + Math.min(80, userPoints * 2) + challengeBonusCrazers;
+    const rewardLabel =
+      challengeBonusCrazers > 0
+        ? `${rivalryBonus > 0 ? 'Rivalry Win' : userWon ? 'Victory' : 'Match'} + ${challengeBonusCrazers} Match Bonus`
+        : rivalryBonus > 0
+          ? 'Rivalry Victory Bonus'
+          : userWon
+            ? 'Victory Reward'
+            : 'Match Reward';
 
     if (activeMatch.isQuickMatch) {
+      handleEarnCrazers(matchCrazers, rewardLabel);
       setCurrentView('MAIN_MENU');
       setActiveMatch(null);
       return;
     }
 
     if (!careerData || !activeMatch.scheduleMatchRef) return;
+
+    const totalEarnedCrazers = matchCrazers + (activeMatch.scheduleMatchRef.week === 22 && userWon ? 300 : 0);
+    const nextCrazersBalance = addCrazers(totalEarnedCrazers, careerData.slotId);
+    setCrazers(nextCrazersBalance);
+    showToast(`+${totalEarnedCrazers} Crazers (${rewardLabel})! Balance: ${nextCrazersBalance}`);
 
     // Sync live match player statistics & injury updates back into canonical careerData.teams
     const liveTeamSnapshots = new Map<string, Team>();
@@ -507,20 +566,27 @@ export default function App() {
       };
     });
 
-    const matchRef = careerData.schedule.find(
+    const scheduleCopy = careerData.schedule.map(m => ({ ...m }));
+    const standingsCopy = Object.fromEntries(
+      Object.entries(careerData.standings).map(([k, v]) => [k, { ...v }])
+    );
+
+    const matchRef = scheduleCopy.find(
       m =>
         m.id === activeMatch.scheduleMatchRef!.id ||
         (m.week === activeMatch.scheduleMatchRef!.week &&
           m.homeTeamId === activeMatch.scheduleMatchRef!.homeTeamId &&
           m.awayTeamId === activeMatch.scheduleMatchRef!.awayTeamId)
-    ) || activeMatch.scheduleMatchRef;
+    ) || { ...activeMatch.scheduleMatchRef };
 
     matchRef.homeScore = homeScore;
     matchRef.awayScore = awayScore;
     matchRef.isPlayed = true;
 
+    const targetWeek = Math.max(1, matchRef.week || careerData.week);
+
     if (!matchRef.isPlayoff) {
-      updateStandingsWithMatch(matchRef, homeScore, awayScore, careerData.standings, syncedTeams);
+      updateStandingsWithMatch(matchRef, homeScore, awayScore, standingsCopy, syncedTeams);
     }
 
     const updatedRivalries = recordRivalryMatchResult(
@@ -538,40 +604,43 @@ export default function App() {
       }
     }
 
-    if (matchRef.week === 22 && userWon) {
-      handleEarnCrazers(300, 'Crazy Bowl Champion');
-    }
-
     const simNews: SimNewsEvent[] = [];
     const uTeamRef = syncedTeams.find(t => t.id === careerData.userTeamId);
     if (uTeamRef) {
-      recoverTeamInjuries(uTeamRef, careerData.week, simNews);
+      recoverTeamInjuries(uTeamRef, targetWeek, simNews);
     }
 
-    // Simulate other AI matches this week (with updated teams & stats!)
-    simulateWeek(
-      careerData.week,
-      careerData.schedule,
-      syncedTeams,
-      careerData.standings,
-      careerData.userTeamId,
-      {
-        cpuDefenseOdds: settings.cpuDefenseOdds,
-        cpuOffenseOdds: settings.cpuOffenseOdds,
-        leagueParityOdds: settings.leagueParityOdds,
-        userTeamId: careerData.userTeamId
-      },
-      updatedRivalries,
-      simNews
-    );
+    // Simulate all AI matches for this week (and catch up any skipped prior weeks) so all 32 teams accumulate stats
+    for (let w = 1; w <= targetWeek; w++) {
+      simulateWeek(
+        w,
+        scheduleCopy,
+        syncedTeams,
+        standingsCopy,
+        w === targetWeek ? careerData.userTeamId : undefined,
+        {
+          cpuDefenseOdds: settings.cpuDefenseOdds,
+          cpuOffenseOdds: settings.cpuOffenseOdds,
+          leagueParityOdds: settings.leagueParityOdds,
+          userTeamId: careerData.userTeamId
+        },
+        updatedRivalries,
+        simNews
+      );
+    }
 
     setLastMatchWon(userWon);
 
-    const latestCrazers = getCrazers(careerData.slotId);
+    const resolvedPhase =
+      targetWeek >= 22 ? 'CHAMPIONSHIP' : targetWeek >= 19 ? 'PLAYOFFS' : 'REGULAR_SEASON';
     const updatedCareer = advancePlayoffOrSeasonState({
       ...careerData,
-      crazers: latestCrazers,
+      week: Math.max(careerData.week, targetWeek),
+      phase: careerData.phase === 'DRAFT' ? resolvedPhase : careerData.phase,
+      crazers: nextCrazersBalance,
       teams: syncedTeams,
+      schedule: scheduleCopy,
+      standings: standingsCopy,
       inProgressMatch: undefined,
       rivalries: updatedRivalries,
       recentNews: [...simNews, ...(careerData.recentNews || [])].slice(0, 12)
@@ -622,37 +691,39 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => { audio.playClick(); setShowGuide(true); }}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-athletic transition whitespace-nowrap"
-              title="Open Complete Game Guide"
+              className="min-h-[38px] flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-300 text-slate-950 text-xs font-black font-athletic shadow transition whitespace-nowrap"
+              title="Open Interactive Walkthrough Guide"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Guide</span>
+              <span>Guide</span>
             </button>
 
             <button
               onClick={() => { audio.playClick(); setShowSaveSlots(true); }}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold font-athletic transition whitespace-nowrap"
+              className="min-h-[38px] flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border-2 border-slate-500 text-white text-xs font-black font-athletic shadow transition whitespace-nowrap"
               title="Switch Save Slot"
             >
               <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
-              <span className="hidden sm:inline">{careerData ? `Slot #${careerData.slotId}` : 'Slots'}</span>
+              <span>{careerData ? `Slot #${careerData.slotId}` : 'Slots'}</span>
             </button>
 
-            <button
-              onClick={() => { audio.playClick(); setShowCrazersShop(true); }}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold transition whitespace-nowrap"
-              title="Open Crazers Shop"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>{crazers}</span>
-            </button>
+            {careerData && currentView !== 'MAIN_MENU' && (
+              <button
+                onClick={() => { audio.playClick(); setShowCrazersShop(true); }}
+                className="min-h-[38px] flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 border-2 border-amber-300 text-slate-950 text-xs font-mono font-black shadow transition whitespace-nowrap"
+                title={`Open Slot #${careerData.slotId} Crazers Shop`}
+              >
+                <Zap className="w-3.5 h-3.5 fill-current" />
+                <span>Shop · {crazers}</span>
+              </button>
+            )}
 
             <button
               onClick={() => { audio.playClick(); setShowSettings(true); }}
-              className="px-3 py-1.5 text-xs font-bold text-slate-950 bg-amber-400 rounded-lg hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 font-athletic shadow"
+              className="min-h-[38px] px-3 py-1.5 text-xs font-black text-slate-950 bg-amber-400 border-2 border-amber-300 rounded-lg hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 font-athletic shadow"
             >
               Settings
             </button>
@@ -723,7 +794,6 @@ export default function App() {
             onOpenSaveSlots={() => setShowSaveSlots(true)}
             onQuickMatch={() => setShowQuickMatch(true)}
             onOpenGuide={() => setShowGuide(true)}
-            onOpenCrazersShop={() => setShowCrazersShop(true)}
             onSettings={() => setShowSettings(true)}
             onUpdateSettings={(updated) => setSettings(updated)}
           />
@@ -765,19 +835,50 @@ export default function App() {
             onForfeitMatch={() => {
               if (!careerData.inProgressMatch) return;
               const im = careerData.inProgressMatch;
-              const match = careerData.schedule.find(m => m.week === im.week && m.homeTeamId === im.homeTeamId && m.awayTeamId === im.awayTeamId);
+              const forfeitWeek = Math.max(1, im.week || careerData.week);
+              const scheduleCopy = careerData.schedule.map(m => ({ ...m }));
+              const teamsCopy = careerData.teams.map(t => ({ ...t }));
+              const standingsCopy = Object.fromEntries(
+                Object.entries(careerData.standings).map(([k, v]) => [k, { ...v }])
+              );
+              const rivalriesCopy = { ...(careerData.rivalries || initializeRivalries(teamsCopy)) };
+              const simNews: SimNewsEvent[] = [];
+
+              const match = scheduleCopy.find(m => m.week === im.week && m.homeTeamId === im.homeTeamId && m.awayTeamId === im.awayTeamId);
               if (match) {
                 const isUserHome = match.homeTeamId === careerData.userTeamId;
                 match.homeScore = isUserHome ? 0 : 28;
                 match.awayScore = isUserHome ? 28 : 0;
                 match.isPlayed = true;
                 if (!match.isPlayoff) {
-                  updateStandingsWithMatch(match, match.homeScore, match.awayScore, careerData.standings, careerData.teams);
+                  updateStandingsWithMatch(match, match.homeScore, match.awayScore, standingsCopy, teamsCopy);
                 }
               }
+              simulateWeek(
+                forfeitWeek,
+                scheduleCopy,
+                teamsCopy,
+                standingsCopy,
+                careerData.userTeamId,
+                {
+                  cpuDefenseOdds: settings.cpuDefenseOdds,
+                  cpuOffenseOdds: settings.cpuOffenseOdds,
+                  leagueParityOdds: settings.leagueParityOdds,
+                  userTeamId: careerData.userTeamId
+                },
+                rivalriesCopy,
+                simNews
+              );
               const updatedCareer = advancePlayoffOrSeasonState({
                 ...careerData,
-                inProgressMatch: undefined
+                week: Math.max(careerData.week, forfeitWeek),
+                phase: careerData.phase === 'DRAFT' ? 'REGULAR_SEASON' : careerData.phase,
+                schedule: scheduleCopy,
+                teams: teamsCopy,
+                standings: standingsCopy,
+                rivalries: rivalriesCopy,
+                inProgressMatch: undefined,
+                recentNews: [...simNews, ...(careerData.recentNews || [])].slice(0, 12)
               });
               setCareerData(updatedCareer);
               saveCareer(updatedCareer);
@@ -854,7 +955,7 @@ export default function App() {
                     id: `live-inj-${prev.week}-${playerId}-${Date.now()}`,
                     week: prev.week,
                     category: 'INJURY',
-                    text: `${targetTeam.abbreviation} ${injuredPlayer.position} #${injuredPlayer.number} ${injuredPlayer.firstName} ${injuredPlayer.lastName} injured (${injuryType}, ${weeks}W).`
+                    text: `${targetTeam.abbreviation} ${injuredPlayer.position} #${injuredPlayer.number} ${formatPlayerName(injuredPlayer)} injured (${injuryType}, ${weeks}W).`
                   };
                   const nextCareer: CareerSaveData = {
                     ...prev,
@@ -1112,6 +1213,7 @@ export default function App() {
             setSaveRefreshKey(k => k + 1);
             setShowSaveSlots(false);
             setCurrentView(synced.phase === 'DRAFT' ? 'DRAFT' : 'FRANCHISE_HUB');
+            triggerFirstLaunchGuideIfNeeded();
           }}
           onNewCareerInSlot={(slotId) => {
             setNewCareerSlotId(slotId);
@@ -1137,7 +1239,10 @@ export default function App() {
               }
             }
           }}
-          onClose={() => setShowSaveSlots(false)}
+          onClose={() => {
+            setShowSaveSlots(false);
+            triggerFirstLaunchGuideIfNeeded();
+          }}
         />
       )}
 
@@ -1191,24 +1296,34 @@ export default function App() {
         />
       )}
 
-      {showCrazersShop && (
+      {showCrazersShop && careerData && currentView !== 'MAIN_MENU' && (
         <CrazersShopModal
           crazers={crazers}
           careerData={careerData}
+          onApplyShopTransaction={handleApplyShopTransaction}
           onSpendCrazers={handleSpendCrazers}
           onUpdateCareer={(updated) => {
             const synced = { ...updated, crazers: getCrazers(updated.slotId) };
             setCareerData(synced);
             saveCareer(synced);
           }}
-          onOpenRoster={careerData ? () => setCurrentView('ROSTER') : undefined}
-          onOpenFreeAgency={careerData ? () => setCurrentView('FREE_AGENCY') : undefined}
+          onOpenRoster={() => setCurrentView('ROSTER')}
+          onOpenFreeAgency={() => setCurrentView('FREE_AGENCY')}
           onClose={() => setShowCrazersShop(false)}
         />
       )}
 
       {showGuide && (
-        <GameGuideModal onClose={() => setShowGuide(false)} />
+        <GameGuideModal
+          onClose={() => {
+            try {
+              localStorage.setItem('crazyfootball_guide_seen', '1');
+            } catch {
+              // Ignore storage access errors
+            }
+            setShowGuide(false);
+          }}
+        />
       )}
 
       {showPressConf && (

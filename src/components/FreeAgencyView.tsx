@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Player, Team, Position, MAX_ROSTER_SIZE } from '../types';
 import { generatePlayer } from '../data/teams';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { ArrowLeft, DollarSign, UserPlus, Zap, Sparkles, Users } from 'lucide-react';
 
 interface FreeAgencyViewProps {
@@ -52,7 +53,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     if (player.contractSalary > capSpace) {
       audio.playClick();
       setNotice({
-        text: `Not enough cap space for ${player.firstName} ${player.lastName} ($${player.contractSalary}M needed, $${capSpace.toFixed(1)}M left). Try buying with Crazers!`,
+        text: `Not enough cap space for ${formatPlayerName(player)} ($${player.contractSalary}M needed, $${capSpace.toFixed(1)}M left). Try buying with Crazers!`,
         type: 'error'
       });
       return;
@@ -66,7 +67,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     onSignPlayer(signedPlayer);
     setFreeAgents(prev => prev.filter(p => p.id !== player.id));
     setNotice({
-      text: `Signed ${player.firstName} ${player.lastName} (${player.overall} OVR) to a ${player.contractYears}-year deal — placed on bench depth!`,
+      text: `Signed ${formatPlayerName(player)} (${player.overall} OVR) to a ${player.contractYears}-year deal — placed on bench depth!`,
       type: 'success'
     });
   };
@@ -85,7 +86,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     if (player.contractSalary > capSpace) {
       audio.playClick();
       setNotice({
-        text: `Not enough Salary Cap space! ${player.firstName} ${player.lastName} needs $${player.contractSalary}M Cap Space ($${capSpace.toFixed(1)}M remaining). Buying with Crazers also uses Cap Space!`,
+        text: `Not enough Salary Cap space! ${formatPlayerName(player)} needs $${player.contractSalary}M Cap Space ($${capSpace.toFixed(1)}M remaining). Buying with Crazers also uses Cap Space!`,
         type: 'error'
       });
       return;
@@ -94,7 +95,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     if (!onSpendCrazers(cost)) {
       audio.playClick();
       setNotice({
-        text: `Need ${cost} Crazers to sign ${player.firstName} ${player.lastName} (you have ${crazers}).`,
+        text: `Need ${cost} Crazers to sign ${formatPlayerName(player)} (you have ${crazers}).`,
         type: 'error'
       });
       return;
@@ -110,7 +111,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     onSignPlayer(boughtPlayer);
     setFreeAgents(prev => prev.filter(p => p.id !== player.id));
     setNotice({
-      text: `Signed ${player.firstName} ${player.lastName} (${player.overall} OVR) for ${cost} Crazers + $${player.contractSalary}M Cap — placed on bench depth!`,
+      text: `Signed ${formatPlayerName(player)} (${player.overall} OVR) for ${cost} Crazers + $${player.contractSalary}M Cap — placed on bench depth!`,
       type: 'success'
     });
   };
@@ -132,7 +133,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     setFreeAgents(prev => [elite, ...prev]);
     audio.playSelect();
     setNotice({
-      text: `Scouted Elite Free Agent: ${elite.position} ${elite.firstName} ${elite.lastName} (${elite.overall} OVR)!`,
+      text: `Scouted Elite Free Agent: ${elite.position} ${formatPlayerName(elite)} (${elite.overall} OVR)!`,
       type: 'success'
     });
   };
@@ -244,7 +245,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
                   </td>
                   <td className="py-3 px-4">
                     <div className="font-bold text-white text-sm">
-                      {player.firstName} {player.lastName}
+                      {formatPlayerName(player)}
                     </div>
                     <div className="text-[11px] text-slate-400">{player.experience} yrs experience</div>
                   </td>

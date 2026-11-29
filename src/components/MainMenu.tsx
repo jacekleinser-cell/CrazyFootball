@@ -11,7 +11,6 @@ import {
   Volume2,
   VolumeX,
   Music,
-  ShoppingBag,
   FolderOpen,
   BookOpen,
   ChevronRight
@@ -27,7 +26,6 @@ interface MainMenuProps {
   onOpenSaveSlots: () => void;
   onQuickMatch: () => void;
   onOpenGuide: () => void;
-  onOpenCrazersShop: () => void;
   onSettings: () => void;
   onUpdateSettings?: (updated: GameSettings) => void;
 }
@@ -42,7 +40,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenSaveSlots,
   onQuickMatch,
   onOpenGuide,
-  onOpenCrazersShop,
   onSettings,
   onUpdateSettings
 }) => {
@@ -433,40 +430,50 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       />
 
       {/* Top Broadcast Controls */}
-      <div className="relative z-10 w-full flex items-center justify-between gap-2">
+      <div className="relative z-10 w-full flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={() => {
             audio.playClick();
-            onOpenCrazersShop();
+            onOpenSaveSlots();
           }}
-          className="min-h-[42px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold transition"
+          className="min-h-[42px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/95 hover:bg-slate-700 border-2 border-slate-500 text-white text-xs font-bold font-athletic shadow-lg transition"
+          title="Switch or Create Franchise Save Slots"
         >
-          <Zap className="w-3.5 h-3.5 text-amber-400" />
-          <span className="tabular-nums">{crazers}</span>
-          <span className="font-athletic tracking-wider">SHOP</span>
-          <ShoppingBag className="w-3.5 h-3.5 text-amber-400/90" />
+          <FolderOpen className="w-4 h-4 text-sky-400 shrink-0" />
+          <span>{activeCareer && activeTeam ? `SLOT #${activeCareer.slotId} · ${activeTeam.abbreviation}` : 'SAVE SLOTS'}</span>
+          {activeCareer && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-mono font-black text-[11px] tabular-nums">
+              <Zap className="w-3 h-3 fill-current" />
+              {crazers}
+            </span>
+          )}
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleMusicToggle}
-            className={`min-h-[42px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold font-athletic transition ${
+            className={`min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition ${
               isMusicOn
-                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                : 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-slate-300'
+                ? 'bg-amber-400 border-amber-300 text-slate-950'
+                : 'bg-slate-800/95 hover:bg-slate-700 border-slate-500 text-white'
             }`}
             title="Toggle Stadium Music"
           >
-            <Music className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{isMusicOn ? 'MUSIC ON' : 'MUSIC'}</span>
+            <Music className="w-4 h-4" />
+            <span>{isMusicOn ? 'MUSIC ON' : 'MUSIC'}</span>
           </button>
 
           <button
             onClick={handleAudioToggle}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-amber-400 transition"
+            className={`min-h-[42px] flex items-center gap-1.5 px-3 py-2 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition ${
+              isAudioMuted
+                ? 'bg-rose-950/90 hover:bg-rose-900 border-rose-500 text-rose-200'
+                : 'bg-slate-800/95 hover:bg-slate-700 border-slate-500 text-amber-300'
+            }`}
             title={isAudioMuted ? 'Unmute Sound' : 'Mute Sound'}
           >
             {isAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            <span className="hidden xs:inline">{isAudioMuted ? 'MUTED' : 'SFX'}</span>
           </button>
 
           <button
@@ -474,11 +481,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               audio.playClick();
               onSettings();
             }}
-            className="min-h-[42px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold font-athletic transition"
+            className="min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-amber-300 text-slate-950 text-xs font-black font-athletic shadow-lg transition"
             title="Settings"
           >
-            <Sliders className="w-4 h-4 text-slate-300" />
-            <span className="hidden sm:inline">SETTINGS</span>
+            <Sliders className="w-4 h-4" />
+            <span>SETTINGS</span>
           </button>
         </div>
       </div>
@@ -630,16 +637,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               audio.playSelect();
               onOpenGuide();
             }}
-            className="sm:col-span-2 min-h-[50px] flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-left transition"
+            className="sm:col-span-2 min-h-[52px] flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border-2 border-emerald-400/70 text-left transition shadow-lg"
           >
             <div className="flex items-center gap-3">
-              <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+              <BookOpen className="w-5 h-5 text-emerald-300 shrink-0" />
               <div>
-                <div className="text-sm font-black font-athletic text-emerald-200">HOW TO PLAY &amp; COMPLETE FEATURE GUIDE</div>
-                <div className="text-[11px] text-emerald-300/80">Touch controls, passing limits, Play A Timeout, draft, trades &amp; slot training</div>
+                <div className="text-sm font-black font-athletic text-white">INTERACTIVE GAME GUIDE · BUTTON WALKTHROUGH</div>
+                <div className="text-[11px] text-emerald-200/90">Step-by-step buttons for Passing, Defense Picks, Hurdles/Slides, Flags &amp; Slot Shop</div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-emerald-400" />
+            <ChevronRight className="w-5 h-5 text-emerald-300" />
           </button>
         </div>
       </div>

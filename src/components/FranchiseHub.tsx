@@ -1,6 +1,7 @@
 import React from 'react';
 import { CareerSaveData, Team, GameScheduleMatch } from '../types';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { calculateTeamRating } from '../franchise/simulation';
 import { describeMatchupRivalry, getRivalryKey } from '../data/rivalries';
 import {
@@ -721,7 +722,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                 <div key={p.id} className="flex items-center justify-between gap-2 text-xs bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-2">
                   <div className="min-w-0">
                     <div className="font-bold text-white truncate">
-                      {p.position} #{p.number} {p.firstName} {p.lastName}
+                      {p.position} #{p.number} {formatPlayerName(p)}
                     </div>
                     <div className="text-[11px] text-rose-300 truncate">{p.injuryStatus?.type}</div>
                   </div>
@@ -779,7 +780,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                   {stat.entry && <span className="text-amber-300">{stat.entry.team.abbreviation}</span>}
                 </div>
                 <div className="font-bold text-white truncate mt-1">
-                  {stat.entry ? `${stat.entry.player.firstName.charAt(0)}. ${stat.entry.player.lastName}` : '—'}
+                  {stat.entry ? formatPlayerName(stat.entry.player) : '—'}
                 </div>
                 <div className="font-mono text-[11px] font-bold text-emerald-400 mt-0.5">{stat.val}</div>
               </button>

@@ -23,7 +23,16 @@ import {
   Snowflake,
   Moon,
   Sun,
-  Cloud
+  Cloud,
+  ArrowLeftRight,
+  Target,
+  Flag,
+  Scale,
+  AlertTriangle,
+  Award,
+  Film,
+  FastForward,
+  SkipForward
 } from 'lucide-react';
 
 interface GameCanvasProps {
@@ -47,7 +56,13 @@ interface GameCanvasProps {
   onUpdateOnScreenControls?: (enabled: boolean) => void;
   onToggleSoundMuted?: (muted: boolean) => void;
   onPlayerInjured?: (teamId: string, playerId: string, injuryType: string, weeks: number) => void;
-  onMatchComplete: (homeScore: number, awayScore: number, finalHomeTeam?: Team, finalAwayTeam?: Team) => void;
+  onMatchComplete: (
+    homeScore: number,
+    awayScore: number,
+    finalHomeTeam?: Team,
+    finalAwayTeam?: Team,
+    challengeBonusCrazers?: number
+  ) => void;
   onExit: () => void;
 }
 
@@ -174,6 +189,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     ballStyle,
     gameplan,
     showPassGuide,
+    userChallengesLeft: 2,
+    cpuChallengesLeft: 2,
+    playFlipped: false,
     isRivalry: isRivalryGame,
     rivalryTitle: rivalryTrophy,
     isDrawingCustomRoutes: false,
@@ -251,9 +269,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     const hudTick = window.setInterval(() => {
       if (engineRef.current && !engineRef.current.isPaused && engineRef.current.state.phase === 'PLAY_ACTIVE') {
-        setMatchState({ ...engineRef.current.state });
+        setMatchState({
+          ...engineRef.current.state,
+          liveControls: engineRef.current.getLiveControlFlags()
+        });
       }
-    }, 220);
+    }, 140);
 
     let observer: ResizeObserver | null = null;
     if (viewport && typeof ResizeObserver !== 'undefined') {
@@ -463,6 +484,32 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               ? 'DAMP'
               : 'DRY'
     : 'DRY';
+  const pendingPenalty = matchState.pendingPenalty;
+  const challengeablePlay = matchState.challengeablePlay;
+  const challengeReview = matchState.activeChallengeReview;
+  const momentum = matchState.momentum;
+  const challenges = matchState.challenges || [];
+  const completedChallengeCrazers = challenges
+    .filter(c => c.completed)
+    .reduce((sum, c) => sum + c.rewardCrazers, 0);
+  const throwFeedback = matchState.throwFeedback;
+  const matchLeaders = matchState.matchLeaders || [];
+  const liveControls = matchState.liveControls ?? {
+    isUserOffense,
+    isQbBehindLos: isUserOffense,
+    isQbScrambling: false,
+    isBallAirborne: false,
+    isBlocked: false,
+    canSlide: false,
+    passTrajectory: 'AUTO',
+    canPumpFake: true,
+    canScramble: true
+  };
+  const penaltyOffendedIsUser = pendingPenalty
+    ? (pendingPenalty.offendingSide === 'DEFENSE' && isUserOffense) ||
+      (pendingPenalty.offendingSide === 'OFFENSE' && !isUserOffense)
+    : false;
+
   const WeatherBadgeIcon =
     matchState.weather === 'RAIN'
       ? CloudRain
@@ -627,7 +674,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
           {/* Clean Broadcast Scorer Plate Floating Above Live Sprite Celebration */}
           <AnimatePresence>
-            {tdCelebration && (
+            {tdCelebration && !matchState.replayState?.active && (
               <motion.div
                 key={tdCelebration.id}
                 initial={{ opacity: 0, scale: 0.7 }}
@@ -677,25 +724,259 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Mobile Down/Distance + Weather badge on narrow screens */}
-        <div className="sm:hidden absolute top-2 left-2 flex items-center gap-1.5 pointer-events-none z-20">
-          <div className="px-2.5 py-1 rounded bg-slate-950/85 border border-slate-700 text-amber-300 font-pixel text-[8px]">
+        {/* Top-Left Referee Wire: Penalty Flag, Close Call / Measurement & Low Play Clock Alert */}
+        {matchState.phase !== 'HALFTIME' && matchState.phase !== 'GAME_OVER' && !isPaused && (
+          <div className="absolute top-2 left-2 z-20 flex flex-col items-start gap-1.5 max-w-[82vw] sm:max-w-md pointer-events-none">
+            {matchState.activePenaltyText && (
+              <div className="px-3 py-1.5 rounded-lg bg-amber-950/92 border border-amber-400/80 text-amber-200 text-[11px] sm:text-xs font-athletic font-bold flex items-center gap-2 shadow-xl">
+                <Flag className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">{matchState.activePenaltyText}</span>
+              </div>
+            )}
+
+            {!matchState.activePenaltyText && matchState.activeCloseCallText && (
+              <div className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-sky-500/65 text-sky-200 text-[11px] sm:text-xs font-athletic font-bold flex items-center gap-2 shadow-xl">
+                <Scale className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="truncate">{matchState.activeCloseCallText}</span>
+              </div>
+            )}
+
+            {matchState.phase === 'PRE_PLAY' && isUserOffense && matchState.playClock <= 8 && (
+              <div className="px-2.5 py-1 rounded-lg bg-rose-950/92 border border-rose-500/75 text-rose-200 text-[10px] font-pixel tracking-wide tabular-nums flex items-center gap-1.5 shadow">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>PLAY CLOCK: {matchState.playClock}S</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Top-Right Compact Telemetry: Momentum, Throw Accuracy Grade & Injury Wire */}
+        <div className="absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5 pointer-events-none">
+          {momentum && (Math.abs(momentum.value) >= 12 || momentum.streak >= 2) && (
+            <div className="px-2.5 py-1 rounded-lg bg-slate-950/88 border border-slate-700/90 text-[10px] font-athletic font-bold tabular-nums flex items-center gap-2 shadow">
+              <span className={momentum.value >= 0 ? 'text-amber-300' : 'text-rose-300'}>
+                {momentum.label}
+              </span>
+              <span className="text-slate-400">
+                {momentum.value >= 0 ? `+${Math.round(momentum.value)}` : Math.round(momentum.value)}
+              </span>
+            </div>
+          )}
+
+          {throwFeedback && (
+            <div className="px-2.5 py-1 rounded-lg bg-slate-950/88 border border-slate-700/90 text-[10px] font-athletic font-bold tabular-nums flex items-center gap-1.5 shadow">
+              <Target
+                className={`w-3 h-3 ${
+                  throwFeedback.quality === 'PINPOINT'
+                    ? 'text-emerald-400'
+                    : throwFeedback.quality === 'GOOD'
+                      ? 'text-amber-300'
+                      : 'text-rose-400'
+                }`}
+              />
+              <span className="text-slate-100">{throwFeedback.label}</span>
+              <span className="text-slate-400">· {throwFeedback.accuracyPct}% ACC</span>
+            </div>
+          )}
+
+          {matchState.recentInjuryText && (
+            <div className="max-w-xs sm:max-w-sm px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500/70 text-rose-200 text-[10px] sm:text-xs font-bold font-athletic flex items-center gap-2 shadow-lg">
+              <Activity className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span className="truncate">{matchState.recentInjuryText}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Mobile Down/Distance badge on narrow screens */}
+        <div className="sm:hidden absolute bottom-16 left-2 flex items-center gap-1.5 pointer-events-none z-10">
+          <div className="px-2.5 py-1 rounded bg-slate-950/85 border border-slate-700 text-amber-300 font-pixel text-[8px] tabular-nums">
             {matchState.down}{downSuffix} &amp; {matchState.distance} · {yardStr}
           </div>
           {env && (
-            <div className="px-2 py-1 rounded bg-slate-950/85 border border-slate-700 text-sky-200 font-athletic font-bold text-[10px] flex items-center gap-1">
+            <div className="px-2 py-1 rounded bg-slate-950/85 border border-slate-700 text-sky-200 font-athletic font-bold text-[10px] flex items-center gap-1 tabular-nums">
               <WeatherBadgeIcon className="w-3 h-3 text-sky-300" />
               <span>{env.windSpeedMph}MPH {windArrow}</span>
             </div>
           )}
         </div>
 
-        {/* Live Broadcast Injury Wire Notification */}
-        {matchState.recentInjuryText && (
-          <div className="absolute top-2 right-2 max-w-xs sm:max-w-sm px-3 py-1.5 rounded-lg bg-rose-950/90 border border-rose-500/70 text-rose-200 text-[10px] sm:text-xs font-bold font-athletic flex items-center gap-2 shadow-lg pointer-events-none z-20">
-            <Activity className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-            <span className="truncate">{matchState.recentInjuryText}</span>
-          </div>
+        {/* Live PLAY_ACTIVE Tactical Action Controls (Offense Quick Pass / Juke / Hurdle / Slide & Defense Pick-Leap / Hit-Stick / Shed / Switch) */}
+        {showOnScreenControls && matchState.phase === 'PLAY_ACTIVE' && !matchState.replayState?.active && !isPaused && (
+          <>
+            {liveControls.isUserOffense ? (
+              <>
+                {liveControls.isQbBehindLos && !liveControls.isBallAirborne ? (
+                  <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto flex-wrap">
+                    {([0, 1, 2] as const).map(idx => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onPointerDown={e => {
+                          e.stopPropagation();
+                          engineRef.current?.throwToReceiver(idx);
+                        }}
+                        className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-950/88 hover:bg-amber-400 hover:text-slate-950 border-2 border-amber-400/75 text-amber-300 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                        title={`Quick Pass to ${idx === 0 ? 'WR1' : idx === 1 ? 'WR2' : 'TE'} (Key ${idx + 1})`}
+                      >
+                        [{idx + 1}] {idx === 0 ? 'WR1' : idx === 1 ? 'WR2' : 'TE'}
+                      </button>
+                    ))}
+                    {liveControls.canPumpFake && (
+                      <button
+                        type="button"
+                        onPointerDown={e => {
+                          e.stopPropagation();
+                          engineRef.current?.triggerPumpFake();
+                        }}
+                        className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-indigo-950/90 hover:bg-indigo-600 hover:text-white border-2 border-indigo-400 text-indigo-200 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                        title="QB Pump Fake (Key P) - Baits underneath defenders"
+                      >
+                        PUMP FAKE
+                      </button>
+                    )}
+                    {liveControls.canScramble && (
+                      <button
+                        type="button"
+                        onPointerDown={e => {
+                          e.stopPropagation();
+                          engineRef.current?.triggerScramble();
+                        }}
+                        className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-amber-950/90 hover:bg-amber-500 hover:text-slate-950 border-2 border-amber-400 text-amber-300 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                        title="QB Pocket Scramble Speed Burst (Key S)"
+                      >
+                        SCRAMBLE ⚡
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onPointerDown={e => {
+                        e.stopPropagation();
+                        engineRef.current?.cyclePassTrajectory();
+                      }}
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border-2 border-cyan-400 text-cyan-300 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                      title="Cycle Pass Trajectory: Bullet / Touch / Lob / Auto (Key T)"
+                    >
+                      ✈️ {liveControls.passTrajectory || 'AUTO'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
+                    <button
+                      type="button"
+                      onPointerDown={e => {
+                        e.stopPropagation();
+                        engineRef.current?.triggerJuke(-1);
+                      }}
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-950/88 hover:bg-sky-500 hover:text-slate-950 border-2 border-sky-400/75 text-sky-200 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                      title="Juke Up / Left (Key Q)"
+                    >
+                      JUKE ▲
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={e => {
+                        e.stopPropagation();
+                        engineRef.current?.triggerJuke(1);
+                      }}
+                      className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-950/88 hover:bg-sky-500 hover:text-slate-950 border-2 border-sky-400/75 text-sky-200 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                      title="Juke Down / Right (Key E)"
+                    >
+                      JUKE ▼
+                    </button>
+                  </div>
+                )}
+
+                <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.triggerJump();
+                    }}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-950/88 hover:bg-amber-400 hover:text-slate-950 border-2 border-amber-400/80 text-amber-300 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                    title="Hurdle Defender / Jump Catch (Space)"
+                  >
+                    HURDLE
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.triggerDive();
+                    }}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-lg border-2 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95 ${
+                      liveControls.canSlide
+                        ? 'bg-sky-500 hover:bg-sky-400 border-sky-200 text-slate-950'
+                        : 'bg-emerald-600/90 hover:bg-emerald-500 border-emerald-300 text-white'
+                    }`}
+                    title={liveControls.canSlide ? 'Feet-First QB Slide (F / Enter)' : 'Dive Forward (F / Enter)'}
+                  >
+                    {liveControls.canSlide ? 'SLIDE' : 'DIVE'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.switchDefender();
+                    }}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-950/88 hover:bg-sky-500 hover:text-slate-950 border-2 border-sky-400/75 text-sky-200 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                    title="Switch to Nearest Defender (Tab)"
+                  >
+                    SWITCH
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.triggerActiveBlockShed();
+                    }}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-lg border-2 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95 ${
+                      liveControls.isBlocked
+                        ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 text-slate-950 animate-pulse'
+                        : 'bg-slate-950/88 hover:bg-amber-400 hover:text-slate-950 border-amber-400/75 text-amber-300'
+                    }`}
+                    title="Shed Blocker / Rip Move (Q or E)"
+                  >
+                    SHED
+                  </button>
+                </div>
+
+                <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.triggerDive();
+                    }}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 border-2 border-rose-300 text-white font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95"
+                    title="Hit-Stick Diving Tackle (F / Enter)"
+                  >
+                    HIT-STICK
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      engineRef.current?.triggerJump();
+                    }}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border-2 font-athletic font-black text-[11px] sm:text-xs shadow-lg transition active:scale-95 ${
+                      liveControls.isBallAirborne
+                        ? 'bg-sky-400 hover:bg-sky-300 border-white text-slate-950 animate-pulse'
+                        : 'bg-slate-950/88 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200'
+                    }`}
+                    title="Ball-Hawk Leap / Interception Lunge (Space)"
+                  >
+                    PICK / LEAP
+                  </button>
+                </div>
+              </>
+            )}
+          </>
         )}
 
         {/* Play A Timeout: Custom Route Drawing Controls */}
@@ -736,14 +1017,54 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
+        {/* Broadcast Instant Replay Control Strip (Unobstructed Field View) */}
+        {matchState.replayState?.active && matchState.replayState.mode === 'INSTANT_REPLAY' && (
+          <div className="absolute bottom-3 sm:bottom-4 right-3 sm:right-5 left-3 sm:left-auto z-30 flex items-center justify-between sm:justify-end gap-2.5 px-3.5 py-2 rounded-xl bg-slate-950/92 border-2 border-amber-400/80 shadow-2xl">
+            <div className="flex items-center gap-2 min-w-0">
+              <Film className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[9px] font-pixel text-amber-400 truncate">
+                  {matchState.replayState.headline}
+                </div>
+                <div className="w-28 sm:w-36 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-100"
+                    style={{ width: `${matchState.replayState.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => engineRef.current?.toggleReplaySpeed()}
+                className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-pixel text-[9px] flex items-center gap-1 tabular-nums retro-btn-dark"
+                title="Toggle Replay Speed"
+              >
+                <FastForward className="w-3.5 h-3.5" />
+                <span>{matchState.replayState.speed < 0.85 ? '0.5X' : '1.0X'}</span>
+              </button>
+              <button
+                onClick={() => {
+                  audio.playClick();
+                  engineRef.current?.stopInstantReplay(true);
+                }}
+                className="min-h-[44px] px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-xs flex items-center gap-1.5 retro-btn-primary"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                <span>SKIP</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Play Call Overlay (During PRE_PLAY) */}
-        {matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && (
+        {matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && !matchState.replayState?.active && (
           <div className="absolute bottom-3 sm:bottom-4 left-3 sm:left-5 right-3 sm:right-5 flex flex-wrap items-end justify-between gap-2 pointer-events-auto z-10">
             {isUserOffense ? (
               <>
                 <div className="retro-card-gold hidden sm:block px-4 py-2.5 rounded-lg text-left">
                   <div className="text-[9px] text-amber-400 font-pixel">
-                    {matchState.selectedPlay.type} · {matchState.selectedPlay.formation}
+                    {matchState.selectedPlay.type} · {matchState.selectedPlay.formation}{matchState.playFlipped ? ' · FLIPPED' : ''}
                   </div>
                   <div className="text-sm font-bold text-white font-athletic mt-0.5">
                     {matchState.selectedPlay.name}
@@ -753,54 +1074,108 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-end">
                   <button
                     onClick={() => { audio.playClick(); setShowPlaybook(!showPlaybook); }}
-                    className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] sm:text-xs font-bold text-slate-100 border border-slate-600 retro-btn-dark"
+                    className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] sm:text-xs font-bold text-slate-100 border border-slate-600 retro-btn-dark whitespace-nowrap shrink-0"
                   >
                     Playbook
                   </button>
                   <button
+                    onClick={() => { audio.playClick(); engineRef.current?.flipSelectedPlay(); }}
+                    className={`min-h-[44px] flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold border retro-btn-dark whitespace-nowrap shrink-0 ${
+                      matchState.playFlipped
+                        ? 'bg-sky-900/70 border-sky-400 text-sky-200'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                    }`}
+                    title="Mirror Play Direction & Routes"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    <span>Flip</span>
+                  </button>
+                  <button
                     onClick={handleAudible}
-                    className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] sm:text-xs font-bold text-amber-300 border border-amber-500/40 retro-btn-dark"
+                    className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] sm:text-xs font-bold text-amber-300 border border-amber-500/40 retro-btn-dark whitespace-nowrap shrink-0"
                   >
                     Audible
                   </button>
+                  {matchState.canShowReplay && (
+                    <button
+                      onClick={() => engineRef.current?.triggerManualReplay()}
+                      className="min-h-[44px] flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/45 text-[11px] sm:text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
+                      title="Watch Instant Replay of Previous Play"
+                    >
+                      <Film className="w-3.5 h-3.5 shrink-0" />
+                      <span>Replay</span>
+                    </button>
+                  )}
                   {matchState.down === 4 && !matchState.extraPointMode && (
                     <>
                       <button
                         onClick={() => handleSpecialPlay('FG')}
-                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] sm:text-xs font-bold text-white retro-btn-dark"
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] sm:text-xs font-bold text-white retro-btn-dark whitespace-nowrap shrink-0"
                       >
                         FG
                       </button>
                       <button
                         onClick={() => handleSpecialPlay('PUNT')}
-                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-[11px] sm:text-xs font-bold text-white retro-btn-dark"
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-[11px] sm:text-xs font-bold text-white retro-btn-dark whitespace-nowrap shrink-0"
                       >
                         Punt
                       </button>
                     </>
                   )}
+                  {challengeablePlay && (matchState.userChallengesLeft ?? 2) > 0 && userTimeoutsLeft > 0 && (
+                    <button
+                      onClick={() => engineRef.current?.throwChallengeFlag()}
+                      className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/75 text-[11px] sm:text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
+                      title={challengeablePlay.rulingOnField}
+                    >
+                      <Flag className="w-3.5 h-3.5 text-white shrink-0" />
+                      <span>Challenge ({matchState.userChallengesLeft ?? 2})</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleSnap}
-                    className="min-h-[44px] px-5 sm:px-7 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-primary"
+                    className="min-h-[44px] px-5 sm:px-7 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-primary whitespace-nowrap shrink-0"
                   >
                     SNAP BALL
                   </button>
                 </div>
               </>
             ) : (
-              <div className="retro-card w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-lg border-sky-500/60">
-                <div className="min-w-0">
+              <div className="retro-card w-full flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg border-sky-500/60">
+                <div className="min-w-0 flex-1">
                   <div className="text-[9px] text-sky-400 font-pixel">ON DEFENSE</div>
                   <div className="text-[11px] sm:text-xs text-slate-200 mt-0.5 truncate">
                     Drag Field to Steer · Tap Defender to Switch · Swipe to Shed/Dive · Tap to Leap
                   </div>
                 </div>
-                <button
-                  onClick={handleSnap}
-                  className="min-h-[44px] px-5 sm:px-6 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-dark shrink-0"
-                >
-                  READY (SNAP)
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {matchState.canShowReplay && (
+                    <button
+                      onClick={() => engineRef.current?.triggerManualReplay()}
+                      className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/45 text-[11px] sm:text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
+                      title="Watch Instant Replay of Previous Play"
+                    >
+                      <Film className="w-3.5 h-3.5 shrink-0" />
+                      <span>Replay</span>
+                    </button>
+                  )}
+                  {challengeablePlay && (matchState.userChallengesLeft ?? 2) > 0 && userTimeoutsLeft > 0 && (
+                    <button
+                      onClick={() => engineRef.current?.throwChallengeFlag()}
+                      className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/75 text-[11px] sm:text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
+                      title={challengeablePlay.rulingOnField}
+                    >
+                      <Flag className="w-3.5 h-3.5 text-white shrink-0" />
+                      <span>Challenge ({matchState.userChallengesLeft ?? 2})</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={handleSnap}
+                    className="min-h-[44px] px-5 sm:px-6 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-dark shrink-0"
+                  >
+                    READY (SNAP)
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -884,6 +1259,93 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
+        {/* Referee Penalty Decision Overlay */}
+        {matchState.phase === 'PENALTY_CHOICE' && pendingPenalty && (
+          <div className="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-4 sm:p-6 z-30 text-center">
+            <div className="retro-panel bg-slate-900 border-2 border-amber-400/80 rounded-2xl p-5 sm:p-6 max-w-md w-full">
+              <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-pixel text-amber-400 mb-2">
+                <Flag className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  FLAG ON {pendingPenalty.offendingTeamAbbr} ({penaltyOffendedIsUser ? 'OPPONENT' : 'YOUR TEAM'})
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-athletic text-white uppercase tracking-wide">
+                {pendingPenalty.name}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1.5 mb-5">
+                {pendingPenalty.description}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  onClick={() => engineRef.current?.resolvePenaltyDecision(true)}
+                  className="min-h-[48px] px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-xs sm:text-sm retro-btn-primary flex flex-col items-center justify-center"
+                >
+                  <span>ACCEPT PENALTY</span>
+                  {pendingPenalty.acceptSummary && (
+                    <span className="text-[10px] font-bold text-slate-800 mt-0.5 tabular-nums">
+                      {pendingPenalty.acceptSummary}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => engineRef.current?.resolvePenaltyDecision(false)}
+                  className="min-h-[48px] px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-black font-athletic text-xs sm:text-sm retro-btn-dark flex flex-col items-center justify-center"
+                >
+                  <span>DECLINE PENALTY</span>
+                  {pendingPenalty.declineSummary && (
+                    <span className="text-[10px] font-bold text-slate-300 mt-0.5 tabular-nums">
+                      {pendingPenalty.declineSummary}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Booth Review / Coach's Challenge Banner (Docked at bottom so Slow-Mo Replay stays visible on field) */}
+        {matchState.phase === 'CHALLENGE_REVIEW' && challengeReview && (
+          <div className="absolute bottom-3 sm:bottom-5 inset-x-3 sm:inset-x-6 flex justify-center pointer-events-none z-30 text-center">
+            <div
+              className={`retro-panel bg-slate-950/94 border-2 rounded-2xl px-4 py-3.5 sm:px-6 sm:py-4 max-w-lg w-full shadow-2xl ${
+                challengeReview.stage === 'REVIEWING'
+                  ? 'border-rose-500/85'
+                  : challengeReview.overturned
+                    ? 'border-emerald-400/85'
+                    : 'border-rose-400/85'
+              }`}
+            >
+              <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-pixel text-rose-400 mb-1.5">
+                <Scale className="w-4 h-4 shrink-0" />
+                <span>BOOTH REVIEW · SLOW-MO REPLAY</span>
+              </div>
+              <div className="text-xs sm:text-sm text-slate-200 font-semibold mb-2.5">
+                {challengeReview.disputedText}
+              </div>
+              {challengeReview.stage === 'REVIEWING' ? (
+                <div className="py-2 px-3 rounded-xl bg-slate-900/90 border border-slate-700 text-amber-300 font-pixel text-[9px] sm:text-[10px] tracking-wider">
+                  EXAMINING SLOW-MOTION REPLAY ANGLES...
+                </div>
+              ) : (
+                <div
+                  className={`py-2.5 px-4 rounded-xl border ${
+                    challengeReview.overturned
+                      ? 'bg-emerald-950/85 border-emerald-500/60 text-emerald-300'
+                      : 'bg-rose-950/85 border-rose-500/60 text-rose-300'
+                  }`}
+                >
+                  <div className="font-pixel text-[11px] sm:text-xs mb-1">
+                    {challengeReview.overturned ? 'RULING OVERTURNED!' : 'CALL ON THE FIELD STANDS'}
+                  </div>
+                  <div className="text-xs font-athletic font-bold text-slate-100">
+                    {challengeReview.summary}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Halftime Modal */}
         {matchState.phase === 'HALFTIME' && (
           <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-4 sm:p-6 z-30 text-center">
@@ -915,6 +1377,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   </div>
                 </div>
               )}
+              {challenges.length > 0 && (
+                <div className="retro-card rounded-xl p-3 mb-5 text-left space-y-1.5">
+                  <div className="text-[9px] font-pixel text-amber-400">MATCH BONUS GOALS</div>
+                  {challenges.map(ch => (
+                    <div key={ch.id} className="flex items-center justify-between text-xs tabular-nums">
+                      <span className={ch.completed ? 'text-emerald-300 font-bold' : 'text-slate-200'}>
+                        {ch.completed ? '✓ ' : ''}{ch.title}
+                      </span>
+                      <span className="font-mono text-amber-300 font-bold">
+                        {Math.min(ch.progress, ch.target)}/{ch.target} · +{ch.rewardCrazers}⚡
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <button
                 onClick={() => engineRef.current?.resumeFromHalftime()}
                 className="min-h-[48px] px-8 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-sm retro-btn-primary"
@@ -925,22 +1402,37 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* Pause Modal — Includes Standard Timeouts, Play A Timeout (Custom Route), & Home Menu Exit */}
+        {/* Pause Modal — Includes Standard Timeouts, Play A Timeout (Custom Route), Challenges & Home Menu Exit */}
         {isPaused && (
-          <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center z-30 p-4">
-            <div className="retro-panel bg-slate-900 border-2 border-slate-700 rounded-2xl p-5 flex flex-col items-center gap-3.5 max-w-sm w-full">
+          <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center z-30 p-4 overflow-y-auto">
+            <div className="retro-panel bg-slate-900 border-2 border-slate-700 rounded-2xl p-5 flex flex-col items-center gap-3 max-w-sm w-full">
               <h2 className="text-xl sm:text-2xl font-bold font-pixel text-amber-400">GAME PAUSED</h2>
               <div className="text-xs text-slate-300 font-mono flex items-center gap-4 tabular-nums">
                 <span>Timeouts: <strong className="text-amber-300">{userTimeoutsLeft}/3</strong></span>
                 <span>Play Timeouts: <strong className="text-emerald-300">{userPlayTimeoutsLeft}/1</strong></span>
               </div>
+              {challenges.length > 0 && (
+                <div className="retro-card rounded-xl px-3.5 py-2.5 text-left w-full space-y-1.5">
+                  <div className="text-amber-400 font-pixel text-[9px]">MATCH BONUS GOALS</div>
+                  {challenges.map(ch => (
+                    <div key={ch.id} className="flex items-center justify-between text-[11px] tabular-nums">
+                      <span className={ch.completed ? 'text-emerald-300 font-bold' : 'text-slate-200'}>
+                        {ch.completed ? '✓ ' : ''}{ch.title}
+                      </span>
+                      <span className="font-mono text-amber-300">
+                        {Math.min(ch.progress, ch.target)}/{ch.target} · +{ch.rewardCrazers}⚡
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="retro-card text-[11px] text-slate-300 rounded-xl px-4 py-2.5 text-left w-full leading-relaxed space-y-1">
-                <div className="text-amber-400 font-pixel text-[9px] mb-1">MOBILE TOUCH CONTROLS</div>
-                <div><strong className="text-white">Pass:</strong> Pull back &amp; release anywhere (or tap a receiver)</div>
-                <div><strong className="text-white">Run / Defend:</strong> Auto-runs forward on offense · Drag to steer lanes</div>
-                <div><strong className="text-white">Dive / Tackle:</strong> Swipe forward</div>
-                <div><strong className="text-white">Juke / Shed Block:</strong> Swipe up or down</div>
-                <div><strong className="text-white">Hurdle / Switch Def:</strong> Quick tap turf or defender</div>
+                <div className="text-amber-400 font-pixel text-[9px] mb-1">FIELD &amp; BUTTON CONTROLS</div>
+                <div><strong className="text-white">Pass:</strong> Pull back &amp; release, tap WR, or press <span className="text-amber-300 font-bold">[1] [2] [3]</span></div>
+                <div><strong className="text-white">Run / Defend:</strong> Drag field or use <span className="text-amber-300 font-bold">WASD / Arrows</span> + Shift</div>
+                <div><strong className="text-white">Hurdle / Pick Leap:</strong> Tap <span className="text-amber-300 font-bold">HURDLE / PICK</span> or <span className="text-amber-300 font-bold">Space</span></div>
+                <div><strong className="text-white">QB Slide / Dive / Hit:</strong> <span className="text-sky-300 font-bold">SLIDE / DIVE / HIT-STICK</span> or <span className="text-amber-300 font-bold">F</span></div>
+                <div><strong className="text-white">Juke / Block Shed:</strong> Swipe Up/Down or <span className="text-amber-300 font-bold">Q / E</span> · <strong className="text-white">Switch Def:</strong> <span className="text-amber-300 font-bold">Tab</span></div>
               </div>
               <div className="flex flex-col gap-2.5 w-full">
                 <button
@@ -1004,16 +1496,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         {/* Game Over Screen */}
         {matchState.phase === 'GAME_OVER' && (
-          <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-4 sm:p-6 z-40 text-center">
-            <div className="retro-panel bg-slate-900 border-2 border-amber-400/70 rounded-2xl p-6 max-w-md w-full flex flex-col items-center">
+          <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-4 sm:p-6 z-40 text-center overflow-y-auto">
+            <div className="retro-panel bg-slate-900 border-2 border-amber-400/70 rounded-2xl p-5 sm:p-6 max-w-md w-full flex flex-col items-center">
               <Trophy className="w-8 h-8 sm:w-10 sm:h-10 text-amber-400 mb-2" />
               <div className="text-[10px] sm:text-xs font-pixel text-amber-400 tracking-widest mb-1">FINAL SCORE</div>
-              <h1 className="text-2xl sm:text-3xl font-black font-athletic text-white mb-4 tabular-nums">
+              <h1 className="text-2xl sm:text-3xl font-black font-athletic text-white mb-3 tabular-nums">
                 {matchState.awayTeam.city} {matchState.awayScore} — {matchState.homeTeam.city} {matchState.homeScore}
               </h1>
 
-              <div className="retro-card p-3 sm:p-4 rounded-xl mb-4 w-full">
-                <div className="text-xs text-slate-400 mb-1">Winner</div>
+              <div className="retro-card p-3 rounded-xl mb-3 w-full">
+                <div className="text-xs text-slate-400 mb-0.5">Winner</div>
                 <div className="text-lg sm:text-xl font-bold text-amber-400 font-athletic">
                   {matchState.homeScore >= matchState.awayScore
                     ? `${matchState.homeTeam.city} ${matchState.homeTeam.name}`
@@ -1021,8 +1513,44 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 </div>
               </div>
 
+              {matchLeaders.length > 0 && (
+                <div className="retro-card p-3 rounded-xl mb-3 w-full text-left space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[9px] font-pixel text-amber-400">
+                    <Award className="w-3.5 h-3.5" />
+                    <span>MATCH MVP &amp; TOP PERFORMERS</span>
+                  </div>
+                  {matchLeaders.map((leader, idx) => (
+                    <div key={leader.playerId} className="flex items-center justify-between text-xs tabular-nums">
+                      <span className={idx === 0 ? 'text-amber-300 font-black' : 'text-slate-200 font-semibold'}>
+                        {idx === 0 ? 'MVP · ' : ''}#{leader.jerseyNumber} {leader.name} ({leader.position})
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-300">{leader.statLine}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {challenges.length > 0 && (
+                <div className="retro-card p-3 rounded-xl mb-3 w-full text-left space-y-1">
+                  <div className="flex items-center justify-between text-[9px] font-pixel text-emerald-400">
+                    <span>MATCH BONUS GOALS</span>
+                    <span>+{completedChallengeCrazers}⚡ BONUS</span>
+                  </div>
+                  {challenges.map(ch => (
+                    <div key={ch.id} className="flex items-center justify-between text-[11px] tabular-nums">
+                      <span className={ch.completed ? 'text-emerald-300 font-bold' : 'text-slate-400'}>
+                        {ch.completed ? '✓ ' : '· '}{ch.title}
+                      </span>
+                      <span className="font-mono text-amber-300">
+                        {Math.min(ch.progress, ch.target)}/{ch.target}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {matchState.teamStats && (
-                <div className="retro-card p-3 rounded-xl mb-5 w-full grid grid-cols-3 gap-2 text-xs tabular-nums">
+                <div className="retro-card p-3 rounded-xl mb-4 w-full grid grid-cols-3 gap-2 text-xs tabular-nums">
                   <div className="text-left font-bold">
                     <div className="text-[10px] text-slate-500 mb-1">TEAM</div>
                     <div className="text-white">{matchState.isUserHome ? matchState.homeTeam.abbreviation : matchState.awayTeam.abbreviation} (YOU)</div>
@@ -1051,7 +1579,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     matchState.homeScore,
                     matchState.awayScore,
                     engineRef.current?.state.homeTeam,
-                    engineRef.current?.state.awayTeam
+                    engineRef.current?.state.awayTeam,
+                    completedChallengeCrazers
                   );
                 }}
                 className="min-h-[48px] px-8 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm tracking-wider font-athletic retro-btn-primary"

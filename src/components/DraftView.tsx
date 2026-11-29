@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DraftProspect, generateDraftClass, convertProspectToPlayer } from '../franchise/draft';
 import { Team, Player, TeamStanding, MAX_ROSTER_SIZE } from '../types';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import confetti from 'canvas-confetti';
 import { ArrowLeft, Sparkles, FastForward, Play, CheckCircle2, Lock, Coins, Zap, Eye, TrendingUp } from 'lucide-react';
@@ -163,7 +164,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       prev.map(p => (p.id === prospect.id ? { ...p, isScouted: true } : p))
     );
     setNotice({
-      text: `Scouted ${prospect.position} ${prospect.firstName} ${prospect.lastName}: True ${prospect.overall} OVR / ${prospect.potential} POT unlocked!`,
+      text: `Scouted ${prospect.position} ${formatPlayerName(prospect)}: True ${prospect.overall} OVR / ${prospect.potential} POT unlocked!`,
       type: 'success'
     });
   };
@@ -238,7 +239,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       )
     );
     setNotice({
-      text: `${rookie.firstName} ${rookie.lastName} completed Pro Camp (+3 OVR → ${boosted.overall}, +3 POT → ${boosted.potential})!`,
+      text: `${formatPlayerName(rookie)} completed Pro Camp (+3 OVR → ${boosted.overall}, +3 POT → ${boosted.potential})!`,
       type: 'success'
     });
   };
@@ -318,7 +319,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
         pickInRound: currentSlot.pickInRound,
         teamId: team.id,
         teamAbbr: team.abbreviation,
-        playerName: `${prospect.firstName} ${prospect.lastName}`,
+        playerName: formatPlayerName(prospect),
         position: prospect.position,
         college: prospect.college,
         overall: rookie.overall,
@@ -330,7 +331,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
     setProspects(prev => prev.filter(p => p.id !== prospect.id));
     setDraftIndex(prev => prev + 1);
     setNotice({
-      text: `Pick #${currentSlot.overallPick}: Drafted ${prospect.position} ${prospect.firstName} ${prospect.lastName} (${rookie.overall} OVR) — assigned to your bench depth!`,
+      text: `Pick #${currentSlot.overallPick}: Drafted ${prospect.position} ${formatPlayerName(prospect)} (${rookie.overall} OVR) — assigned to your bench depth!`,
       type: 'success'
     });
   };
@@ -433,7 +434,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
         pickInRound: slot.pickInRound,
         teamId: draftingTeam.id,
         teamAbbr: draftingTeam.abbreviation,
-        playerName: `${chosen.firstName} ${chosen.lastName}`,
+        playerName: formatPlayerName(chosen),
         position: chosen.position,
         college: chosen.college,
         overall: rookie.overall,
@@ -708,7 +709,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <PlayerPortrait portrait={r.portrait} jerseyNumber={r.number} teamColors={team.colors} size={42} />
                     <div className="min-w-0">
-                      <div className="font-bold text-xs text-white truncate">{r.firstName} {r.lastName}</div>
+                      <div className="font-bold text-xs text-white truncate">{formatPlayerName(r)}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{r.position} · {r.overall} OVR</div>
                     </div>
                   </div>
@@ -812,7 +813,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   </span>
                 </td>
                 <td className="py-2.5 px-4 font-bold text-white text-sm">
-                  {prospect.firstName} {prospect.lastName}
+                  {formatPlayerName(prospect)}
                 </td>
                 <td className="py-2.5 px-4 text-slate-300">{prospect.college}</td>
                 <td className="py-2.5 px-4 text-center font-mono text-slate-400">{prospect.age}</td>

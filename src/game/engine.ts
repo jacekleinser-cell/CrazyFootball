@@ -1,6 +1,7 @@
 import { Team, Player, WeatherType, OffensivePlay, GameDifficulty, StadiumType, CustomRouteOffset, BallStyle, GameplanType, FieldCondition, MatchEnvironmentState } from '../types';
 import { calculateQbMaxThrowYards } from '../data/teams';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { PLAYBOOK } from './playbook';
 
 export { PLAYBOOK };
@@ -52,6 +53,10 @@ export interface GameEntity {
   hasVisor: boolean;
   hasHelmetStripe: boolean;
   hasGloves: boolean;
+  hasArmSleeves?: boolean;
+  hasHighSocks?: boolean;
+  isSliding?: boolean;
+  isHurdling?: boolean;
   prevWrVy?: number;
   reactionLagTimer?: number;
   celebrationType?: 'SPIKE' | 'BACKFLIP' | 'GRIDDY' | 'FLEX' | 'SKY_POINT' | 'TEAMMATE_CHEER';
@@ -59,6 +64,9 @@ export interface GameEntity {
   celebrationPitch?: number;
   celebrationTargetX?: number;
   celebrationTargetY?: number;
+  isHitSticking?: boolean;
+  isBallHawking?: boolean;
+  pumpFakeBiteTimer?: number;
 }
 
 export interface FootballBall {
@@ -108,6 +116,61 @@ interface FloatingText {
   maxLife: number;
 }
 
+export interface PenaltyInfo {
+  id: string;
+  name: string;
+  offendingSide: 'OFFENSE' | 'DEFENSE';
+  offendingTeamAbbr: string;
+  yards: number;
+  autoFirstDown?: boolean;
+  lossOfDown?: boolean;
+  spotYardsFromLos?: number;
+  isDeadBall?: boolean;
+  description: string;
+  acceptSummary?: string;
+  declineSummary?: string;
+}
+
+export interface ChallengeablePlay {
+  id: string;
+  title: string;
+  rulingOnField: string;
+  challengeTarget: 'SIDELINE_CATCH' | 'SPOT_FIRST_DOWN' | 'GOAL_LINE_TD' | 'FUMBLE_RECOVERY' | 'INTERCEPTION_CATCH';
+  benefitedUser: boolean;
+  prevLos: number;
+  prevDown: number;
+  prevDistance: number;
+  prevFirstDownLine: number;
+  prevPossession: 'HOME' | 'AWAY';
+  spotYard: number;
+  overturnedYard: number;
+  receiverName?: string;
+}
+
+export interface MatchChallenge {
+  id: string;
+  title: string;
+  progress: number;
+  target: number;
+  rewardCrazers: number;
+  completed: boolean;
+}
+
+export interface MatchLeaderSummary {
+  playerId: string;
+  name: string;
+  position: string;
+  jerseyNumber: number;
+  statLine: string;
+  mvpScore: number;
+}
+
+export interface MomentumState {
+  value: number; // -100 to +100
+  streak: number;
+  label: string;
+}
+
 export interface MatchState {
   homeTeam: Team;
   awayTeam: Team;
@@ -122,6 +185,8 @@ export interface MatchState {
   awayTimeouts: number;
   homePlayTimeouts?: number;
   awayPlayTimeouts?: number;
+  userChallengesLeft?: number;
+  cpuChallengesLeft?: number;
   possession: 'HOME' | 'AWAY';
   down: number;
   distance: number;
@@ -138,10 +203,29 @@ export interface MatchState {
   ballStyle?: BallStyle;
   gameplan?: GameplanType;
   showPassGuide?: boolean;
+  playFlipped?: boolean;
   isRivalry?: boolean;
   rivalryTitle?: string;
   isDrawingCustomRoutes?: boolean;
   recentInjuryText?: string;
+  activePenaltyText?: string | null;
+  pendingPenalty?: PenaltyInfo | null;
+  activeCloseCallText?: string | null;
+  challengeablePlay?: ChallengeablePlay | null;
+  activeChallengeReview?: {
+    disputedText: string;
+    stage: 'REVIEWING' | 'VERDICT';
+    overturned: boolean;
+    summary: string;
+  } | null;
+  momentum?: MomentumState;
+  challenges?: MatchChallenge[];
+  matchLeaders?: MatchLeaderSummary[];
+  throwFeedback?: {
+    label: string;
+    accuracyPct: number;
+    quality: 'PINPOINT' | 'GOOD' | 'SCATTERED';
+  };
   teamStats?: {
     userYards: number;
     cpuYards: number;
@@ -158,6 +242,8 @@ export interface MatchState {
     | 'TOUCHDOWN'
     | 'EXTRA_POINT_CHOICE'
     | 'KICK_METER'
+    | 'PENALTY_CHOICE'
+    | 'CHALLENGE_REVIEW'
     | 'TURNOVER'
     | 'INCOMPLETE'
     | 'INTERCEPTION'
@@ -186,7 +272,61 @@ export interface MatchState {
       text: string;
     };
   };
+  replayState?: {
+    active: boolean;
+    mode: 'INSTANT_REPLAY' | 'BOOTH_REVIEW';
+    headline: string;
+    speed: number;
+    progressPct: number;
+  } | null;
+  canShowReplay?: boolean;
   environment?: MatchEnvironmentState;
+  liveControls?: {
+    isUserOffense: boolean;
+    isQbBehindLos: boolean;
+    isQbScrambling: boolean;
+    isBallAirborne: boolean;
+    isBlocked: boolean;
+    canSlide: boolean;
+    passTrajectory: string;
+    canPumpFake: boolean;
+    canScramble: boolean;
+  };
+}
+
+interface ReplayFrame {
+  cameraX: number;
+  ball: {
+    x: number;
+    y: number;
+    z: number;
+    rotAngle: number;
+    spiralPhase: number;
+    isAirborne: boolean;
+    isFieldGoal: boolean;
+    passType: 'BULLET' | 'NORMAL' | 'LOB';
+    trailHistory: { x: number; y: number; z: number }[];
+  };
+  entities: GameEntity[];
+  referees: {
+    x: number;
+    y: number;
+    role: 'REFEREE' | 'UMPIRE' | 'LINE_JUDGE';
+    facing: 1 | -1;
+    animFrame: number;
+    signal: 'NONE' | 'PENALTY' | 'TD' | 'FIRST_DOWN' | 'INCOMPLETE' | 'REVIEW';
+    signalTimer: number;
+  }[];
+  penaltyFlag: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    active: boolean;
+  } | null;
+  spikedBall: { x: number; y: number; z: number; vx: number; vy: number; vz: number; rot: number; active: boolean } | null;
 }
 
 const SKIN_PALETTE = ['#fbd3b6', '#e8b48e', '#c68642', '#8d5524', '#5c3818'];
@@ -212,6 +352,8 @@ export class FootballGameEngine {
   private handoffTargetRb: GameEntity | null = null;
   private playActionFreezeTimer = 0;
   private qbArmStamina = 100;
+  public selectedPassTrajectory: 'AUTO' | 'BULLET' | 'TOUCH' | 'LOB' = 'AUTO';
+  private pumpFakeCooldown = 0;
 
   // Custom Route Drawing ("Play A Timeout")
   public isDrawingCustomRoutes = false;
@@ -260,10 +402,104 @@ export class FootballGameEngine {
   private screenShake = 0;
   private crowdExcitement = 0.25;
   private crowdPulse = 0;
+  private hitStopFrames = 0;
 
-  // 100% Mobile Touch Gesture Inputs
+  // Referees, Penalties, Close Calls & Challenge Review State
+  private referees: {
+    x: number;
+    y: number;
+    role: 'REFEREE' | 'UMPIRE' | 'LINE_JUDGE';
+    facing: 1 | -1;
+    animFrame: number;
+    signal: 'NONE' | 'PENALTY' | 'TD' | 'FIRST_DOWN' | 'INCOMPLETE' | 'REVIEW';
+    signalTimer: number;
+  }[] = [];
+  private penaltyFlag: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    active: boolean;
+  } | null = null;
+  private challengeRedFlag: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    active: boolean;
+  } | null = null;
+  private chainMeasurement: {
+    x: number;
+    firstDownX: number;
+    active: boolean;
+    isFirstDown: boolean;
+    timer: number;
+  } | null = null;
+  private livePlayPenalty: PenaltyInfo | null = null;
+  private pendingPlayOutcome: {
+    result: 'TACKLE' | 'TOUCHDOWN' | 'INCOMPLETE' | 'INTERCEPTION' | 'FIRST_DOWN';
+    yardsGained: number;
+    prevLos: number;
+    prevDown: number;
+    prevDistance: number;
+    prevFirstDownLine: number;
+    prevPossession: 'HOME' | 'AWAY';
+    newSpotYard: number;
+    wasTwoPt: boolean;
+    wasTurnoverOnDowns?: boolean;
+  } | null = null;
+  private holdingCheckedThisPlay = false;
+  private defHoldCheckedThisPlay = false;
+  private qbReleaseTimer = 0;
+  private prePlayClockAcc = 0;
+  private closeCallForNextPrePlay: ChallengeablePlay | null = null;
+
+  // Broadcast Instant Replay & Booth Review Buffer
+  private playReplayFrames: ReplayFrame[] = [];
+  private lastCompletedPlayFrames: ReplayFrame[] = [];
+  private lastPlayReplayHeadline = 'INSTANT REPLAY';
+  private replayTickCounter = 0;
+  private replayPlayback: {
+    active: boolean;
+    mode: 'INSTANT_REPLAY' | 'BOOTH_REVIEW';
+    frames: ReplayFrame[];
+    cursor: number;
+    speed: number;
+    headline: string;
+    loop: boolean;
+    onComplete?: () => void;
+  } | null = null;
+
+  private cpuMemory = {
+    recentPlays: [] as ('RUN' | 'PASS')[],
+    wrTargets: [0, 0, 0]
+  };
+  private userCompletions = 0;
+  private userPassAttempts = 0;
+  private userTouchdowns = 0;
+  private userStopsAndTurnovers = 0;
+  private initialStatsSnap = new Map<string, {
+    passYards: number;
+    passTds: number;
+    rushYards: number;
+    rushTds: number;
+    recYards: number;
+    recTds: number;
+    tackles: number;
+    sacks: number;
+    interceptions: number;
+  }>();
+
+  // Mobile Touch & Desktop Keyboard Inputs
   public virtualMove = { x: 0, y: 0 };
   public virtualSprint = false;
+  private keyMove = { x: 0, y: 0 };
+  private keySprint = false;
+  private keysHeld = new Set<string>();
   public activePointerId: number | null = null;
   private pointerMode: 'NONE' | 'AIM_OR_SCRAMBLE' | 'STEER_GESTURE' | 'CUSTOM_ROUTE' = 'NONE';
   private startedInPrePlay = false;
@@ -290,6 +526,8 @@ export class FootballGameEngine {
   private boundPointerDown: (e: PointerEvent) => void;
   private boundPointerMove: (e: PointerEvent) => void;
   private boundPointerUp: (e: PointerEvent) => void;
+  private boundKeyDown: (e: KeyboardEvent) => void;
+  private boundKeyUp: (e: KeyboardEvent) => void;
 
   constructor(canvas: HTMLCanvasElement, matchState: MatchState) {
     this.canvas = canvas;
@@ -327,7 +565,14 @@ export class FootballGameEngine {
     this.boundPointerDown = this.handlePointerDown.bind(this);
     this.boundPointerMove = this.handlePointerMove.bind(this);
     this.boundPointerUp = this.handlePointerUp.bind(this);
+    this.boundKeyDown = this.handleKeyDown.bind(this);
+    this.boundKeyUp = this.handleKeyUp.bind(this);
 
+    if (this.state.userChallengesLeft === undefined) this.state.userChallengesLeft = 2;
+    if (this.state.cpuChallengesLeft === undefined) this.state.cpuChallengesLeft = 2;
+
+    this.snapshotBaselinePlayerStats();
+    this.initMatchChallenges();
     this.initEnvironment();
     this.initWeatherParticles();
     this.initTurfPatches();
@@ -429,11 +674,89 @@ export class FootballGameEngine {
       }
     }
 
+    // Adaptive CPU AI: Tracks user's recent play calls and counters spam
+    if (this.isUserOffense() && this.cpuMemory.recentPlays.length >= 4) {
+      const recent = this.cpuMemory.recentPlays;
+      const runShare = recent.filter(p => p === 'RUN').length / recent.length;
+      const passShare = 1 - runShare;
+      if (passShare >= 0.68) {
+        base.coverageTightness = Math.min(1.18, base.coverageTightness * 1.06);
+        base.passRushFactor *= 1.05;
+      } else if (runShare >= 0.65) {
+        base.blitzChance = Math.min(0.7, base.blitzChance + 0.18);
+        base.defSpeedMult *= 1.03;
+      }
+    }
+
+    // Momentum & Hot-Streak Boost
+    const momVal = this.state.momentum?.value ?? 0;
+    if (this.isUserOffense()) {
+      if (momVal >= 45) base.offSpeedMult *= 1.035;
+      else if (momVal <= -45) base.passRushFactor *= 1.08;
+    } else {
+      if (momVal >= 45) {
+        base.defSpeedMult *= 1.04;
+        base.passRushFactor *= 1.08;
+      } else if (momVal <= -45) {
+        base.offSpeedMult *= 1.035;
+      }
+    }
+
     return base;
+  }
+
+  public flipSelectedPlay() {
+    if (this.state.phase !== 'PRE_PLAY' || !this.isUserOffense()) return;
+    const play = this.state.selectedPlay;
+    if (play.id === 'special-fg' || play.id === 'special-punt') return;
+
+    audio.playClick();
+    const mirroredRoutes = play.routes.map(r => ({
+      receiverIndex: r.receiverIndex === 0 ? 1 : r.receiverIndex === 1 ? 0 : r.receiverIndex,
+      route: r.route
+    }));
+    const nextPlay: OffensivePlay = {
+      ...play,
+      isRunLeft: play.isRunInside ? play.isRunLeft : !play.isRunLeft,
+      routes: mirroredRoutes
+    };
+    this.state.playFlipped = !this.state.playFlipped;
+    this.state.selectedPlay = nextPlay;
+    this.setupEntities();
+    this.addFloatingText((10 + this.state.lineOfScrimmage) * this.YARD_PX, 220, 'PLAY FLIPPED!', '#38bdf8');
+    this.emitState();
   }
 
   private isEligiblePassCatcher(ent: GameEntity): boolean {
     return ent.team === 'OFFENSE' && !ent.hasBall && (ent.receiverIdx !== undefined || ent.role === 'RB');
+  }
+
+  private getSkillSpeed(attr: number, minBase: number, span: number, mult = 1): number {
+    const norm = Math.max(0, Math.min(1, (attr - 50) / 49));
+    return (minBase + norm * span) * mult;
+  }
+
+  private getCoachBonus(team: Team, role: Team['coaches'][number]['role']): number {
+    const rating = team.coaches?.find(c => c.role === role)?.rating ?? 2;
+    return rating - 2;
+  }
+
+  private getKickAccuracyThreshold(kicker?: Player, stBonus = 0): number {
+    const acc = (kicker?.attributes.kickAccuracy ?? 76) + stBonus * 2.5;
+    const env = this.getEnv();
+    const windPenalty = (env.windSpeedMph / 25) * 0.04 + env.rainIntensity * 0.022;
+    const baseWindow = 0.14 + Math.max(0, (acc - 55) / 44) * 0.16;
+    return Math.max(0.11, Math.min(0.32, baseWindow - windPenalty));
+  }
+
+  private configureKickMeterForTeam(team: Team) {
+    const kicker = team.roster.find(p => p.position === 'K');
+    const stBonus = this.getCoachBonus(team, 'SPECIAL_TEAMS');
+    const acc = (kicker?.attributes.kickAccuracy ?? 76) + stBonus * 2;
+    const norm = Math.max(0, Math.min(1, (acc - 55) / 44));
+    this.kickMeterSpeed = 0.038 - norm * 0.013;
+    this.kickMeterValue = 0;
+    this.kickMeterDirection = 1;
   }
 
   public getMaxThrowRangePx(qb?: GameEntity): number {
@@ -460,9 +783,11 @@ export class FootballGameEngine {
     if (this.state.phase !== 'PLAY_ACTIVE' || !this.isUserOffense()) return;
     const carrier = this.entities.find(e => e.hasBall);
     if (carrier && (carrier.jukeCooldown || 0) === 0 && !carrier.isTackled) {
-      carrier.jukeCooldown = 30;
+      const agility = carrier.playerRef?.attributes.agility ?? 78;
+      const agiNorm = Math.max(0, Math.min(1, (agility - 55) / 44));
+      carrier.jukeCooldown = Math.round(37 - agiNorm * 16);
       const staScale = carrier.stamina > 18 ? 1 : 0.78;
-      carrier.stamina = Math.max(0, carrier.stamina - 9);
+      carrier.stamina = Math.max(0, carrier.stamina - 8);
       const dirY =
         dirOverride !== undefined && dirOverride !== 0
           ? Math.sign(dirOverride)
@@ -474,8 +799,8 @@ export class FootballGameEngine {
                 ? 1
                 : -1;
       const grip = this.getEnv().turfGrip;
-      carrier.vy = dirY * (6.9 * staScale * (0.86 + grip * 0.14));
-      carrier.vx += 1.6 * staScale * grip;
+      carrier.vy = dirY * ((5.6 + agiNorm * 2.5) * staScale * (0.86 + grip * 0.14));
+      carrier.vx += (1.1 + agiNorm * 1.15) * staScale * grip;
       audio.playJuke();
       this.spawnTurfBurst(carrier.x, carrier.y + 10, this.getFieldSplashColor());
       this.addFloatingText(carrier.x, carrier.y - 24, 'JUKE!', '#38bdf8');
@@ -486,17 +811,19 @@ export class FootballGameEngine {
     if (this.state.phase !== 'PLAY_ACTIVE') return;
     const calcJumpVz = (ent: GameEntity, bonus = 0) => {
       const jmp = ent.playerRef?.attributes.jumping ?? 76;
-      return 5.2 + (jmp / 100) * 1.55 + bonus;
+      return 5.4 + (jmp / 100) * 1.75 + bonus;
     };
 
     if (this.isUserOffense()) {
       const carrier = this.entities.find(e => e.hasBall);
-      if (carrier && carrier.z === 0 && carrier.hurdleCooldown === 0 && !carrier.isTackled) {
-        carrier.stamina = Math.max(0, carrier.stamina - 10);
-        carrier.vz = calcJumpVz(carrier);
+      if (carrier && carrier.z === 0 && carrier.hurdleCooldown === 0 && !carrier.isTackled && !carrier.isSliding) {
+        carrier.stamina = Math.max(0, carrier.stamina - 9);
+        carrier.isHurdling = true;
+        carrier.isSliding = false;
+        carrier.vz = calcJumpVz(carrier, 0.25);
         carrier.z = 1;
-        carrier.vx += 2.0;
-        carrier.hurdleCooldown = 42;
+        carrier.vx += 2.3;
+        carrier.hurdleCooldown = 38;
         audio.playJump();
         this.spawnTurfBurst(carrier.x, carrier.y + 10, '#facc15');
         this.addFloatingText(carrier.x, carrier.y - 26, 'HURDLE!', '#facc15');
@@ -516,11 +843,33 @@ export class FootballGameEngine {
           audio.playJump();
         }
       }
-    } else if (this.activeDefender && this.activeDefender.z === 0 && !this.activeDefender.isDiving) {
-      this.activeDefender.vz = calcJumpVz(this.activeDefender, 0.35);
-      this.activeDefender.z = 1;
-      audio.playJump();
-      this.addFloatingText(this.activeDefender.x, this.activeDefender.y - 26, 'LEAP!', '#38bdf8');
+    } else if (this.activeDefender && this.activeDefender.z === 0 && !this.activeDefender.isDiving && this.activeDefender.knockdownTimer === 0) {
+      const def = this.activeDefender;
+      if (this.ball.isAirborne && !this.ball.isFieldGoal) {
+        const dx = this.ball.targetX - def.x;
+        const dy = this.ball.targetY - def.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4 && dist < 175) {
+          const lungeSpeed = Math.max(def.speed * 1.48, 4.9);
+          def.vx = (dx / dist) * lungeSpeed;
+          def.vy = (dy / dist) * lungeSpeed;
+          def.facing = dx >= 0 ? 1 : -1;
+        }
+        def.isHurdling = true;
+        def.vz = calcJumpVz(def, 0.65);
+        def.z = 1;
+        def.hurdleCooldown = 26;
+        audio.playJump();
+        this.spawnTurfBurst(def.x, def.y + 10, '#38bdf8');
+        this.addFloatingText(def.x, def.y - 26, 'BALL HAWK!', '#38bdf8');
+      } else {
+        def.isHurdling = true;
+        def.vz = calcJumpVz(def, 0.35);
+        def.z = 1;
+        def.hurdleCooldown = 26;
+        audio.playJump();
+        this.addFloatingText(def.x, def.y - 26, 'LEAP!', '#38bdf8');
+      }
     }
   }
 
@@ -530,7 +879,25 @@ export class FootballGameEngine {
     if (this.isUserOffense()) {
       const carrier = this.entities.find(e => e.hasBall);
       if (carrier && !carrier.isDiving && !carrier.isTackled) {
+        const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+        if (carrier.role === 'QB' && (carrier.x > losX + 6 || this.qbScrambling)) {
+          carrier.isSliding = true;
+          carrier.isHurdling = false;
+          carrier.isDiving = true;
+          carrier.diveTimer = 18;
+          carrier.vx = 4.6;
+          carrier.vy *= 0.25;
+          carrier.vz = 0;
+          carrier.z = 0;
+          audio.playDive();
+          this.spawnTurfBurst(carrier.x, carrier.y + 10, '#7dd3fc');
+          this.addFloatingText(carrier.x, carrier.y - 24, 'QB SLIDE!', '#38bdf8');
+          return;
+        }
+
         carrier.stamina = Math.max(0, carrier.stamina - 7);
+        carrier.isSliding = false;
+        carrier.isHurdling = false;
         carrier.isDiving = true;
         carrier.diveTimer = 20;
         carrier.vx = 6.9;
@@ -543,6 +910,206 @@ export class FootballGameEngine {
     } else if (this.activeDefender && !this.activeDefender.isDiving && this.activeDefender.knockdownTimer === 0) {
       this.executeDefenderDive(this.activeDefender);
     }
+  }
+
+  public triggerActiveBlockShed() {
+    if (this.state.phase !== 'PLAY_ACTIVE' || this.isUserOffense() || !this.activeDefender) return;
+    const def = this.activeDefender;
+    if ((def.shedCooldown || 0) > 0 || def.knockdownTimer > 0) return;
+
+    const nearBlk = this.entities
+      .filter(b => b.team === 'OFFENSE' && ['LT', 'LG', 'C', 'RG', 'RT', 'TE'].includes(b.role))
+      .sort((a, b) => Math.hypot(a.x - def.x, a.y - def.y) - Math.hypot(b.x - def.x, b.y - def.y))[0];
+
+    if (nearBlk && Math.hypot(nearBlk.x - def.x, nearBlk.y - def.y) < 38) {
+      this.attemptBlockShed(def, nearBlk);
+      return;
+    }
+
+    def.shedCooldown = 22;
+    def.shedBurstTimer = 14;
+    def.vx = (def.facing || -1) * Math.max(def.speed * 1.38, 4.4);
+    audio.playStiffArm();
+    this.spawnTurfBurst(def.x, def.y + 6, '#38bdf8');
+    this.addFloatingText(def.x, def.y - 24, 'RIP MOVE!', '#38bdf8');
+  }
+
+  public getLiveControlFlags() {
+    const isUserOffense = this.isUserOffense();
+    const qb = this.entities.find(e => e.role === 'QB' && e.hasBall);
+    const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+    const isQbBehindLos = Boolean(isUserOffense && qb && qb.x <= losX + 12 && !this.qbScrambling);
+    const canSlide = Boolean(isUserOffense && qb && (qb.x > losX + 6 || this.qbScrambling));
+    return {
+      isUserOffense,
+      isQbBehindLos,
+      isQbScrambling: this.qbScrambling,
+      isBallAirborne: this.ball.isAirborne && !this.ball.isFieldGoal,
+      isBlocked: Boolean(!isUserOffense && this.activeDefender?.isBlocked),
+      canSlide,
+      passTrajectory: this.selectedPassTrajectory,
+      canPumpFake: Boolean(isQbBehindLos && (this.pumpFakeCooldown || 0) === 0),
+      canScramble: Boolean(isQbBehindLos)
+    };
+  }
+
+  public cyclePassTrajectory(): 'AUTO' | 'BULLET' | 'TOUCH' | 'LOB' {
+    const modes: ('AUTO' | 'BULLET' | 'TOUCH' | 'LOB')[] = ['AUTO', 'BULLET', 'TOUCH', 'LOB'];
+    const curIdx = modes.indexOf(this.selectedPassTrajectory);
+    this.selectedPassTrajectory = modes[(curIdx + 1) % modes.length];
+    audio.playClick();
+    const qb = this.entities.find(e => e.role === 'QB');
+    const color =
+      this.selectedPassTrajectory === 'BULLET'
+        ? '#38bdf8'
+        : this.selectedPassTrajectory === 'LOB'
+          ? '#f59e0b'
+          : this.selectedPassTrajectory === 'TOUCH'
+            ? '#a855f7'
+            : '#4ade80';
+    this.addFloatingText(qb?.x || 200, (qb?.y || 160) - 28, `TRAJECTORY: ${this.selectedPassTrajectory}`, color);
+    this.emitState();
+    return this.selectedPassTrajectory;
+  }
+
+  public setPassTrajectory(mode: 'AUTO' | 'BULLET' | 'TOUCH' | 'LOB') {
+    this.selectedPassTrajectory = mode;
+    this.emitState();
+  }
+
+  public triggerPumpFake() {
+    if (this.state.phase !== 'PLAY_ACTIVE' || !this.isUserOffense()) return;
+    const qb = this.entities.find(e => e.role === 'QB' && e.hasBall);
+    const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+    if (!qb || qb.x > losX + 12 || this.qbScrambling || this.pumpFakeCooldown > 0) return;
+
+    this.pumpFakeCooldown = 32;
+    qb.throwAnimTimer = 8;
+    audio.playThrow('NORMAL');
+    this.addFloatingText(qb.x, qb.y - 28, '💨 PUMP FAKE!', '#38bdf8');
+
+    for (const def of this.entities) {
+      if (def.team === 'DEFENSE' && (def.role === 'LB' || def.role === 'S' || def.role === 'CB')) {
+        const dist = Math.hypot(def.x - qb.x, def.y - qb.y);
+        if (dist < 260) {
+          def.pumpFakeBiteTimer = 22;
+          this.addFloatingText(def.x, def.y - 20, 'BITES!', '#facc15');
+        }
+      }
+    }
+    this.emitState();
+  }
+
+  public triggerScramble() {
+    if (this.state.phase !== 'PLAY_ACTIVE' || !this.isUserOffense()) return;
+    const qb = this.entities.find(e => e.role === 'QB' && e.hasBall);
+    if (!qb) return;
+    this.qbScrambling = true;
+    qb.speed = Math.max(qb.speed, 3.8);
+    qb.vx += 3.2;
+    audio.playJuke();
+    this.spawnTurfBurst(qb.x, qb.y + 10, '#38bdf8');
+    this.addFloatingText(qb.x, qb.y - 28, '⚡ SCRAMBLE BURST!', '#38bdf8');
+    this.emitState();
+  }
+
+  public triggerHitStick() {
+    if (this.state.phase !== 'PLAY_ACTIVE' || this.isUserOffense() || !this.activeDefender) return;
+    const def = this.activeDefender;
+    if (def.knockdownTimer > 0) return;
+    const carrier = this.entities.find(e => e.hasBall);
+    if (!carrier) return;
+
+    const dx = carrier.x - def.x;
+    const dy = carrier.y - def.y;
+    const dist = Math.hypot(dx, dy);
+
+    def.isDiving = true;
+    def.isHitSticking = true;
+    def.diveTimer = 22;
+    const hitSpeed = Math.max(def.speed * 1.85, 7.2);
+    if (dist > 2) {
+      def.vx = (dx / dist) * hitSpeed;
+      def.vy = (dy / dist) * hitSpeed;
+      def.facing = dx >= 0 ? 1 : -1;
+    }
+    audio.playBigHit();
+    this.screenShake = 14;
+    this.spawnTurfBurst(def.x, def.y + 8, '#f43f5e');
+    this.addFloatingText(def.x, def.y - 28, '💥 HIT STICK!', '#ef4444');
+    this.emitState();
+  }
+
+  public triggerBallHawk() {
+    if (this.state.phase !== 'PLAY_ACTIVE' || this.isUserOffense()) return;
+    if (!this.ball.isAirborne || this.ball.isFieldGoal) return;
+
+    const defenders = this.entities.filter(e => e.team === 'DEFENSE' && e.knockdownTimer === 0);
+    if (defenders.length === 0) return;
+
+    defenders.sort(
+      (a, b) =>
+        Math.hypot(a.x - this.ball.targetX, a.y - this.ball.targetY) -
+        Math.hypot(b.x - this.ball.targetX, b.y - this.ball.targetY)
+    );
+    const bestDef = defenders[0];
+    this.activeDefender = bestDef;
+
+    const dx = this.ball.targetX - bestDef.x;
+    const dy = this.ball.targetY - bestDef.y;
+    const dist = Math.hypot(dx, dy);
+    const hawkSpeed = Math.max(bestDef.speed * 1.65, 5.6);
+    if (dist > 2) {
+      bestDef.vx = (dx / dist) * hawkSpeed;
+      bestDef.vy = (dy / dist) * hawkSpeed;
+      bestDef.facing = dx >= 0 ? 1 : -1;
+    }
+    bestDef.z = 1;
+    const jmp = bestDef.playerRef?.attributes.jumping ?? 78;
+    bestDef.vz = 5.8 + (jmp / 100) * 2.2;
+    bestDef.isHurdling = true;
+    bestDef.isBallHawking = true;
+    bestDef.hurdleCooldown = 28;
+    audio.playJump();
+    this.spawnTurfBurst(bestDef.x, bestDef.y + 8, '#38bdf8');
+    this.addFloatingText(bestDef.x, bestDef.y - 28, '🦅 BALL-HAWK PICK!', '#38bdf8');
+    this.emitState();
+  }
+
+  public hotRouteReceiver(receiverIdx: number): string {
+    if (this.state.phase !== 'PRE_PLAY' || !this.isUserOffense()) return '';
+    const availableRoutes: ('STREAK' | 'SLANT' | 'OUT' | 'POST' | 'CURL' | 'CORNER')[] = [
+      'STREAK',
+      'SLANT',
+      'OUT',
+      'POST',
+      'CURL',
+      'CORNER'
+    ];
+    const curRoutes = [...this.state.selectedPlay.routes];
+    const existing = curRoutes.find(r => r.receiverIndex === receiverIdx);
+    const curRouteType = existing ? existing.route : 'STREAK';
+    const curIdx = availableRoutes.indexOf(curRouteType as any);
+    const nextRoute = availableRoutes[(curIdx + 1) % availableRoutes.length];
+
+    this.state.selectedPlay = {
+      ...this.state.selectedPlay,
+      routes: curRoutes.some(r => r.receiverIndex === receiverIdx)
+        ? curRoutes.map(r => (r.receiverIndex === receiverIdx ? { ...r, route: nextRoute } : r))
+        : [...curRoutes, { receiverIndex: receiverIdx, route: nextRoute }]
+    };
+
+    this.setupEntities();
+    audio.playSelect();
+    const label = receiverIdx === 0 ? 'WR1' : receiverIdx === 1 ? 'WR2' : 'TE';
+    this.addFloatingText(
+      (10 + this.state.lineOfScrimmage) * this.YARD_PX,
+      this.FIELD_TOP + 50 + receiverIdx * 45,
+      `${label}: ${nextRoute}`,
+      '#38bdf8'
+    );
+    this.emitState();
+    return nextRoute;
   }
 
   public switchDefender() {
@@ -584,6 +1151,7 @@ export class FootballGameEngine {
 
   private executeDefenderDive(def: GameEntity) {
     def.isDiving = true;
+    def.isHurdling = false;
     def.diveTimer = 18;
     const carrier = this.ball.carrier;
     if (carrier) {
@@ -603,6 +1171,7 @@ export class FootballGameEngine {
   }
 
   private emitState() {
+    this.state.liveControls = this.getLiveControlFlags();
     if (this.onPlayOver) this.onPlayOver();
     if (this.onStateUpdate) this.onStateUpdate({ ...this.state });
   }
@@ -626,6 +1195,138 @@ export class FootballGameEngine {
       this.initEnvironment();
     }
     return this.state.environment!;
+  }
+
+  private snapshotBaselinePlayerStats() {
+    this.initialStatsSnap.clear();
+    const userTeam = this.state.isUserHome ? this.state.homeTeam : this.state.awayTeam;
+    for (const p of userTeam.roster) {
+      this.initialStatsSnap.set(p.id, {
+        passYards: p.seasonStats.passYards,
+        passTds: p.seasonStats.passTds,
+        rushYards: p.seasonStats.rushYards,
+        rushTds: p.seasonStats.rushTds,
+        recYards: p.seasonStats.recYards,
+        recTds: p.seasonStats.recTds,
+        tackles: p.seasonStats.tackles,
+        sacks: p.seasonStats.sacks,
+        interceptions: p.seasonStats.interceptions
+      });
+    }
+  }
+
+  private initMatchChallenges() {
+    const qScale = Math.max(1, this.state.quarterLengthMin);
+    const yardsTarget = Math.round(90 + qScale * 40);
+    const tdTarget = qScale >= 3 ? 3 : 2;
+    this.state.momentum = { value: 0, streak: 0, label: 'EVEN' };
+    this.state.challenges = [
+      {
+        id: 'chal-yards',
+        title: `Gain ${yardsTarget}+ Total Yards`,
+        progress: 0,
+        target: yardsTarget,
+        rewardCrazers: 20,
+        completed: false
+      },
+      {
+        id: 'chal-tds',
+        title: `Score ${tdTarget}+ Touchdowns`,
+        progress: 0,
+        target: tdTarget,
+        rewardCrazers: 25,
+        completed: false
+      },
+      {
+        id: 'chal-def',
+        title: 'Force 2+ Stops or Turnovers',
+        progress: 0,
+        target: 2,
+        rewardCrazers: 25,
+        completed: false
+      }
+    ];
+  }
+
+  private adjustMomentum(delta: number, isPositiveStreak: boolean) {
+    if (!this.state.momentum) {
+      this.state.momentum = { value: 0, streak: 0, label: 'EVEN' };
+    }
+    const nextVal = Math.max(-100, Math.min(100, this.state.momentum.value + delta));
+    const nextStreak = isPositiveStreak
+      ? Math.max(1, this.state.momentum.streak + 1)
+      : delta < -8
+        ? 0
+        : this.state.momentum.streak;
+    const label =
+      nextVal >= 55
+        ? 'UNSTOPPABLE'
+        : nextVal >= 25
+          ? 'ON FIRE'
+          : nextVal <= -55
+            ? 'CPU SURGE'
+            : nextVal <= -25
+              ? 'COLD'
+              : 'EVEN';
+    this.state.momentum = { value: nextVal, streak: nextStreak, label };
+  }
+
+  private updateChallenges() {
+    if (!this.state.challenges || !this.state.teamStats) return;
+    for (const c of this.state.challenges) {
+      if (c.completed) continue;
+      if (c.id === 'chal-yards') c.progress = Math.max(0, this.state.teamStats.userYards);
+      if (c.id === 'chal-tds') c.progress = this.userTouchdowns;
+      if (c.id === 'chal-def') c.progress = this.userStopsAndTurnovers;
+      if (c.progress >= c.target) {
+        c.progress = c.target;
+        c.completed = true;
+        audio.playSuccess();
+        this.addFloatingText(this.ball.x || 400, 170, `CHALLENGE +${c.rewardCrazers} ZAP!`, '#4ade80');
+      }
+    }
+  }
+
+  private computeMatchLeaders() {
+    const userTeam = this.state.isUserHome ? this.state.homeTeam : this.state.awayTeam;
+    const leaders: MatchLeaderSummary[] = [];
+    for (const p of userTeam.roster) {
+      const base = this.initialStatsSnap.get(p.id);
+      if (!base) continue;
+      const pYds = p.seasonStats.passYards - base.passYards;
+      const pTds = p.seasonStats.passTds - base.passTds;
+      const ruYds = p.seasonStats.rushYards - base.rushYards;
+      const ruTds = p.seasonStats.rushTds - base.rushTds;
+      const reYds = p.seasonStats.recYards - base.recYards;
+      const reTds = p.seasonStats.recTds - base.recTds;
+      const tck = p.seasonStats.tackles - base.tackles;
+      const sck = p.seasonStats.sacks - base.sacks;
+      const ints = p.seasonStats.interceptions - base.interceptions;
+
+      const score = pYds * 0.4 + pTds * 45 + ruYds * 0.9 + ruTds * 55 + reYds * 0.95 + reTds * 55 + tck * 12 + sck * 35 + ints * 55;
+      if (score <= 5) continue;
+
+      let statLine = '';
+      if (p.position === 'QB') {
+        statLine = `${pYds} PASS YDS${pTds > 0 ? ` · ${pTds} TD` : ''}${ruYds > 10 ? ` · ${ruYds} RUSH` : ''}`;
+      } else if (p.position === 'RB') {
+        statLine = `${ruYds} RUSH YDS${ruTds > 0 ? ` · ${ruTds} TD` : ''}${reYds > 8 ? ` · ${reYds} REC` : ''}`;
+      } else if (p.position === 'WR' || p.position === 'TE') {
+        statLine = `${reYds} REC YDS${reTds > 0 ? ` · ${reTds} TD` : ''}`;
+      } else {
+        statLine = `${tck} TKL${sck > 0 ? ` · ${sck} SCK` : ''}${ints > 0 ? ` · ${ints} INT` : ''}`;
+      }
+      leaders.push({
+        playerId: p.id,
+        name: formatPlayerName(p),
+        position: p.position,
+        jerseyNumber: p.number,
+        statLine,
+        mvpScore: score
+      });
+    }
+    leaders.sort((a, b) => b.mvpScore - a.mvpScore);
+    this.state.matchLeaders = leaders.slice(0, 3);
   }
 
   private getFieldSplashColor(): string {
@@ -778,12 +1479,58 @@ export class FootballGameEngine {
     this.state.touchdownScorer = undefined;
     this.spikedBall = null;
     this.lowStaminaWarned = false;
+    this.livePlayPenalty = null;
+    this.pendingPlayOutcome = null;
+    this.holdingCheckedThisPlay = false;
+    this.defHoldCheckedThisPlay = false;
+    this.qbReleaseTimer = 0;
+    this.prePlayClockAcc = 0;
+    this.state.playClock = 25;
+    this.state.activePenaltyText = null;
+    this.state.pendingPenalty = null;
+    this.state.activeChallengeReview = null;
+    this.replayPlayback = null;
+    this.state.replayState = null;
+    this.state.canShowReplay = this.lastCompletedPlayFrames.length >= 8;
+    this.penaltyFlag = null;
+    this.challengeRedFlag = null;
+    this.chainMeasurement = null;
 
     if (this.state.homePlayTimeouts === undefined) this.state.homePlayTimeouts = 1;
     if (this.state.awayPlayTimeouts === undefined) this.state.awayPlayTimeouts = 1;
 
     const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
     const centerY = (this.FIELD_TOP + this.FIELD_BOTTOM) / 2;
+
+    this.referees = [
+      {
+        x: Math.max(4 * this.YARD_PX, losX - 8.4 * this.YARD_PX),
+        y: centerY - 36,
+        role: 'REFEREE',
+        facing: 1,
+        animFrame: 0,
+        signal: 'NONE',
+        signalTimer: 0
+      },
+      {
+        x: Math.min(115 * this.YARD_PX, losX + 14.5 * this.YARD_PX),
+        y: centerY + 46,
+        role: 'UMPIRE',
+        facing: -1,
+        animFrame: 0,
+        signal: 'NONE',
+        signalTimer: 0
+      },
+      {
+        x: Math.min(110 * this.YARD_PX, losX + 0.6 * this.YARD_PX),
+        y: this.FIELD_TOP + 10,
+        role: 'LINE_JUDGE',
+        facing: -1,
+        animFrame: 0,
+        signal: 'NONE',
+        signalTimer: 0
+      }
+    ];
 
     const offTeam = this.getOffenseTeam();
     const defTeam = this.getDefenseTeam();
@@ -819,11 +1566,23 @@ export class FootballGameEngine {
     const rtPlayer = pickSlot(offPool, offTeam.roster, 'RT', 0) || olFallback[4] || olFallback[0];
 
     const profile = this.getDifficultyProfile();
+    const offOcBonus = this.getCoachBonus(offTeam, 'OFFENSIVE_COORD');
+    const offTrainingBonus = Math.max(0, (offTeam.facilities?.training ?? 2) - 2) * 0.015;
+    const defDcBonus = this.getCoachBonus(defTeam, 'DEFENSIVE_COORD');
+    const defTrainingBonus = Math.max(0, (defTeam.facilities?.training ?? 2) - 2) * 0.015;
+    const isRunPlay = this.state.selectedPlay.type === 'RUN' && !this.state.selectedPlay.isQbBootleg;
+
+    const effOffSpeedMult = profile.offSpeedMult * (1 + offOcBonus * 0.015 + offTrainingBonus);
+    const effDefSpeedMult = profile.defSpeedMult * (1 + defDcBonus * 0.015 + defTrainingBonus);
 
     const getBlockDuration = (ol?: Player) => {
-      const passBlock = ol?.attributes.passBlock || 75;
-      const baseSec = 2.25 + (passBlock / 100) * 1.15 + profile.olBlockBonusSec;
-      return Math.max(75, Math.round(baseSec * 60));
+      const blkRating = isRunPlay
+        ? (ol?.attributes.runBlock || 75)
+        : (ol?.attributes.passBlock || 75);
+      const strRating = ol?.attributes.strength || 75;
+      const effBlk = blkRating * 0.78 + strRating * 0.22;
+      const baseSec = 2.05 + (effBlk / 100) * 1.35 + profile.olBlockBonusSec + offOcBonus * 0.22 + offTrainingBonus * 8;
+      return Math.max(70, Math.round(baseSec * 60));
     };
 
     const makeOL = (role: GameRole, yOffset: number, xOffset: number, p?: Player, fallbackNum = 65): GameEntity => ({
@@ -854,6 +1613,8 @@ export class FootballGameEngine {
       hasVisor: p?.equipment?.visor ?? false,
       hasHelmetStripe: p?.equipment?.helmetStripe ?? true,
       hasGloves: p?.equipment?.gloves ?? true,
+      hasArmSleeves: p?.equipment?.armSleeves ?? false,
+      hasHighSocks: p?.equipment?.socksStyle === 'HIGH',
       blockTimer: getBlockDuration(p)
     });
 
@@ -872,7 +1633,7 @@ export class FootballGameEngine {
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (2.68 + ((qbPlayer?.attributes.mobility || 72) / 100) * 0.82) * profile.offSpeedMult,
+      speed: this.getSkillSpeed(qbPlayer?.attributes.mobility || 72, 2.55, 1.32, effOffSpeedMult),
       team: 'OFFENSE',
       role: 'QB',
       playerRef: qbPlayer,
@@ -892,7 +1653,9 @@ export class FootballGameEngine {
       skinTone: qbPlayer?.portrait.skinTone ?? 1,
       hasVisor: qbPlayer?.equipment?.visor ?? false,
       hasHelmetStripe: qbPlayer?.equipment?.helmetStripe ?? true,
-      hasGloves: false
+      hasGloves: qbPlayer?.equipment?.gloves ?? false,
+      hasArmSleeves: qbPlayer?.equipment?.armSleeves ?? false,
+      hasHighSocks: qbPlayer?.equipment?.socksStyle === 'HIGH'
     };
     this.entities.push(qbEntity);
 
@@ -919,7 +1682,7 @@ export class FootballGameEngine {
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (2.98 + ((rbPlayer?.attributes.speed || 80) / 100) * 0.96) * profile.offSpeedMult,
+      speed: this.getSkillSpeed(rbPlayer?.attributes.speed || 80, 2.86, 1.48, effOffSpeedMult),
       team: 'OFFENSE',
       role: 'RB',
       playerRef: rbPlayer,
@@ -939,7 +1702,9 @@ export class FootballGameEngine {
       skinTone: rbPlayer?.portrait.skinTone ?? 2,
       hasVisor: rbPlayer?.equipment?.visor ?? true,
       hasHelmetStripe: rbPlayer?.equipment?.helmetStripe ?? true,
-      hasGloves: true,
+      hasGloves: rbPlayer?.equipment?.gloves ?? true,
+      hasArmSleeves: rbPlayer?.equipment?.armSleeves ?? false,
+      hasHighSocks: rbPlayer?.equipment?.socksStyle === 'HIGH',
       routeProgress: 0,
       routeWaypoints: rbFlareWaypoints,
       extendDirX: 1,
@@ -947,7 +1712,6 @@ export class FootballGameEngine {
     };
     this.entities.push(rbEntity);
 
-    const isRunPlay = this.state.selectedPlay.type === 'RUN' && !this.state.selectedPlay.isQbBootleg;
     const wrConfigs = [
       { y: centerY - 135, p: wr1, num: 18, type: 'TALL_LEAN' as const, role: 'WR' as const },
       { y: centerY + 135, p: wr2, num: 88, type: 'AGILE' as const, role: 'WR' as const },
@@ -964,7 +1728,7 @@ export class FootballGameEngine {
         vx: 0,
         vy: 0,
         vz: 0,
-        speed: (3.06 + ((info.p?.attributes.speed || 80) / 100) * 1.0) * profile.offSpeedMult,
+        speed: this.getSkillSpeed(info.p?.attributes.speed || 80, info.role === 'TE' ? 2.78 : 2.94, info.role === 'TE' ? 1.24 : 1.54, effOffSpeedMult),
         team: 'OFFENSE',
         role: info.role,
         receiverIdx: idx,
@@ -985,7 +1749,9 @@ export class FootballGameEngine {
         skinTone: info.p?.portrait.skinTone ?? (idx % 4),
         hasVisor: info.p?.equipment?.visor ?? false,
         hasHelmetStripe: info.p?.equipment?.helmetStripe ?? true,
-        hasGloves: true,
+        hasGloves: info.p?.equipment?.gloves ?? true,
+        hasArmSleeves: info.p?.equipment?.armSleeves ?? false,
+        hasHighSocks: info.p?.equipment?.socksStyle === 'HIGH',
         blockTimer: info.role === 'TE' && isRunPlay ? 110 : 0,
         routeProgress: 0,
         routeWaypoints: routeData.waypoints,
@@ -1013,7 +1779,7 @@ export class FootballGameEngine {
     const defSpeedMod = profile.defSpeedMult;
 
     const makeDL = (role: GameRole, yOffset: number, blockTarget: GameEntity, p?: Player, num = 99): GameEntity => {
-      const rushRating = p?.attributes.passRush || 78;
+      const rushRating = isRunPlay ? (p?.attributes.runDefense || 78) : (p?.attributes.passRush || 78);
       return {
         x: losX + 18,
         y: centerY + yOffset,
@@ -1021,7 +1787,7 @@ export class FootballGameEngine {
         vx: 0,
         vy: 0,
         vz: 0,
-        speed: (2.15 + (rushRating / 100) * 0.62) * defSpeedMod,
+        speed: this.getSkillSpeed(rushRating, 2.08, 0.92, effDefSpeedMult),
         team: 'DEFENSE',
         role,
         playerRef: p,
@@ -1040,10 +1806,12 @@ export class FootballGameEngine {
         bodyType: role.startsWith('DT') ? 'HEAVY_LINEMAN' : 'POWER_BUILD',
         skinTone: p?.portrait.skinTone ?? 2,
         hasVisor: p?.equipment?.visor ?? false,
-        hasHelmetStripe: false,
-        hasGloves: true,
+        hasHelmetStripe: p?.equipment?.helmetStripe ?? false,
+        hasGloves: p?.equipment?.gloves ?? true,
+        hasArmSleeves: p?.equipment?.armSleeves ?? false,
+        hasHighSocks: p?.equipment?.socksStyle === 'HIGH',
         blockTarget,
-        shedTimer: Math.round(48 + Math.random() * 34),
+        shedTimer: Math.round(46 + Math.random() * 34),
         shedBurstTimer: 0,
         shedCooldown: 0
       };
@@ -1063,7 +1831,7 @@ export class FootballGameEngine {
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (2.94 + ((lb1?.attributes.speed || 80) / 100) * 0.88) * defSpeedMod,
+      speed: this.getSkillSpeed(lb1?.attributes.speed || 80, 2.84, 1.34, effDefSpeedMult),
       team: 'DEFENSE',
       role: 'LB',
       playerRef: lb1,
@@ -1081,9 +1849,11 @@ export class FootballGameEngine {
       stamina: lb1?.attributes.stamina ?? 90,
       bodyType: 'POWER_BUILD',
       skinTone: lb1?.portrait.skinTone ?? 4,
-      hasVisor: false,
-      hasHelmetStripe: true,
-      hasGloves: true,
+      hasVisor: lb1?.equipment?.visor ?? false,
+      hasHelmetStripe: lb1?.equipment?.helmetStripe ?? true,
+      hasGloves: lb1?.equipment?.gloves ?? true,
+      hasArmSleeves: lb1?.equipment?.armSleeves ?? false,
+      hasHighSocks: lb1?.equipment?.socksStyle === 'HIGH',
       isBlitzing: lbBlitz,
       shedBurstTimer: 0,
       shedCooldown: 0
@@ -1098,7 +1868,7 @@ export class FootballGameEngine {
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (3.06 + ((cb1?.attributes.speed || 84) / 100) * 1.0) * defSpeedMod,
+      speed: this.getSkillSpeed(cb1?.attributes.speed || 84, 2.95, 1.50, effDefSpeedMult),
       team: 'DEFENSE',
       role: 'CB',
       receiverIdx: 0,
@@ -1117,9 +1887,11 @@ export class FootballGameEngine {
       stamina: cb1?.attributes.stamina ?? 92,
       bodyType: 'AGILE',
       skinTone: cb1?.portrait.skinTone ?? 3,
-      hasVisor: false,
-      hasHelmetStripe: true,
-      hasGloves: true,
+      hasVisor: cb1?.equipment?.visor ?? false,
+      hasHelmetStripe: cb1?.equipment?.helmetStripe ?? true,
+      hasGloves: cb1?.equipment?.gloves ?? true,
+      hasArmSleeves: cb1?.equipment?.armSleeves ?? false,
+      hasHighSocks: cb1?.equipment?.socksStyle === 'HIGH',
       shedBurstTimer: 0,
       shedCooldown: 0
     });
@@ -1131,7 +1903,7 @@ export class FootballGameEngine {
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (3.06 + ((cb2?.attributes.speed || 84) / 100) * 1.0) * defSpeedMod,
+      speed: this.getSkillSpeed(cb2?.attributes.speed || 84, 2.95, 1.50, effDefSpeedMult),
       team: 'DEFENSE',
       role: 'CB',
       receiverIdx: 1,
@@ -1150,21 +1922,32 @@ export class FootballGameEngine {
       stamina: cb2?.attributes.stamina ?? 92,
       bodyType: 'AGILE',
       skinTone: cb2?.portrait.skinTone ?? 2,
-      hasVisor: false,
-      hasHelmetStripe: true,
-      hasGloves: true,
+      hasVisor: cb2?.equipment?.visor ?? false,
+      hasHelmetStripe: cb2?.equipment?.helmetStripe ?? true,
+      hasGloves: cb2?.equipment?.gloves ?? true,
+      hasArmSleeves: cb2?.equipment?.armSleeves ?? false,
+      hasHighSocks: cb2?.equipment?.socksStyle === 'HIGH',
       shedBurstTimer: 0,
       shedCooldown: 0
     });
 
+    // Adaptive CPU Safety shading toward user's favorite receiver target
+    let safetyStartY = centerY;
+    if (this.isUserOffense()) {
+      const topWrCount = this.cpuMemory.wrTargets[0];
+      const botWrCount = this.cpuMemory.wrTargets[1];
+      if (topWrCount >= botWrCount + 2) safetyStartY = centerY - 68;
+      else if (botWrCount >= topWrCount + 2) safetyStartY = centerY + 68;
+    }
+
     this.entities.push({
       x: losX + 8.5 * this.YARD_PX,
-      y: centerY,
+      y: safetyStartY,
       z: 0,
       vx: 0,
       vy: 0,
       vz: 0,
-      speed: (3.08 + ((s1?.attributes.speed || 84) / 100) * 1.0) * defSpeedMod,
+      speed: this.getSkillSpeed(s1?.attributes.speed || 84, 2.96, 1.48, effDefSpeedMult),
       team: 'DEFENSE',
       role: 'S',
       receiverIdx: 2,
@@ -1183,9 +1966,11 @@ export class FootballGameEngine {
       stamina: s1?.attributes.stamina ?? 92,
       bodyType: 'AGILE',
       skinTone: s1?.portrait.skinTone ?? 1,
-      hasVisor: true,
-      hasHelmetStripe: true,
-      hasGloves: true,
+      hasVisor: s1?.equipment?.visor ?? true,
+      hasHelmetStripe: s1?.equipment?.helmetStripe ?? true,
+      hasGloves: s1?.equipment?.gloves ?? true,
+      hasArmSleeves: s1?.equipment?.armSleeves ?? false,
+      hasHighSocks: s1?.equipment?.socksStyle === 'HIGH',
       isBlitzing: !lbBlitz && Math.random() < profile.blitzChance * 0.25,
       shedBurstTimer: 0,
       shedCooldown: 0
@@ -1440,15 +2225,83 @@ export class FootballGameEngine {
 
   public startPlay(fromPointerDrag = false) {
     if (this.state.phase !== 'PRE_PLAY') return;
+    if (this.replayPlayback?.active) {
+      this.stopInstantReplay(false);
+    }
+    this.playReplayFrames = [];
+    this.replayTickCounter = 0;
     this.isDrawingCustomRoutes = false;
     this.state.isDrawingCustomRoutes = false;
     this.playPassReceiver = null;
+    this.state.challengeablePlay = null;
+    this.state.activeCloseCallText = null;
+    this.closeCallForNextPrePlay = null;
 
     if (!this.isUserOffense()) {
       this.state.selectedPlay = this.pickCpuPlay();
       this.setupEntities();
       this.cpuRunPlay = this.state.selectedPlay.type === 'RUN';
-      this.cpuThrowTimer = Math.round(62 + Math.random() * 62);
+      this.cpuThrowTimer = Math.round(58 + Math.random() * 58);
+    } else if (this.state.selectedPlay.id !== 'special-fg' && this.state.selectedPlay.id !== 'special-punt') {
+      // Track user play-calling tendencies for adaptive CPU defense
+      const playKind: 'RUN' | 'PASS' = this.state.selectedPlay.type === 'RUN' ? 'RUN' : 'PASS';
+      this.cpuMemory.recentPlays.push(playKind);
+      if (this.cpuMemory.recentPlays.length > 6) {
+        this.cpuMemory.recentPlays.shift();
+      }
+    }
+
+    // Pre-Snap Dead-Ball False Start or Live Offside Free Play (attribute & discipline driven)
+    if (
+      this.state.selectedPlay.id !== 'special-fg' &&
+      this.state.selectedPlay.id !== 'special-punt' &&
+      !this.state.extraPointMode
+    ) {
+      const offTeam = this.getOffenseTeam();
+      const defTeam = this.getDefenseTeam();
+      const offHcBonus = this.getCoachBonus(offTeam, 'HEAD_COACH');
+      const defHcBonus = this.getCoachBonus(defTeam, 'HEAD_COACH');
+      const olEntities = this.entities.filter(e => ['LT', 'LG', 'C', 'RG', 'RT'].includes(e.role));
+      const avgOlAwr = olEntities.length > 0
+        ? olEntities.reduce((s, e) => s + (e.playerRef?.attributes.awareness ?? 75), 0) / olEntities.length
+        : 75;
+      const momVal = this.state.momentum?.value ?? 0;
+      const rattledOffense = this.isUserOffense() ? momVal <= -25 : momVal >= 25;
+      const baseFs = rattledOffense || (this.state.down >= 3 && this.state.lineOfScrimmage > 10) ? 0.068 : 0.036;
+      const olAwrMod = avgOlAwr < 74 ? 0.022 : avgOlAwr >= 85 ? -0.01 : 0;
+      const falseStartProb = Math.max(0.015, baseFs + olAwrMod - offHcBonus * 0.008);
+      const baseOffside = this.entities.some(e => e.team === 'DEFENSE' && e.isBlitzing) ? 0.072 : 0.038;
+      const offsideProb = Math.max(0.015, baseOffside - defHcBonus * 0.008);
+
+      if (Math.random() < falseStartProb) {
+        const offAbbr = offTeam.abbreviation;
+        this.triggerPreSnapDeadBallPenalty({
+          id: `pen-fs-${Date.now()}`,
+          name: 'False Start',
+          offendingSide: 'OFFENSE',
+          offendingTeamAbbr: offAbbr,
+          yards: 5,
+          isDeadBall: true,
+          description: `${offAbbr} lineman moved before the snap. 5-yard penalty, replay down.`
+        });
+        return;
+      } else if (Math.random() < offsideProb) {
+        const defAbbr = defTeam.abbreviation;
+        const lj = this.referees.find(r => r.role === 'LINE_JUDGE') || this.referees[0];
+        const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+        this.throwPenaltyFlag(lj?.x ?? losX, lj?.y ?? 140, losX + 12, 230, {
+          id: `pen-offside-${Date.now()}`,
+          name: 'Offside (Free Play)',
+          offendingSide: 'DEFENSE',
+          offendingTeamAbbr: defAbbr,
+          yards: 5,
+          description: `${defAbbr} crossed the neutral zone at the snap. Free play for the offense!`
+        });
+      }
+    }
+
+    if (this.state.down >= 3) {
+      audio.playThirdDownChant();
     }
 
     if (this.state.selectedPlay.id === 'special-fg') {
@@ -1459,8 +2312,11 @@ export class FootballGameEngine {
         const offTeam = this.getOffenseTeam();
         const kicker = offTeam.roster.find(p => p.position === 'K');
         const kickPower = kicker?.attributes.kickPower || 76;
-        const maxDist = 40 + (kickPower / 100) * 26;
-        const makeChance = distYards <= 35 ? 0.94 : distYards <= maxDist ? Math.max(0.45, 0.88 - (distYards - 35) * 0.022) : 0.12;
+        const kickAcc = kicker?.attributes.kickAccuracy || 76;
+        const stBonus = this.getCoachBonus(offTeam, 'SPECIAL_TEAMS');
+        const maxDist = 40 + (kickPower / 100) * 26 + stBonus * 1.5;
+        const accAdj = (kickAcc - 76) * 0.004;
+        const makeChance = distYards <= 35 ? 0.94 + accAdj * 0.5 : distYards <= maxDist ? Math.max(0.42, Math.min(0.95, 0.86 - (distYards - 35) * 0.022 + accAdj)) : 0.12;
         const isGood = Math.random() < makeChance;
         if (kicker) {
           kicker.seasonStats.fgAttempts += 1;
@@ -1485,9 +2341,8 @@ export class FootballGameEngine {
         this.scheduleNext(() => this.switchPossession(isGood ? 25 : Math.max(20, los)), 1400);
         return;
       }
+      this.configureKickMeterForTeam(this.getOffenseTeam());
       this.state.phase = 'KICK_METER';
-      this.kickMeterValue = 0;
-      this.kickMeterDirection = 1;
       this.emitState();
       return;
     }
@@ -1677,9 +2532,8 @@ export class FootballGameEngine {
         routes: []
       };
       this.setupEntities();
+      this.configureKickMeterForTeam(this.getOffenseTeam());
       this.state.phase = 'KICK_METER';
-      this.kickMeterValue = 0;
-      this.kickMeterDirection = 1;
       this.emitState();
     } else {
       this.state.lineOfScrimmage = 98;
@@ -1730,13 +2584,13 @@ export class FootballGameEngine {
     const offTeam = this.getOffenseTeam();
     const kicker = offTeam.roster.find(p => p.position === 'K');
     const kickPower = kicker?.attributes.kickPower || 75;
+    const stBonus = this.getCoachBonus(offTeam, 'SPECIAL_TEAMS');
 
     const env = this.getEnv();
     const windRangeAdj = env.windAlongX * (env.windSpeedMph / 25) * 4.5 - env.rainIntensity * 2.5;
-    const maxDistance = 38 + (kickPower / 100) * 30 + windRangeAdj;
+    const maxDistance = 38 + (kickPower / 100) * 30 + stBonus * 1.5 + windRangeAdj;
     const windCurveY = env.windDirection * (env.windSpeedMph / 25) * (isPAT ? 12 : 24);
-    const windAccuracyPenalty = (env.windSpeedMph / 25) * 0.045 + env.rainIntensity * 0.025;
-    const effectiveAccuracyThreshold = Math.max(0.14, 0.24 - windAccuracyPenalty);
+    const effectiveAccuracyThreshold = this.getKickAccuracyThreshold(kicker, stBonus);
     const isGood = distanceYards <= maxDistance && accuracyDelta < effectiveAccuracyThreshold;
 
     const losX = (10 + los) * this.YARD_PX;
@@ -1827,16 +2681,59 @@ export class FootballGameEngine {
     }, 1100);
   }
 
-  public throwToReceiver(receiverIdx: number, passType: 'BULLET' | 'NORMAL' | 'LOB' = 'NORMAL') {
+  public throwToReceiver(receiverIdx: number, passType?: 'BULLET' | 'NORMAL' | 'LOB') {
     const qb = this.entities.find(e => e.role === 'QB' && e.hasBall);
     const wr = this.entities.find(e => e.team === 'OFFENSE' && e.receiverIdx === receiverIdx);
     if (!qb || !wr || this.state.phase !== 'PLAY_ACTIVE') return;
 
-    const leadFrames = passType === 'BULLET' ? 14 : passType === 'LOB' ? 28 : 20;
+    const resolvedType =
+      passType ||
+      (this.selectedPassTrajectory !== 'AUTO'
+        ? this.selectedPassTrajectory === 'TOUCH'
+          ? 'NORMAL'
+          : this.selectedPassTrajectory
+        : 'NORMAL');
+    const leadFrames = resolvedType === 'BULLET' ? 14 : resolvedType === 'LOB' ? 28 : 20;
     const leadX = Math.min(115 * this.YARD_PX, wr.x + wr.vx * leadFrames);
     const leadY = Math.max(this.FIELD_TOP + 16, Math.min(this.FIELD_BOTTOM - 16, wr.y + wr.vy * leadFrames));
     this.ball.intendedReceiver = wr;
-    this.throwBall(leadX, leadY, passType, wr);
+    this.throwBall(leadX, leadY, resolvedType, wr);
+  }
+
+  private computePassSpreadRadius(qb: GameEntity, targetX: number, targetY: number): {
+    spreadPx: number;
+    accuracyPct: number;
+    underPressure: boolean;
+    onTheRun: boolean;
+  } {
+    const accStat = qb.playerRef?.attributes.throwAccuracy ?? 76;
+    const visionStat = qb.playerRef?.attributes.vision ?? 76;
+    const dist = Math.hypot(targetX - qb.x, targetY - qb.y);
+    const nearestRusher = Math.min(
+      999,
+      ...this.entities
+        .filter(e => e.team === 'DEFENSE' && e.knockdownTimer === 0)
+        .map(d => Math.hypot(d.x - qb.x, d.y - qb.y))
+    );
+    const underPressure = nearestRusher < 46;
+    const onTheRun = Math.hypot(qb.vx, qb.vy) > 1.05;
+    const lowArmStamina = this.qbArmStamina < 72;
+
+    // Continuous accuracy + QB vision curve
+    const baseInaccuracy = Math.max(2.0, (99 - accStat) * 0.43);
+    const visionNorm = (visionStat - 75) / 25;
+    const visionMult = Math.max(0.84, Math.min(1.12, 1 - visionNorm * 0.12));
+    const distScale = Math.min(1.55, Math.max(0.58, dist / 245));
+    const pressurePenalty = Math.max(1.18, 1.68 - visionNorm * 0.22);
+    const pressureMult = underPressure ? pressurePenalty : nearestRusher < 74 ? 1.18 : 1.0;
+    const runMult = onTheRun ? 1.32 : 1.0;
+    const staminaMult = lowArmStamina ? 1.2 : 1.0;
+    const momVal = this.state.momentum?.value ?? 0;
+    const momentumMult = this.isUserOffense() ? (momVal >= 45 ? 0.72 : momVal <= -45 ? 1.18 : 1.0) : 1.0;
+
+    const spreadPx = Math.min(44, Math.max(3.5, baseInaccuracy * visionMult * distScale * pressureMult * runMult * staminaMult * momentumMult));
+    const accuracyPct = Math.round(Math.max(42, Math.min(99, 102 - spreadPx * 1.45)));
+    return { spreadPx, accuracyPct, underPressure, onTheRun };
   }
 
   public throwBall(
@@ -1849,15 +2746,28 @@ export class FootballGameEngine {
     if (!qb || !this.ball.carrier) return;
 
     const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
-    if (qb.x > losX + 18) {
+    if (qb.x > losX + 60) {
       this.addFloatingText(qb.x, qb.y - 24, 'PAST LOS!', '#fb7185');
       return;
     }
+    if (qb.x > losX + 12 && !this.livePlayPenalty && !this.state.extraPointMode) {
+      const offAbbr = this.getOffenseTeam().abbreviation;
+      const lj = this.referees.find(r => r.role === 'LINE_JUDGE') || this.referees[0];
+      this.throwPenaltyFlag(lj?.x ?? qb.x, lj?.y ?? this.FIELD_TOP + 12, qb.x, qb.y, {
+        id: `pen-ifp-${Date.now()}`,
+        name: 'Illegal Forward Pass',
+        offendingSide: 'OFFENSE',
+        offendingTeamAbbr: offAbbr,
+        yards: 5,
+        lossOfDown: true,
+        description: `${offAbbr} QB threw from beyond the line of scrimmage. 5-yard penalty and loss of down.`
+      });
+    }
 
-    audio.playThrow();
     qb.hasBall = false;
     qb.throwAnimTimer = 18;
     qb.facing = targetX >= qb.x ? 1 : -1;
+    this.qbReleaseTimer = 1;
 
     // Enforce QB arm-strength throwing range cap
     const maxRangePx = this.getMaxThrowRangePx(qb);
@@ -1873,7 +2783,7 @@ export class FootballGameEngine {
       clampedTargetY = Math.max(this.FIELD_TOP + 10, Math.min(this.FIELD_BOTTOM - 10, qb.y + (rawDy / rawDist) * maxRangePx));
     }
 
-    // Always resolve an intended catcher near the throw target so throwing away from receivers makes the closest receiver sprint for it
+    // Always resolve an intended catcher near the throw target
     let resolvedReceiver = intendedRec ?? this.aimLockedReceiver ?? null;
     if (!resolvedReceiver) {
       let bestDist = 520;
@@ -1890,32 +2800,83 @@ export class FootballGameEngine {
       }
     }
 
-    // Realistic QB pocket-pressure, throwing-on-the-run, wind & arm-fatigue accuracy
-    const accStat = qb.playerRef?.attributes.throwAccuracy ?? 78;
-    const nearestRusher = Math.min(
+    // Check Intentional Grounding if thrown from inside pocket under heavy rush well away from any receiver
+    const centerY = (this.FIELD_TOP + this.FIELD_BOTTOM) / 2;
+    const minEligibleDist = Math.min(
       999,
-      ...this.entities
-        .filter(e => e.team === 'DEFENSE' && e.knockdownTimer === 0)
-        .map(d => Math.hypot(d.x - qb.x, d.y - qb.y))
+      ...this.entities.filter(e => this.isEligiblePassCatcher(e)).map(e => Math.hypot(e.x - clampedTargetX, e.y - clampedTargetY))
     );
-    const underPressure = nearestRusher < 38;
-    const onTheRun = Math.hypot(qb.vx, qb.vy) > 1.05;
-    const lowArmStamina = this.qbArmStamina < 72;
-    if ((underPressure || onTheRun || lowArmStamina) && accStat < 95) {
-      const pressureMult = underPressure ? 1.1 : onTheRun ? 0.65 : 0.45;
-      const distanceScale = Math.min(1.45, Math.max(0.6, rawDist / 300));
-      const accFactor = Math.max(0.15, (97 - accStat) / 52);
-      const jitter = Math.min(28, 16 * pressureMult * distanceScale * accFactor);
-      clampedTargetX = Math.max(qb.x + 12, Math.min(this.FIELD_WIDTH_YARDS * this.YARD_PX - 12, clampedTargetX + (Math.random() - 0.5) * jitter));
-      clampedTargetY = Math.max(this.FIELD_TOP + 12, Math.min(this.FIELD_BOTTOM - 12, clampedTargetY + (Math.random() - 0.5) * jitter));
-      if (underPressure && Math.random() < 0.55) {
+    const nearestRusherAtThrow = Math.min(
+      999,
+      ...this.entities.filter(e => e.team === 'DEFENSE' && e.knockdownTimer === 0).map(d => Math.hypot(d.x - qb.x, d.y - qb.y))
+    );
+    if (
+      !this.livePlayPenalty &&
+      !this.state.extraPointMode &&
+      Math.abs(qb.y - centerY) < 68 &&
+      nearestRusherAtThrow < 48 &&
+      minEligibleDist > 175 &&
+      clampedTargetX <= losX + 18
+    ) {
+      const offAbbr = this.getOffenseTeam().abbreviation;
+      const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+      this.throwPenaltyFlag(headRef?.x ?? qb.x - 30, headRef?.y ?? qb.y, qb.x, qb.y, {
+        id: `pen-ig-${Date.now()}`,
+        name: 'Intentional Grounding',
+        offendingSide: 'OFFENSE',
+        offendingTeamAbbr: offAbbr,
+        yards: 10,
+        lossOfDown: true,
+        description: `${offAbbr} QB threw the ball away in the pocket under pressure. 10-yard penalty and loss of down.`
+      });
+    }
+
+    if (this.isUserOffense() && resolvedReceiver?.receiverIdx !== undefined) {
+      this.cpuMemory.wrTargets[resolvedReceiver.receiverIdx] = (this.cpuMemory.wrTargets[resolvedReceiver.receiverIdx] || 0) + 1;
+    }
+
+    // True QB ThrowAccuracy Dispersion Physics (center-weighted circular scatter scaled continuously by spreadPx)
+    const accStat = qb.playerRef?.attributes.throwAccuracy ?? 76;
+    const spreadInfo = this.computePassSpreadRadius(qb, clampedTargetX, clampedTargetY);
+    const angle = Math.random() * Math.PI * 2;
+    const radialMag = ((Math.random() + Math.random()) * 0.5) * spreadInfo.spreadPx;
+    const offsetX = Math.cos(angle) * radialMag;
+    const offsetY = Math.sin(angle) * radialMag;
+    clampedTargetX = Math.max(qb.x + 12, Math.min(this.FIELD_WIDTH_YARDS * this.YARD_PX - 12, clampedTargetX + offsetX));
+    clampedTargetY = Math.max(this.FIELD_TOP + 10, Math.min(this.FIELD_BOTTOM - 10, clampedTargetY + offsetY));
+
+    const quality: 'PINPOINT' | 'GOOD' | 'SCATTERED' =
+      spreadInfo.spreadPx <= 11 && radialMag <= 9
+        ? 'PINPOINT'
+        : radialMag > 16
+          ? 'SCATTERED'
+          : 'GOOD';
+
+    if (this.isUserOffense()) {
+      this.userPassAttempts += 1;
+      const label =
+        quality === 'PINPOINT'
+          ? 'PINPOINT DOT!'
+          : spreadInfo.underPressure
+            ? 'UNDER PRESSURE!'
+            : quality === 'SCATTERED'
+              ? 'SAIL WIDE!'
+              : 'SOLID SPIRAL';
+      this.state.throwFeedback = { label, accuracyPct: spreadInfo.accuracyPct, quality };
+      if (quality === 'PINPOINT') {
+        this.addFloatingText(qb.x, qb.y - 36, 'PINPOINT DOT!', '#22d3ee');
+      } else if (spreadInfo.underPressure) {
         this.addFloatingText(qb.x, qb.y - 36, 'UNDER PRESSURE!', '#fb923c');
-      } else if (onTheRun && Math.random() < 0.35) {
+      } else if (spreadInfo.onTheRun) {
         this.addFloatingText(qb.x, qb.y - 36, 'THROW ON RUN', '#fde047');
+      } else if (quality === 'SCATTERED') {
+        this.addFloatingText(qb.x, qb.y - 36, 'OFF TARGET!', '#fb7185');
       }
     }
 
-    // Wind & snow initial crosswind drift on deep throws (aerodynamic mid-flight drift handles curve)
+    audio.playThrow(quality === 'PINPOINT' ? 'PINPOINT' : quality === 'SCATTERED' ? 'WOBBLE' : 'NORMAL');
+
+    // Wind & snow initial crosswind drift on deep throws
     const env = this.getEnv();
     if (env.windSpeedMph >= 10 && rawDist > 230) {
       const windMag = (env.windSpeedMph / 25) * 12;
@@ -1944,21 +2905,28 @@ export class FootballGameEngine {
     const distYards = dist / this.YARD_PX;
     if (passTypeOverride) {
       this.ball.passType = passTypeOverride;
+    } else if (this.selectedPassTrajectory !== 'AUTO') {
+      this.ball.passType = this.selectedPassTrajectory === 'TOUCH' ? 'NORMAL' : this.selectedPassTrajectory;
     } else {
       this.ball.passType = distYards < 12 ? 'BULLET' : distYards > 22 ? 'LOB' : 'NORMAL';
     }
 
-    // Set true aerodynamic spiral RPM & realistic wobble on pressured / wet-ball throws
+    // Set true aerodynamic spiral RPM & wobble scaled inversely by throwAccuracy
     const throwVelX = this.ball.targetX - qb.x;
     const throwVelY = this.ball.targetY - qb.y;
     this.ball.rotAngle = Math.atan2(throwVelY, throwVelX);
     this.ball.spiralPhase = 0;
-    this.ball.spiralRate = this.ball.passType === 'BULLET' ? 0.56 : this.ball.passType === 'LOB' ? 0.34 : 0.45;
+    const baseSpiral = this.ball.passType === 'BULLET' ? 0.58 : this.ball.passType === 'LOB' ? 0.35 : 0.46;
+    this.ball.spiralRate = quality === 'PINPOINT' ? baseSpiral * 1.18 : baseSpiral;
     const backfootThrow = qb.vx < -0.9;
     const wetGripPenalty = env.rainIntensity * (this.state.ballStyle === 'SNOW_GRIP' ? 0.05 : 0.12);
-    const wobbleBase = (underPressure ? 0.24 : 0) + (onTheRun || backfootThrow ? 0.14 : 0) + wetGripPenalty;
-    const poiseReduction = Math.max(0.25, (104 - accStat) / 45);
-    this.ball.wobbleAmp = Math.min(0.45, wobbleBase * poiseReduction);
+    const wobbleBase =
+      (spreadInfo.underPressure ? 0.24 : 0) +
+      (spreadInfo.onTheRun || backfootThrow ? 0.14 : 0) +
+      (accStat < 72 ? 0.12 : 0) +
+      wetGripPenalty;
+    const poiseReduction = Math.max(0.18, (104 - accStat) / 42);
+    this.ball.wobbleAmp = quality === 'PINPOINT' ? 0 : Math.min(0.45, wobbleBase * poiseReduction);
 
     const armDrain = distYards >= 36 ? 6 : distYards >= 20 ? 4 : 2;
     this.qbArmStamina = Math.max(55, this.qbArmStamina - armDrain);
@@ -1969,7 +2937,7 @@ export class FootballGameEngine {
     }
 
     const throwAttr = qb.playerRef?.attributes.throwPower || 78;
-    const armBoost = 0.90 + (throwAttr / 100) * 0.18;
+    const armBoost = 0.84 + (throwAttr / 100) * 0.28;
     const rainDragFactor = 1 - env.rainIntensity * 0.055;
     const windSpeedAdj = 1 + env.windAlongX * (env.windSpeedMph / 25) * 0.05;
     const baseSpeed = (this.ball.passType === 'BULLET' ? 13.0 : this.ball.passType === 'LOB' ? 8.5 : 10.7) * armBoost * rainDragFactor * windSpeedAdj;
@@ -2004,6 +2972,110 @@ export class FootballGameEngine {
     this.emitState();
   }
 
+  private captureReplayFrame(): ReplayFrame {
+    return {
+      cameraX: this.cameraX,
+      ball: {
+        x: this.ball.x,
+        y: this.ball.y,
+        z: this.ball.z,
+        rotAngle: this.ball.rotAngle,
+        spiralPhase: this.ball.spiralPhase,
+        isAirborne: this.ball.isAirborne,
+        isFieldGoal: this.ball.isFieldGoal,
+        passType: this.ball.passType,
+        trailHistory: this.ball.trailHistory.map(pt => ({ ...pt }))
+      },
+      entities: this.entities.map(e => ({ ...e })),
+      referees: this.referees.map(r => ({ ...r })),
+      penaltyFlag: this.penaltyFlag ? { ...this.penaltyFlag } : null,
+      spikedBall: this.spikedBall ? { ...this.spikedBall } : null
+    };
+  }
+
+  private finalizePlayReplayBuffer(headline?: string) {
+    if (this.playReplayFrames.length >= 8) {
+      this.lastCompletedPlayFrames = this.playReplayFrames.slice(-260);
+      if (headline) this.lastPlayReplayHeadline = headline;
+      this.state.canShowReplay = true;
+    }
+  }
+
+  public startInstantReplay(
+    mode: 'INSTANT_REPLAY' | 'BOOTH_REVIEW',
+    headline: string,
+    speed = 0.65,
+    loop = false,
+    maxFrames = 95,
+    onComplete?: () => void
+  ): boolean {
+    const source = this.playReplayFrames.length >= 8 ? this.playReplayFrames : this.lastCompletedPlayFrames;
+    if (source.length < 8) {
+      onComplete?.();
+      return false;
+    }
+    const frames = source.length > maxFrames ? source.slice(-maxFrames) : source;
+    this.replayPlayback = {
+      active: true,
+      mode,
+      frames,
+      cursor: 0,
+      speed,
+      headline,
+      loop,
+      onComplete
+    };
+    this.state.replayState = {
+      active: true,
+      mode,
+      headline,
+      speed,
+      progressPct: 0
+    };
+    this.emitState();
+    return true;
+  }
+
+  public stopInstantReplay(runCallback = true) {
+    const cb = this.replayPlayback?.onComplete;
+    this.replayPlayback = null;
+    this.state.replayState = null;
+    this.emitState();
+    if (runCallback && cb) {
+      cb();
+    }
+  }
+
+  public toggleReplaySpeed() {
+    if (!this.replayPlayback || !this.replayPlayback.active) return;
+    const nextSpeed = this.replayPlayback.speed < 0.85 ? 1.0 : 0.5;
+    this.replayPlayback.speed = nextSpeed;
+    if (this.state.replayState) {
+      this.state.replayState = {
+        ...this.state.replayState,
+        speed: nextSpeed
+      };
+    }
+    audio.playClick();
+    this.emitState();
+  }
+
+  public triggerManualReplay(): boolean {
+    if (this.state.phase !== 'PRE_PLAY' || this.lastCompletedPlayFrames.length < 8) return false;
+    if (this.replayPlayback?.active) {
+      this.stopInstantReplay(false);
+      return true;
+    }
+    audio.playClick();
+    return this.startInstantReplay(
+      'INSTANT_REPLAY',
+      this.lastPlayReplayHeadline || 'PREVIOUS PLAY REPLAY',
+      0.65,
+      false,
+      140
+    );
+  }
+
   public endPlay(
     result: 'TACKLE' | 'TOUCHDOWN' | 'INCOMPLETE' | 'INTERCEPTION' | 'FIRST_DOWN',
     yardsGained = 0
@@ -2013,6 +3085,16 @@ export class FootballGameEngine {
     this.ball.isAirborne = false;
     this.isAiming = false;
     this.tackleResolveTimer = 0;
+    this.playReplayFrames.push(this.captureReplayFrame());
+    this.finalizePlayReplayBuffer(
+      result === 'TOUCHDOWN'
+        ? 'TOUCHDOWN REPLAY'
+        : result === 'INTERCEPTION'
+          ? 'INTERCEPTION REPLAY'
+          : yardsGained >= 15
+            ? `BIG PLAY +${yardsGained} YDS`
+            : 'PLAY REPLAY'
+    );
 
     const isTwoPt = this.state.extraPointMode === 'TWO_PT';
 
@@ -2021,9 +3103,88 @@ export class FootballGameEngine {
     }
     const userOnOffense = this.isUserOffense();
 
+    // Handle live Penalty Flag on the play before finalizing non-two-pt outcomes
+    if (this.livePlayPenalty && !isTwoPt) {
+      const pen = this.livePlayPenalty;
+      this.livePlayPenalty = null;
+
+      // Auto-decline defensive penalty if Offense scored a Touchdown anyway!
+      if (result === 'TOUCHDOWN' && pen.offendingSide === 'DEFENSE') {
+        this.state.activePenaltyText = `${pen.name.toUpperCase()} DECLINED — TOUCHDOWN COUNTS!`;
+        this.addFloatingText((10 + 98) * this.YARD_PX, 210, 'PENALTY DECLINED — TD!', '#4ade80');
+      } else {
+        const newSpotYard =
+          result === 'INTERCEPTION'
+            ? Math.max(15, Math.min(85, 100 - Math.round(this.ball.x / this.YARD_PX - 10)))
+            : Math.max(1, Math.min(99, this.state.lineOfScrimmage + (result === 'INCOMPLETE' ? 0 : yardsGained)));
+
+        this.pendingPlayOutcome = {
+          result,
+          yardsGained: result === 'INCOMPLETE' ? 0 : yardsGained,
+          prevLos: this.state.lineOfScrimmage,
+          prevDown: this.state.down,
+          prevDistance: this.state.distance,
+          prevFirstDownLine: this.state.firstDownLine,
+          prevPossession: this.state.possession,
+          newSpotYard,
+          wasTwoPt: isTwoPt
+        };
+
+        const offendedIsUser =
+          (pen.offendingSide === 'DEFENSE' && userOnOffense) ||
+          (pen.offendingSide === 'OFFENSE' && !userOnOffense);
+
+        const penaltyYds = pen.spotYardsFromLos ?? pen.yards;
+        const acceptLos =
+          pen.offendingSide === 'DEFENSE'
+            ? Math.min(99, this.state.lineOfScrimmage + penaltyYds)
+            : Math.max(1, this.state.lineOfScrimmage - penaltyYds);
+
+        pen.acceptSummary =
+          pen.offendingSide === 'DEFENSE'
+            ? `${pen.autoFirstDown ? '1st & 10' : 'Replay down'} at ${this.formatYardSpot(acceptLos)} (+${acceptLos - this.state.lineOfScrimmage} yds)`
+            : `${pen.lossOfDown ? 'Loss of down' : 'Replay down'} at ${this.formatYardSpot(acceptLos)} (-${this.state.lineOfScrimmage - acceptLos} yds)`;
+
+        pen.declineSummary =
+          result === 'TOUCHDOWN'
+            ? 'Opponent Touchdown stands'
+            : result === 'INTERCEPTION'
+              ? 'Interception stands (turnover)'
+              : result === 'INCOMPLETE'
+                ? `Incomplete pass (${this.state.down + 1 > 4 ? 'Turnover on downs' : `${this.state.down + 1} & ${this.state.distance}`})`
+                : `Play result (${yardsGained >= 0 ? `+${yardsGained}` : yardsGained} yds to ${this.formatYardSpot(newSpotYard)})`;
+
+        if (offendedIsUser) {
+          this.state.pendingPenalty = pen;
+          this.state.phase = 'PENALTY_CHOICE';
+          this.state.lastPlayResultText = `PENALTY: ${pen.name.toUpperCase()} (${pen.offendingTeamAbbr})`;
+          this.emitState();
+          return;
+        } else {
+          // CPU offended team decides Accept vs Decline intelligently
+          this.state.lastPlayResultText = `FLAG: ${pen.name.toUpperCase()} ON ${pen.offendingTeamAbbr}`;
+          this.emitState();
+          const acceptByCpu = this.shouldCpuAcceptPenalty(pen, this.pendingPlayOutcome);
+          this.scheduleNext(() => {
+            this.state.pendingPenalty = pen;
+            this.resolvePenaltyDecision(acceptByCpu);
+          }, 1250);
+          return;
+        }
+      }
+    }
+
     if (result === 'TOUCHDOWN') {
-      this.screenShake = 12;
+      this.setRefSignal('TD');
+      this.screenShake = 13;
+      this.hitStopFrames = 3;
       this.crowdExcitement = 1.0;
+      if (userOnOffense) {
+        this.userTouchdowns += 1;
+        this.adjustMomentum(35, true);
+      } else {
+        this.adjustMomentum(-30, false);
+      }
 
       const scorer = this.ball.carrier || this.playPassReceiver;
       const scorerScreenX = scorer ? scorer.x - this.cameraX : this.canvas.width * 0.78;
@@ -2074,7 +3235,7 @@ export class FootballGameEngine {
       }
 
       this.state.touchdownScorer = {
-        playerName: scorer?.playerRef ? `${scorer.playerRef.firstName.charAt(0)}. ${scorer.playerRef.lastName}` : scorer?.role || 'TD',
+        playerName: scorer?.playerRef ? formatPlayerName(scorer.playerRef) : scorer?.role || 'TD',
         jerseyNumber: scorer?.jerseyNumber ?? 88,
         position: scorer?.playerRef?.position || scorer?.role || 'WR',
         xPct,
@@ -2097,6 +3258,7 @@ export class FootballGameEngine {
         else this.state.awayScore += 2;
         this.state.lastPlayResultText = '2-POINT CONVERSION IS GOOD! (+2 PTS)';
         this.state.extraPointMode = null;
+        this.updateChallenges();
         this.emitState();
         this.scheduleNext(() => this.switchPossession(25), 2100);
         return;
@@ -2136,9 +3298,11 @@ export class FootballGameEngine {
         runner.careerStats.rushYards += tdYards;
       }
 
+      this.replayTickCounter = 0;
+      this.updateChallenges();
       this.emitState();
 
-      this.scheduleNext(() => {
+      const proceedAfterTd = () => {
         if (this.isUserOffense()) {
           this.state.phase = 'EXTRA_POINT_CHOICE';
           this.emitState();
@@ -2149,7 +3313,19 @@ export class FootballGameEngine {
           this.state.lastPlayResultText = 'CPU EXTRA POINT GOOD (+1)';
           this.switchPossession(25);
         }
-      }, 2100);
+      };
+
+      this.scheduleNext(() => {
+        this.finalizePlayReplayBuffer(`TOUCHDOWN · ${tdYards} YDS`);
+        this.startInstantReplay(
+          'INSTANT_REPLAY',
+          `TOUCHDOWN REPLAY · ${tdYards} YDS`,
+          0.65,
+          false,
+          96,
+          proceedAfterTd
+        );
+      }, 1500);
       return;
     }
 
@@ -2163,13 +3339,21 @@ export class FootballGameEngine {
     }
 
     if (result === 'INTERCEPTION') {
-      if (userOnOffense) this.state.teamStats.userTurnovers += 1;
-      else this.state.teamStats.cpuTurnovers += 1;
-      audio.playInterception();
-      this.screenShake = 9;
-      this.crowdExcitement = 0.85;
-      this.state.lastPlayResultText = 'INTERCEPTED BY THE DEFENSE!';
-      this.addFloatingText(this.ball.x, this.ball.y - 24, 'INTERCEPTED!', '#f43f5e');
+      this.setRefSignal('FIRST_DOWN');
+      if (userOnOffense) {
+        this.state.teamStats.userTurnovers += 1;
+        this.adjustMomentum(-36, false);
+      } else {
+        this.state.teamStats.cpuTurnovers += 1;
+        this.userStopsAndTurnovers += 1;
+        this.adjustMomentum(38, true);
+      }
+      audio.playInterception(!userOnOffense);
+      this.screenShake = 11;
+      this.hitStopFrames = 3;
+      this.crowdExcitement = 0.92;
+      this.state.lastPlayResultText = !userOnOffense ? 'PICKED OFF BY YOUR DEFENSE!' : 'INTERCEPTED BY THE DEFENSE!';
+      this.addFloatingText(this.ball.x, this.ball.y - 24, 'INTERCEPTED!', !userOnOffense ? '#4ade80' : '#f43f5e');
       const qb = this.entities.find(e => e.role === 'QB');
       if (qb?.playerRef) {
         qb.playerRef.seasonStats.interceptionsThrown += 1;
@@ -2179,15 +3363,24 @@ export class FootballGameEngine {
         this.interceptorRef.playerRef.seasonStats.interceptions += 1;
         this.interceptorRef.playerRef.careerStats.interceptions += 1;
       }
+      this.updateChallenges();
       this.emitState();
+      const intYard = Math.max(15, Math.min(85, 100 - Math.round(this.ball.x / this.YARD_PX - 10)));
       this.scheduleNext(() => {
-        const intYard = Math.max(15, Math.min(85, 100 - Math.round(this.ball.x / this.YARD_PX - 10)));
-        this.switchPossession(intYard);
-      }, 1900);
+        this.startInstantReplay(
+          'INSTANT_REPLAY',
+          'TURNOVER REPLAY · INTERCEPTION',
+          0.7,
+          false,
+          75,
+          () => this.switchPossession(intYard)
+        );
+      }, 950);
       return;
     }
 
     if (result === 'INCOMPLETE') {
+      this.setRefSignal('INCOMPLETE');
       audio.playIncomplete();
       audio.playWhistle();
       this.state.lastPlayResultText = 'INCOMPLETE PASS';
@@ -2220,38 +3413,128 @@ export class FootballGameEngine {
       }
     }
 
+    const isQbSack = yardsGained < 0 && this.ball.carrier?.role === 'QB';
     if (this.tacklerRef?.playerRef) {
       this.tacklerRef.playerRef.seasonStats.tackles += 1;
       this.tacklerRef.playerRef.careerStats.tackles += 1;
       if (yardsGained < 0) {
         this.tacklerRef.playerRef.seasonStats.tacklesForLoss += 1;
         this.tacklerRef.playerRef.careerStats.tacklesForLoss += 1;
-        if (this.ball.carrier?.role === 'QB') {
+        if (isQbSack) {
           this.tacklerRef.playerRef.seasonStats.sacks += 1;
           this.tacklerRef.playerRef.careerStats.sacks += 1;
         }
       }
     }
-    if (yardsGained < 0) {
+    if (isQbSack) {
+      audio.playSack(!userOnOffense);
+      this.hitStopFrames = 3;
+      this.addFloatingText(this.ball.carrier?.x || this.ball.x, (this.ball.carrier?.y || this.ball.y) - 34, `SACK! -${Math.abs(yardsGained)} YDS`, !userOnOffense ? '#4ade80' : '#f43f5e');
+      if (!userOnOffense) {
+        this.adjustMomentum(24, true);
+      } else {
+        this.adjustMomentum(-20, false);
+      }
+    } else if (yardsGained < 0) {
       this.addFloatingText(this.ball.carrier?.x || this.ball.x, (this.ball.carrier?.y || this.ball.y) - 24, `LOSS ${Math.abs(yardsGained)} YDS`, '#fb7185');
+      if (!userOnOffense) this.adjustMomentum(10, true);
+    } else if (yardsGained >= 15) {
+      this.addFloatingText(this.ball.carrier?.x || this.ball.x, (this.ball.carrier?.y || this.ball.y) - 24, `BIG PLAY +${yardsGained} YDS!`, '#4ade80');
+      this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.45);
+      if (userOnOffense) {
+        audio.playBigPlay();
+        this.adjustMomentum(18, true);
+      } else {
+        audio.playCrowdGroan();
+        this.adjustMomentum(-14, false);
+      }
     } else if (yardsGained >= 10) {
       this.addFloatingText(this.ball.carrier?.x || this.ball.x, (this.ball.carrier?.y || this.ball.y) - 24, `+${yardsGained} YDS!`, '#4ade80');
       this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.35);
+      if (userOnOffense) this.adjustMomentum(8, true);
     }
+    this.updateChallenges();
     this.advanceDown(yardsGained);
   }
 
   private advanceDown(yardsGained: number) {
-    const newLine = Math.max(1, Math.min(99, this.state.lineOfScrimmage + yardsGained));
-    const yardsAdvanced = newLine - this.state.lineOfScrimmage;
+    const prevLos = this.state.lineOfScrimmage;
+    const prevDown = this.state.down;
+    const prevDist = this.state.distance;
+    const prevFdLine = this.state.firstDownLine;
+    const prevPoss = this.state.possession;
+
+    const newLine = Math.max(1, Math.min(99, prevLos + yardsGained));
+    const yardsAdvanced = newLine - prevLos;
     this.state.lineOfScrimmage = newLine;
+
+    // Detect close spots near First Down marker or Goal Line (1-yard line!)
+    const exactSpotYard = this.ball.carrier ? (this.ball.carrier.x / this.YARD_PX - 10) : newLine;
+    const distFromFd = Math.abs(exactSpotYard - prevFdLine);
+    const isTightMeasure = prevDown >= 3 ? distFromFd <= 1.25 : distFromFd <= 0.65;
+    const isShortAtGoal = newLine === 99 && yardsGained > 0 && exactSpotYard >= 98.4;
+
+    if (isTightMeasure && prevFdLine < 100 && yardsGained > 0) {
+      const gainedFd = newLine >= prevFdLine;
+      this.chainMeasurement = {
+        x: (10 + newLine) * this.YARD_PX,
+        firstDownX: (10 + prevFdLine) * this.YARD_PX,
+        active: true,
+        isFirstDown: gainedFd,
+        timer: 95
+      };
+      audio.playChainMeasure();
+      this.state.activeCloseCallText = gainedFd
+        ? 'CHAIN GANG MEASURE: FIRST DOWN BY INCHES!'
+        : 'CHAIN GANG MEASURE: SHORT BY INCHES!';
+      this.addFloatingText((10 + newLine) * this.YARD_PX, 185, gainedFd ? 'MEASUREMENT: 1ST DOWN!' : 'MEASUREMENT: SHORT!', '#f97316');
+
+      if (!gainedFd && !this.closeCallForNextPrePlay) {
+        this.closeCallForNextPrePlay = {
+          id: `chal-spot-${Date.now()}`,
+          title: 'Challenge Spot / First Down',
+          rulingOnField: `Ruled ${this.formatYardSpot(newLine)} (just short of ${this.formatYardSpot(prevFdLine)})`,
+          challengeTarget: 'SPOT_FIRST_DOWN',
+          benefitedUser: !this.isUserOffense(),
+          prevLos,
+          prevDown,
+          prevDistance: prevDist,
+          prevFirstDownLine: prevFdLine,
+          prevPossession: prevPoss,
+          spotYard: newLine,
+          overturnedYard: prevFdLine
+        };
+      }
+    } else if (isShortAtGoal && !this.closeCallForNextPrePlay) {
+      this.state.activeCloseCallText = 'CLOSE CALL: STOPPED AT THE 1-YARD LINE!';
+      this.addFloatingText((10 + 99) * this.YARD_PX, 190, 'STOPPED AT THE 1!', '#facc15');
+      this.closeCallForNextPrePlay = {
+        id: `chal-td-${Date.now()}`,
+        title: 'Challenge Goal Line TD',
+        rulingOnField: 'Runner ruled down at the 1-yard line (No TD)',
+        challengeTarget: 'GOAL_LINE_TD',
+        benefitedUser: !this.isUserOffense(),
+        prevLos,
+        prevDown,
+        prevDistance: prevDist,
+        prevFirstDownLine: prevFdLine,
+        prevPossession: prevPoss,
+        spotYard: 99,
+        overturnedYard: 100
+      };
+    }
 
     if (newLine >= this.state.firstDownLine) {
       if (!this.state.teamStats) {
         this.state.teamStats = { userYards: 0, cpuYards: 0, userFirstDowns: 0, cpuFirstDowns: 0, userTurnovers: 0, cpuTurnovers: 0 };
       }
-      if (this.isUserOffense()) this.state.teamStats.userFirstDowns += 1;
-      else this.state.teamStats.cpuFirstDowns += 1;
+      if (this.isUserOffense()) {
+        this.state.teamStats.userFirstDowns += 1;
+        this.adjustMomentum(8, true);
+      } else {
+        this.state.teamStats.cpuFirstDowns += 1;
+      }
+      this.setRefSignal('FIRST_DOWN');
       audio.playFirstDown();
       this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.35);
       const fdCarrier = this.entities.find(e => e.hasBall);
@@ -2276,30 +3559,71 @@ export class FootballGameEngine {
 
       if (this.state.down > 4) {
         audio.playWhistle();
+        if (!this.isUserOffense()) {
+          this.userStopsAndTurnovers += 1;
+          this.adjustMomentum(28, true);
+          audio.triggerCrowdRoar(0.85);
+          this.updateChallenges();
+        } else {
+          audio.playCrowdGroan();
+          this.adjustMomentum(-24, false);
+        }
         this.state.lastPlayResultText = 'TURNOVER ON DOWNS!';
         this.emitState();
         this.scheduleNext(() => {
           this.switchPossession(Math.max(1, Math.min(99, 100 - newLine)));
-        }, 1700);
+        }, 1600);
         return;
       }
     }
 
-    this.state.timeRemaining = Math.max(0, this.state.timeRemaining - 12);
+    // Competitive CPU hurry-up offense when trailing late in Q4
+    const cpuIsHome = this.state.possession === 'HOME';
+    const cpuTrailingLate =
+      !this.isUserOffense() &&
+      this.state.quarter >= 4 &&
+      this.state.timeRemaining < 130 &&
+      (cpuIsHome ? this.state.homeScore < this.state.awayScore : this.state.awayScore < this.state.homeScore);
+
+    this.state.timeRemaining = Math.max(0, this.state.timeRemaining - (cpuTrailingLate ? 5 : 12));
     if (this.checkClockEnd()) return;
 
-    this.emitState();
-    this.scheduleNext(() => {
+    // Attach challengeable play ONLY if User can meaningfully benefit from overturning it
+    const pendingChallenge =
+      this.closeCallForNextPrePlay && !this.closeCallForNextPrePlay.benefitedUser
+        ? this.closeCallForNextPrePlay
+        : null;
+
+    const goToPrePlay = () => {
       this.state.phase = 'PRE_PLAY';
       this.setupEntities();
+      this.state.challengeablePlay = pendingChallenge;
+      this.closeCallForNextPrePlay = null;
       this.emitState();
-    }, 1250);
+    };
+
+    this.emitState();
+    if (yardsAdvanced >= 18 && !this.chainMeasurement && !cpuTrailingLate) {
+      this.scheduleNext(() => {
+        this.startInstantReplay(
+          'INSTANT_REPLAY',
+          `BIG PLAY REPLAY · +${yardsAdvanced} YDS`,
+          0.72,
+          false,
+          78,
+          goToPrePlay
+        );
+      }, 850);
+    } else {
+      this.scheduleNext(goToPrePlay, cpuTrailingLate ? 650 : this.chainMeasurement ? 1550 : 1180);
+    }
   }
 
   private checkClockEnd(): boolean {
     if (this.state.timeRemaining > 0) return false;
 
     if (this.state.quarter === 2) {
+      this.computeMatchLeaders();
       this.state.phase = 'HALFTIME';
       this.state.lastPlayResultText = 'HALFTIME!';
       this.emitState();
@@ -2320,6 +3644,8 @@ export class FootballGameEngine {
           p.careerStats.games += 1;
         }
       }
+      this.updateChallenges();
+      this.computeMatchLeaders();
       this.state.phase = 'GAME_OVER';
       this.state.lastPlayResultText = 'FINAL WHISTLE — GAME OVER!';
       audio.playTouchdownFanfare();
@@ -2340,6 +3666,7 @@ export class FootballGameEngine {
       if (entity.z <= 0) {
         entity.z = 0;
         entity.vz = 0;
+        entity.isHurdling = false;
       }
     }
   }
@@ -2349,9 +3676,37 @@ export class FootballGameEngine {
     if (this.isPaused) return;
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
+    if (this.replayPlayback?.active) {
+      const pb = this.replayPlayback;
+      pb.cursor += pb.speed * (safeDt * 60);
+      if (pb.cursor >= pb.frames.length - 1) {
+        if (pb.loop) {
+          pb.cursor = 0;
+        } else {
+          this.stopInstantReplay(true);
+          return;
+        }
+      }
+      const pct = Math.round((pb.cursor / Math.max(1, pb.frames.length - 1)) * 100);
+      if (this.state.replayState && Math.abs(this.state.replayState.progressPct - pct) >= 4) {
+        this.state.replayState = {
+          ...this.state.replayState,
+          progressPct: pct
+        };
+        this.onStateUpdate?.({ ...this.state });
+      }
+      return;
+    }
+
     this.crowdPulse += safeDt * (2 + this.crowdExcitement * 7);
     this.crowdExcitement = Math.max(0.25, this.crowdExcitement - safeDt * 0.08);
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - safeDt * 28);
+    if (this.pumpFakeCooldown > 0) this.pumpFakeCooldown--;
+
+    if (this.hitStopFrames > 0) {
+      this.hitStopFrames--;
+      return;
+    }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
@@ -2489,9 +3844,52 @@ export class FootballGameEngine {
         this.updateVerticalPhysics(ent);
       }
       this.centerCamera();
+      if (this.replayTickCounter < 48 && this.replayTickCounter % 2 === 0 && this.playReplayFrames.length < 280) {
+        this.playReplayFrames.push(this.captureReplayFrame());
+      }
+      this.replayTickCounter++;
+    }
+
+    this.updateRefereesAndFlags(safeDt);
+
+    // Pre-play Play Clock countdown when user is on offense (Delay of Game at 0!)
+    if (
+      this.state.phase === 'PRE_PLAY' &&
+      this.isUserOffense() &&
+      !this.isDrawingCustomRoutes &&
+      this.state.extraPointMode !== 'PAT' &&
+      !this.state.pendingPenalty
+    ) {
+      this.prePlayClockAcc += safeDt;
+      if (this.prePlayClockAcc >= 1) {
+        this.prePlayClockAcc -= 1;
+        this.state.playClock = Math.max(0, (this.state.playClock ?? 25) - 1);
+        if (this.state.playClock <= 0) {
+          const offAbbr = this.getOffenseTeam().abbreviation;
+          this.triggerPreSnapDeadBallPenalty({
+            id: `pen-dog-${Date.now()}`,
+            name: 'Delay of Game',
+            offendingSide: 'OFFENSE',
+            offendingTeamAbbr: offAbbr,
+            yards: 5,
+            isDeadBall: true,
+            description: `${offAbbr} let the 25-second play clock expire before snapping the ball.`
+          });
+          return;
+        }
+      }
     }
 
     if (this.state.phase !== 'PLAY_ACTIVE') return;
+
+    if (this.replayTickCounter % 2 === 0 && this.playReplayFrames.length < 260) {
+      this.playReplayFrames.push(this.captureReplayFrame());
+    }
+    this.replayTickCounter++;
+
+    if (this.qbReleaseTimer > 0 && this.qbReleaseTimer < 60) {
+      this.qbReleaseTimer++;
+    }
 
     // Live tackle tumble resolution (~0.32s kinetic tackle slide before whistle)
     if (this.tackleResolveTimer > 0) {
@@ -2629,19 +4027,25 @@ export class FootballGameEngine {
               }
             }
           }
-        } else if (t > 0.34 && t <= 0.84 && this.ball.z <= 23) {
+        } else if (t > 0.34 && t <= 0.84 && this.ball.z <= 28) {
           for (const def of this.entities) {
             if (def.team === 'DEFENSE' && !['LE', 'DT1', 'DT2', 'RE'].includes(def.role) && def.knockdownTimer === 0) {
-              const reachZ = 21 + (def.z > 0 ? 10 : 0);
-              if (this.ball.z <= reachZ && Math.hypot(def.x - this.ball.x, def.y - this.ball.y) < 13.5) {
+              const isUserTimingJump = def === this.activeDefender && (def.z > 0 || def.isDiving);
+              const reachZ = 21 + (def.z > 0 ? 13 : 0);
+              const laneRadius = isUserTimingJump ? 19.5 : 13.5;
+              if (this.ball.z <= reachZ && Math.hypot(def.x - this.ball.x, def.y - this.ball.y) < laneRadius) {
                 this.ball.deflected = true;
                 const cov = def.playerRef?.attributes.coverage ?? 78;
                 const awr = def.playerRef?.attributes.awareness ?? 78;
-                const playChance = Math.max(0.28, Math.min(0.76, 0.42 + ((cov + awr) / 2 - 78) * 0.01));
+                const cth = def.playerRef?.attributes.catching ?? 70;
+                const playChance = Math.max(
+                  0.30,
+                  Math.min(0.86, 0.42 + ((cov + awr) / 2 - 78) * 0.01 + (isUserTimingJump ? 0.20 : 0))
+                );
                 if (Math.random() < playChance) {
                   def.vz = Math.max(def.vz, 4.4);
                   def.z = Math.max(def.z, 1);
-                  const pickChance = 0.32 + Math.max(0, (cov - 78) * 0.008);
+                  const pickChance = Math.min(0.75, 0.32 + Math.max(0, (cov - 78) * 0.008) + Math.max(0, (cth - 65) * 0.004) + (isUserTimingJump ? 0.18 : 0));
                   if (Math.random() < pickChance) {
                     this.interceptorRef = def;
                     this.endPlay('INTERCEPTION');
@@ -2724,16 +4128,15 @@ export class FootballGameEngine {
       }
     }
 
-    // 2. Smart CPU Offense Quarterback AI
+    // 2. Smart CPU Offense Quarterback AI (Reads coverage, dumps to RB, or scrambles when lanes open)
     if (!this.isUserOffense() && !this.cpuRunPlay && !this.ball.isAirborne) {
       const cpuQb = this.entities.find(e => e.role === 'QB' && e.hasBall);
       if (cpuQb) {
         this.cpuThrowTimer--;
+        const defenders = this.entities.filter(d => d.team === 'DEFENSE' && d.knockdownTimer === 0);
         const nearestRusherDist = Math.min(
           999,
-          ...this.entities
-            .filter(d => d.team === 'DEFENSE')
-            .map(d => Math.hypot(d.x - cpuQb.x, d.y - cpuQb.y))
+          ...defenders.map(d => Math.hypot(d.x - cpuQb.x, d.y - cpuQb.y))
         );
 
         if (this.cpuThrowTimer > 42 && nearestRusherDist > 58) {
@@ -2741,24 +4144,29 @@ export class FootballGameEngine {
           cpuQb.animFrame += 0.1;
         }
 
-        if (this.cpuThrowTimer <= 0 || (nearestRusherDist < 46 && this.cpuThrowTimer < 72)) {
-          const wrs = this.entities.filter(e => e.team === 'OFFENSE' && e.receiverIdx !== undefined);
-          const defenders = this.entities.filter(e => e.team === 'DEFENSE');
+        if (this.cpuThrowTimer <= 0 || (nearestRusherDist < 48 && this.cpuThrowTimer < 72)) {
+          const targets = this.entities.filter(e => this.isEligiblePassCatcher(e));
           let bestPick: GameEntity | null = null;
           let bestScore = -999;
 
-          for (const wr of wrs) {
+          for (const wr of targets) {
             const closestDef = Math.min(999, ...defenders.map(d => Math.hypot(d.x - wr.x, d.y - wr.y)));
             const distFromQb = Math.hypot(wr.x - cpuQb.x, wr.y - cpuQb.y);
-            const inRangeBonus = distFromQb <= this.getMaxThrowRangePx(cpuQb) ? 40 : -120;
-            const score = closestDef + (wr.x - cpuQb.x) * 0.14 + inRangeBonus + (Math.random() * 18 - 9);
+            const inRangeBonus = distFromQb <= this.getMaxThrowRangePx(cpuQb) ? 42 : -130;
+            const score = closestDef + (wr.x - cpuQb.x) * 0.12 + inRangeBonus + (Math.random() * 14 - 7);
             if (score > bestScore) {
               bestScore = score;
               bestPick = wr;
             }
           }
 
-          if (bestPick) {
+          // Smart QB scramble check if everyone is blanketed and middle rushing lane is open!
+          const mobStat = cpuQb.playerRef?.attributes.mobility ?? 72;
+          const frontLaneBlocked = defenders.some(d => d.x > cpuQb.x - 4 && d.x < cpuQb.x + 85 && Math.abs(d.y - cpuQb.y) < 34);
+          if ((!bestPick || bestScore < 48) && mobStat >= 74 && !frontLaneBlocked && nearestRusherDist > 34) {
+            this.cpuRunPlay = true;
+            this.addFloatingText(cpuQb.x, cpuQb.y - 26, 'QB SCRAMBLE!', '#f97316');
+          } else if (bestPick) {
             const leadX = Math.min(115 * this.YARD_PX, bestPick.x + bestPick.vx * 13);
             const leadY = Math.max(this.FIELD_TOP + 16, Math.min(this.FIELD_BOTTOM - 16, bestPick.y + bestPick.vy * 13));
             this.throwBall(leadX, leadY, undefined, bestPick);
@@ -2819,8 +4227,32 @@ export class FootballGameEngine {
           if (threatDist < 22) {
             const wasBlocked = threat.isBlocked;
             threat.isBlocked = true;
-            if (!wasBlocked && threat === this.activeDefender && Math.random() < 0.45) {
-              this.addFloatingText(blk.x, blk.y - 22, 'BLOCKED!', '#f59e0b');
+            if (!wasBlocked && threat === this.activeDefender) {
+              if (!this.holdingCheckedThisPlay && !this.livePlayPenalty && !this.state.extraPointMode) {
+                this.holdingCheckedThisPlay = true;
+                const rushAttr = isRunPlay
+                  ? (threat.playerRef?.attributes.runDefense || 78)
+                  : (threat.playerRef?.attributes.passRush || 78);
+                const blkAttrCheck = isRunPlay
+                  ? (blk.playerRef?.attributes.runBlock || 76)
+                  : (blk.playerRef?.attributes.passBlock || 76);
+                const holdOdds = Math.max(0.05, 0.11 + Math.max(0, (rushAttr - blkAttrCheck) * 0.0035));
+                if (Math.random() < holdOdds) {
+                  const offAbbr = this.getOffenseTeam().abbreviation;
+                  const ump = this.referees.find(r => r.role === 'UMPIRE') || this.referees[0];
+                  this.throwPenaltyFlag(ump?.x ?? blk.x, ump?.y ?? blk.y - 25, blk.x, blk.y, {
+                    id: `pen-hold-${Date.now()}`,
+                    name: 'Offensive Holding',
+                    offendingSide: 'OFFENSE',
+                    offendingTeamAbbr: offAbbr,
+                    yards: 10,
+                    description: `${offAbbr} #${blk.jerseyNumber} grabbed #${threat.jerseyNumber} in the trench.`
+                  });
+                }
+              }
+              if (Math.random() < 0.45) {
+                this.addFloatingText(blk.x, blk.y - 22, 'BLOCKED!', '#f59e0b');
+              }
             }
             const pushAngleY = threat.y - blk.y;
             const sep = Math.max(1, Math.hypot(threat.x - blk.x, pushAngleY));
@@ -2880,6 +4312,7 @@ export class FootballGameEngine {
         def.diveTimer--;
         if (def.diveTimer === 0) {
           def.isDiving = false;
+          def.isHitSticking = false;
           def.knockdownTimer = 16;
         }
         def.x += def.vx;
@@ -2890,9 +4323,20 @@ export class FootballGameEngine {
         continue;
       }
 
+      if (def.pumpFakeBiteTimer && def.pumpFakeBiteTimer > 0) {
+        def.pumpFakeBiteTimer--;
+        def.vx *= 0.62;
+        def.vy *= 0.62;
+        def.x += def.vx;
+        def.y += def.vy;
+        def.animFrame += 0.08;
+        this.updateVerticalPhysics(def);
+        continue;
+      }
+
       this.updateVerticalPhysics(def);
 
-      // User controls active defender when on defense
+      // User controls active defender when on defense (plus real two-way penalty checks!)
       if (!this.isUserOffense() && def === this.activeDefender) {
         const activelySteering = this.handleUserDefenderMovement(def);
         def.x += def.vx;
@@ -2903,6 +4347,7 @@ export class FootballGameEngine {
           def.vy *= 0.84;
         }
         def.isBlocked = false;
+        this.checkUserDefenderPenalties(def, qb, losX, isRunPlay, flightRatio);
         continue;
       }
 
@@ -2960,14 +4405,36 @@ export class FootballGameEngine {
         if (blk.blockTimer && blk.blockTimer > 0 && def.shedTimer !== undefined) {
           def.shedTimer--;
           if (def.shedTimer <= 0) {
-            const rushStat = def.playerRef?.attributes.passRush || 78;
-            const blkStat = blk.playerRef?.attributes.passBlock || 75;
-            const shedProb = Math.max(0.12, Math.min(0.45, (0.20 + (rushStat - blkStat) * 0.005) * profile.passRushFactor));
+            const dlBase = isRunPlay ? (def.playerRef?.attributes.runDefense || 78) : (def.playerRef?.attributes.passRush || 78);
+            const blkBase = isRunPlay ? (blk.playerRef?.attributes.runBlock || 75) : (blk.playerRef?.attributes.passBlock || 75);
+            const dlStr = def.playerRef?.attributes.strength || 78;
+            const blkStr = blk.playerRef?.attributes.strength || 75;
+            const rushStat = dlBase * 0.78 + dlStr * 0.22;
+            const blkStat = blkBase * 0.78 + blkStr * 0.22;
+            const shedProb = Math.max(0.14, Math.min(0.48, (0.21 + (rushStat - blkStat) * 0.006) * profile.passRushFactor));
             if (Math.random() < shedProb) {
-              blk.blockTimer = 0;
-              this.addFloatingText(def.x, def.y - 24, 'SHED!', '#fb7185');
+              // Offensive Holding check when an overpowered OL grabs a beating defender
+              const offHcBonus = this.getCoachBonus(this.getOffenseTeam(), 'HEAD_COACH');
+              const holdOdds = Math.max(0.05, 0.115 + Math.max(0, (rushStat - blkStat) * 0.003) - offHcBonus * 0.015);
+              if (!this.holdingCheckedThisPlay && !this.livePlayPenalty && Math.random() < holdOdds) {
+                this.holdingCheckedThisPlay = true;
+                const offAbbr = this.getOffenseTeam().abbreviation;
+                const ump = this.referees.find(r => r.role === 'UMPIRE') || this.referees[0];
+                this.throwPenaltyFlag(ump?.x ?? blk.x, ump?.y ?? blk.y - 25, blk.x, blk.y, {
+                  id: `pen-hold-${Date.now()}`,
+                  name: 'Offensive Holding',
+                  offendingSide: 'OFFENSE',
+                  offendingTeamAbbr: offAbbr,
+                  yards: 10,
+                  description: `${offAbbr} #${blk.jerseyNumber} grabbed the defender's jersey in the trench.`
+                });
+              } else {
+                this.holdingCheckedThisPlay = true;
+                blk.blockTimer = 0;
+                this.addFloatingText(def.x, def.y - 24, 'SHED!', '#fb7185');
+              }
             } else {
-              def.shedTimer = 36;
+              def.shedTimer = 34;
             }
           }
         }
@@ -2990,6 +4457,29 @@ export class FootballGameEngine {
             if (dist < 36 && dist > 18 && Math.random() < 0.05 && def.z === 0) {
               this.executeDefenderDive(def);
             }
+          }
+          // Roughing the Passer check if rusher hits QB well after ball is released!
+          if (
+            this.qbReleaseTimer >= 14 &&
+            this.qbReleaseTimer <= 56 &&
+            !qb.hasBall &&
+            dist < 19 &&
+            !this.livePlayPenalty &&
+            (def.isDiving || Math.random() < 0.48)
+          ) {
+            const defAbbr = this.getDefenseTeam().abbreviation;
+            const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+            this.qbReleaseTimer = 0;
+            this.screenShake = Math.max(this.screenShake, 8);
+            this.throwPenaltyFlag(headRef?.x ?? qb.x - 40, headRef?.y ?? qb.y, qb.x, qb.y, {
+              id: `pen-rtp-${Date.now()}`,
+              name: 'Roughing the Passer',
+              offendingSide: 'DEFENSE',
+              offendingTeamAbbr: defAbbr,
+              yards: 15,
+              autoFirstDown: true,
+              description: `Late hit on the quarterback by ${defAbbr} #${def.jerseyNumber}. 15-yard penalty and automatic first down.`
+            });
           }
         }
       } else if (def.isBlitzing && qb) {
@@ -3014,8 +4504,8 @@ export class FootballGameEngine {
           const envFog = this.getEnv().fogDensity;
           const fogVisLag = envFog >= 0.42 && Math.hypot(def.x - this.ball.x, def.y - this.ball.y) > 155 ? 2 : 0;
           if (def.prevWrVy !== undefined && Math.abs(targetWr.vy - def.prevWrVy) > 1.35 && (def.reactionLagTimer || 0) <= 0) {
-            const rawLag = 10 - Math.round((awrRating - 72) * 0.14) + Math.round((wrRouteSkill - 75) * 0.08) + fogVisLag;
-            def.reactionLagTimer = Math.max(3, Math.min(13, rawLag));
+            const rawLag = 10 - Math.round((awrRating - 72) * 0.14) + Math.round((wrRouteSkill - 75) * 0.1) + fogVisLag;
+            def.reactionLagTimer = Math.max(3, Math.min(14, rawLag));
           }
           def.prevWrVy = targetWr.vy;
           if ((def.reactionLagTimer || 0) > 0) {
@@ -3028,12 +4518,43 @@ export class FootballGameEngine {
           const dx = goalX - def.x;
           const dy = goalY - def.y;
           const dist = Math.hypot(dx, dy);
+
+          // Defensive Holding / Illegal Contact check downfield when a savvy WR beats a DB
+          if (
+            !isRunPlay &&
+            !this.ball.isAirborne &&
+            !this.defHoldCheckedThisPlay &&
+            !this.livePlayPenalty &&
+            !this.state.extraPointMode &&
+            targetWr.x > losX + 18 &&
+            dist < 22 &&
+            ((def.reactionLagTimer || 0) >= 7 || wrRouteSkill - covRating >= 6)
+          ) {
+            this.defHoldCheckedThisPlay = true;
+            const defHcBonus = this.getCoachBonus(this.getDefenseTeam(), 'HEAD_COACH');
+            const holdProb = Math.max(0.025, 0.058 + Math.max(0, (wrRouteSkill - covRating) * 0.0028) - defHcBonus * 0.01);
+            if (Math.random() < holdProb) {
+              const defAbbr = this.getDefenseTeam().abbreviation;
+              const lj = this.referees.find(r => r.role === 'LINE_JUDGE') || this.referees[0];
+              this.throwPenaltyFlag(lj?.x ?? def.x + 20, lj?.y ?? def.y, def.x, def.y, {
+                id: `pen-dhold-${Date.now()}`,
+                name: 'Defensive Holding',
+                offendingSide: 'DEFENSE',
+                offendingTeamAbbr: defAbbr,
+                yards: 5,
+                autoFirstDown: true,
+                description: `${defAbbr} #${def.jerseyNumber} held #${targetWr.jerseyNumber} past 5 yards. 5-yard penalty & automatic first down.`
+              });
+            }
+          }
+
           if (dist > 2) {
             const covSpeed = def.speed * Math.min(1.06, (0.94 + (covRating / 100) * 0.08) * profile.coverageTightness);
             const turfGrip = this.getEnv().turfGrip;
+            const defAgi = def.playerRef?.attributes.agility || 78;
             const agiLerp = ((def.reactionLagTimer || 0) > 0
               ? 0.14
-              : 0.32 + (awrRating / 100) * 0.14) * (0.75 + turfGrip * 0.25);
+              : 0.28 + ((awrRating * 0.5 + defAgi * 0.5) / 100) * 0.20) * (0.75 + turfGrip * 0.25);
             def.vx += ((dx / dist) * covSpeed - def.vx) * agiLerp;
             def.vy += ((dy / dist) * covSpeed - def.vy) * agiLerp;
             def.facing = dx >= 0 ? 1 : -1;
@@ -3075,7 +4596,19 @@ export class FootballGameEngine {
       if (entity.knockdownTimer > 0) entity.knockdownTimer--;
       if (entity.diveTimer > 0) {
         entity.diveTimer--;
-        if (entity.diveTimer <= 0) entity.isDiving = false;
+        if (entity.diveTimer <= 0) {
+          entity.isDiving = false;
+          if (entity.hasBall && entity.isSliding) {
+            entity.isSliding = false;
+            entity.vx = 0;
+            entity.vy = 0;
+            const slideYard = Math.max(1, Math.min(99, Math.round(entity.x / this.YARD_PX - 10)));
+            this.addFloatingText(entity.x, entity.y - 24, 'SLIDE DOWN', '#7dd3fc');
+            this.endPlay('TACKLE', slideYard - this.state.lineOfScrimmage);
+            return;
+          }
+          entity.isSliding = false;
+        }
       }
 
       this.updateVerticalPhysics(entity);
@@ -3089,18 +4622,29 @@ export class FootballGameEngine {
           const dx = curTarget.x - entity.x;
           const dy = curTarget.y - entity.y;
           const dist = Math.hypot(dx, dy);
+          const rrStat = entity.playerRef?.attributes.routeRunning ?? 76;
+          const agiStat = entity.playerRef?.attributes.agility ?? 78;
+          const routeSpeedBoost = 0.88 + Math.max(0, (rrStat - 60) / 39) * 0.16;
 
           if (dist > 8) {
             const grip = this.getEnv().turfGrip;
-            const tvx = (dx / dist) * entity.speed * (0.92 + grip * 0.08);
-            const tvy = (dy / dist) * entity.speed * (0.92 + grip * 0.08);
-            const cutLerp = 0.34 * (0.72 + grip * 0.28);
+            const tvx = (dx / dist) * entity.speed * routeSpeedBoost * (0.92 + grip * 0.08);
+            const tvy = (dy / dist) * entity.speed * routeSpeedBoost * (0.92 + grip * 0.08);
+            const cutLerp = (0.26 + (agiStat / 100) * 0.24) * (0.72 + grip * 0.28);
             entity.vx += (tvx - entity.vx) * cutLerp;
             entity.vy += (tvy - entity.vy) * cutLerp;
             entity.facing = dx >= 0 ? 1 : -1;
             entity.animFrame += 0.18;
           } else if ((entity.routeProgress || 0) < entity.routeWaypoints.length - 1) {
             entity.routeProgress = (entity.routeProgress || 0) + 1;
+            // Crisp route-break burst proportional to routeRunning
+            const nxt = entity.routeWaypoints[entity.routeProgress];
+            const bdx = nxt.x - entity.x;
+            const bdy = nxt.y - entity.y;
+            const bd = Math.max(1, Math.hypot(bdx, bdy));
+            const breakBurst = 0.2 + Math.max(0, (rrStat - 72) / 27) * 0.45;
+            entity.vx += (bdx / bd) * breakBurst;
+            entity.vy += (bdy / bd) * breakBurst;
           } else {
             const maxExtendX = 117 * this.YARD_PX;
             if (entity.x < maxExtendX) {
@@ -3108,8 +4652,8 @@ export class FootballGameEngine {
               let ey = entity.extendDirY ?? 0;
               if (entity.y < this.FIELD_TOP + 26 && ey < 0) ey = Math.abs(ey);
               if (entity.y > this.FIELD_BOTTOM - 26 && ey > 0) ey = -Math.abs(ey);
-              entity.vx += (ex * entity.speed * 0.92 - entity.vx) * 0.3;
-              entity.vy += (ey * entity.speed * 0.92 - entity.vy) * 0.3;
+              entity.vx += (ex * entity.speed * routeSpeedBoost * 0.92 - entity.vx) * 0.3;
+              entity.vy += (ey * entity.speed * routeSpeedBoost * 0.92 - entity.vy) * 0.3;
               entity.facing = 1;
               entity.animFrame += 0.17;
             } else {
@@ -3192,7 +4736,35 @@ export class FootballGameEngine {
         const tackleRadius = def.isDiving ? baseTackleRad + 6.5 : baseTackleRad;
         const dist = Math.hypot(def.x - activeCarrier.x, def.y - activeCarrier.y);
         if (dist < tackleRadius) {
-          if (activeCarrier.z > 10 && def.z < 6) {
+          if (activeCarrier.isSliding) {
+            if (def.isDiving && activeCarrier.diveTimer < 16 && !this.livePlayPenalty && !this.state.extraPointMode) {
+              const defAbbr = this.getDefenseTeam().abbreviation;
+              const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+              this.screenShake = Math.max(this.screenShake, 8);
+              this.throwPenaltyFlag(headRef?.x ?? activeCarrier.x - 35, headRef?.y ?? activeCarrier.y, activeCarrier.x, activeCarrier.y, {
+                id: `pen-ur-${Date.now()}`,
+                name: 'Unnecessary Roughness',
+                offendingSide: 'DEFENSE',
+                offendingTeamAbbr: defAbbr,
+                yards: 15,
+                autoFirstDown: true,
+                description: `Late diving hit on sliding QB by ${defAbbr} #${def.jerseyNumber}. 15-yard penalty & automatic first down.`
+              });
+            }
+            activeCarrier.isTackled = true;
+            activeCarrier.isSliding = false;
+            activeCarrier.isDiving = false;
+            activeCarrier.diveTimer = 0;
+            this.tacklerRef = def;
+            this.tackleResolveTimer = 8;
+            const slideSpotYard = Math.max(1, Math.min(99, Math.round(activeCarrier.x / this.YARD_PX - 10)));
+            this.pendingTackleYards = slideSpotYard - this.state.lineOfScrimmage;
+            audio.playWhistle();
+            this.addFloatingText(activeCarrier.x, activeCarrier.y - 26, 'QB PROTECTED!', '#7dd3fc');
+            return;
+          }
+
+          if (activeCarrier.z > 9 && def.z < 6) {
             def.knockdownTimer = 28;
             def.isDiving = false;
             def.vx = -3;
@@ -3202,77 +4774,158 @@ export class FootballGameEngine {
             continue;
           }
 
+          if (activeCarrier.isHurdling && activeCarrier.z > 4 && def.z < 6) {
+            const jmpStat = activeCarrier.playerRef?.attributes.jumping ?? 76;
+            const agiHurdle = activeCarrier.playerRef?.attributes.agility ?? 78;
+            const clearProb = Math.min(0.68, 0.25 + ((jmpStat + agiHurdle) / 2 - 70) * 0.012);
+            if (Math.random() < clearProb) {
+              def.knockdownTimer = 24;
+              def.isDiving = false;
+              def.vx = -2.6;
+              audio.playStiffArm();
+              this.spawnTurfBurst(def.x, def.y + 8, '#facc15');
+              this.addFloatingText(activeCarrier.x, activeCarrier.y - 32, 'HURDLED!', '#facc15');
+              continue;
+            }
+          }
+
           const gpBonus = this.isUserOffense() && this.state.gameplan === 'GROUND_POUND' ? 0.05 : 0;
           const tckEdge = Math.max(-0.08, Math.min(0.08, (defTackleStat - 76) * 0.0035));
           const strStat = activeCarrier.playerRef?.attributes.strength ?? 75;
+          const defStrStat = def.playerRef?.attributes.strength ?? 76;
+          const strDiffBonus = Math.max(-0.05, Math.min(0.07, (strStat - defStrStat) * 0.0025));
           const rawBreak =
             (def.isDiving
               ? 0.04
               : activeCarrier.role === 'RB'
-                ? (strStat / 100) * 0.23
+                ? (strStat / 100) * 0.25 + strDiffBonus
                 : activeCarrier.jukeCooldown > 22
                   ? 0.25
-                  : 0.04) + gpBonus - tckEdge;
-          const breakChance = Math.max(0.02, Math.min(0.32, rawBreak));
+                  : 0.04 + Math.max(0, strDiffBonus)) + gpBonus - tckEdge;
+          const breakChance = Math.max(0.02, Math.min(0.34, rawBreak));
 
           if (Math.random() < breakChance) {
             audio.playStiffArm();
             def.knockdownTimer = 28;
             def.vx = -5.5;
             def.vy = (Math.random() > 0.5 ? 1 : -1) * 4.5;
-            this.screenShake = 5;
+            this.screenShake = 6;
+            this.hitStopFrames = 2;
             this.spawnTurfBurst(activeCarrier.x, activeCarrier.y, '#f59e0b');
             this.addFloatingText(activeCarrier.x, activeCarrier.y - 24, 'STIFF ARM!', '#fbbf24');
             continue;
           }
 
-          if (def.isDiving) {
+          const carryStat = activeCarrier.playerRef?.attributes.carrying ?? 78;
+          const env = this.getEnv();
+          const wetFumbleMult = 1 + env.rainIntensity * (this.state.ballStyle === 'SNOW_GRIP' ? 0.15 : 0.44);
+          let triggerFumble = false;
+
+          if (def.isHitSticking) {
             audio.playBigHit();
-            this.screenShake = 10;
-            this.addFloatingText(activeCarrier.x, activeCarrier.y - 26, 'BIG HIT!', '#f43f5e');
+            this.screenShake = 16;
+            this.hitStopFrames = 4;
+            this.addFloatingText(
+              activeCarrier.x,
+              activeCarrier.y - 28,
+              '💥 HIT-STICK CRUNCH!',
+              '#ef4444'
+            );
+            activeCarrier.vx = def.vx * 0.65;
+            activeCarrier.vy = def.vy * 0.65;
+            activeCarrier.vz = 2.4;
+            activeCarrier.z = Math.max(activeCarrier.z, 1);
+            activeCarrier.isHurdling = false;
+            const defTackle = def.playerRef?.attributes.tackling ?? 80;
+            const hitStickFumbleChance = Math.max(0.30, Math.min(0.60, 0.38 + (defTackle - carryStat) * 0.006)) * wetFumbleMult;
+            triggerFumble = this.state.lineOfScrimmage > 5 && Math.random() < hitStickFumbleChance;
+          } else if (def.isDiving || (activeCarrier.isHurdling && activeCarrier.z > 4)) {
+            audio.playBigHit();
+            this.screenShake = 11;
+            this.hitStopFrames = 3;
+            this.addFloatingText(
+              activeCarrier.x,
+              activeCarrier.y - 26,
+              activeCarrier.isHurdling ? 'CLIPPED MID-AIR!' : 'BIG HIT!',
+              '#f43f5e'
+            );
             activeCarrier.vx = def.vx * 0.55;
             activeCarrier.vy = def.vy * 0.55;
             activeCarrier.vz = 2.1;
             activeCarrier.z = Math.max(activeCarrier.z, 1);
-
-            // Realistic Fumble check when tired runner takes a Big Hit (higher in wet rain!)
-            const carryStat = activeCarrier.playerRef?.attributes.carrying ?? 78;
-            const env = this.getEnv();
-            const wetFumbleMult = 1 + env.rainIntensity * (this.state.ballStyle === 'SNOW_GRIP' ? 0.15 : 0.42);
-            const fumbleChance = (activeCarrier.stamina < 40 ? 0.095 : 0.025) * Math.max(0.35, 1.25 - carryStat / 100) * wetFumbleMult;
-            if (this.state.lineOfScrimmage > 5 && Math.random() < fumbleChance) {
-              if (activeCarrier.playerRef) {
-                activeCarrier.playerRef.seasonStats.fumbles += 1;
-                activeCarrier.playerRef.careerStats.fumbles += 1;
-              }
-              if (def.playerRef) {
-                def.playerRef.seasonStats.forcedFumbles += 1;
-                def.playerRef.careerStats.forcedFumbles += 1;
-              }
-              if (!this.state.teamStats) {
-                this.state.teamStats = { userYards: 0, cpuYards: 0, userFirstDowns: 0, cpuFirstDowns: 0, userTurnovers: 0, cpuTurnovers: 0 };
-              }
-              if (this.isUserOffense()) this.state.teamStats.userTurnovers += 1;
-              else this.state.teamStats.cpuTurnovers += 1;
-
-              this.maybeTriggerInjury(activeCarrier, true);
-              audio.playInterception();
-              this.state.phase = 'TURNOVER';
-              this.ball.isAirborne = false;
-              this.state.lastPlayResultText = 'FUMBLE! DEFENSE RECOVERED THE BALL!';
-              this.addFloatingText(activeCarrier.x, activeCarrier.y - 38, 'FUMBLE! RECOVERED!', '#f43f5e');
-              this.emitState();
-              const fumbleYard = Math.max(10, Math.min(90, 100 - Math.round(activeCarrier.x / this.YARD_PX - 10)));
-              this.scheduleNext(() => this.switchPossession(fumbleYard), 1900);
-              return;
-            }
+            activeCarrier.isHurdling = false;
+            const fumbleChance = (activeCarrier.stamina < 40 ? 0.095 : 0.028) * Math.max(0.35, 1.25 - carryStat / 100) * wetFumbleMult;
+            triggerFumble = this.state.lineOfScrimmage > 5 && Math.random() < fumbleChance;
           } else {
             audio.playTackle();
             this.screenShake = 6;
-            const carryStrength = activeCarrier.playerRef?.attributes.strength ?? 75;
-            const fallForwardBoost = activeCarrier.role === 'RB' || carryStrength >= 78 ? 0.65 : 0.45;
+            const fallForwardBoost = 0.42 + Math.max(0, (strStat - 68) / 100) * 0.45 + (activeCarrier.role === 'RB' ? 0.12 : 0);
             activeCarrier.vx = Math.max(0.75, activeCarrier.vx * fallForwardBoost);
             activeCarrier.vy *= 0.45;
+            if (carryStat < 76 || activeCarrier.stamina < 28 || env.rainIntensity > 0.35) {
+              const stripChance = 0.014 * Math.max(0.4, 1.22 - carryStat / 100) * wetFumbleMult;
+              triggerFumble = this.state.lineOfScrimmage > 5 && Math.random() < stripChance;
+            }
+          }
+
+          if (triggerFumble) {
+            if (activeCarrier.playerRef) {
+              activeCarrier.playerRef.seasonStats.fumbles += 1;
+              activeCarrier.playerRef.careerStats.fumbles += 1;
+            }
+            if (def.playerRef) {
+              def.playerRef.seasonStats.forcedFumbles += 1;
+              def.playerRef.careerStats.forcedFumbles += 1;
+            }
+            if (!this.state.teamStats) {
+              this.state.teamStats = { userYards: 0, cpuYards: 0, userFirstDowns: 0, cpuFirstDowns: 0, userTurnovers: 0, cpuTurnovers: 0 };
+            }
+            if (this.isUserOffense()) {
+              this.state.teamStats.userTurnovers += 1;
+              this.adjustMomentum(-36, false);
+            } else {
+              this.state.teamStats.cpuTurnovers += 1;
+              this.userStopsAndTurnovers += 1;
+              this.adjustMomentum(36, true);
+            }
+
+            this.maybeTriggerInjury(activeCarrier, true);
+            audio.playInterception(!this.isUserOffense());
+            this.state.phase = 'TURNOVER';
+            this.ball.isAirborne = false;
+            this.state.lastPlayResultText = 'FUMBLE! DEFENSE RECOVERED THE BALL!';
+            this.addFloatingText(activeCarrier.x, activeCarrier.y - 38, 'FUMBLE! RECOVERED!', '#f43f5e');
+            this.playReplayFrames.push(this.captureReplayFrame());
+            this.finalizePlayReplayBuffer('FUMBLE RECOVERY REPLAY');
+            this.updateChallenges();
+            this.emitState();
+            const fumbleYard = Math.max(10, Math.min(90, 100 - Math.round(activeCarrier.x / this.YARD_PX - 10)));
+            this.scheduleNext(() => {
+              this.startInstantReplay(
+                'INSTANT_REPLAY',
+                'TURNOVER REPLAY · FUMBLE RECOVERY',
+                0.7,
+                false,
+                72,
+                () => this.switchPossession(fumbleYard)
+              );
+            }, 950);
+            return;
+          }
+
+          const facemaskProb = def.isDiving ? 0.085 : defTackleStat < 78 ? 0.022 : 0.01;
+          if (!this.livePlayPenalty && Math.random() < facemaskProb) {
+            const defAbbr = this.getDefenseTeam().abbreviation;
+            const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+            this.throwPenaltyFlag(headRef?.x ?? activeCarrier.x - 45, headRef?.y ?? activeCarrier.y, activeCarrier.x, activeCarrier.y, {
+              id: `pen-fm-${Date.now()}`,
+              name: 'Facemask (15 Yds)',
+              offendingSide: 'DEFENSE',
+              offendingTeamAbbr: defAbbr,
+              yards: 15,
+              autoFirstDown: true,
+              description: `${defAbbr} #${def.jerseyNumber} grabbed the runner's facemask on the tackle. 15 yards & automatic first down.`
+            });
           }
 
           this.maybeTriggerInjury(activeCarrier, def.isDiving);
@@ -3319,19 +4972,20 @@ export class FootballGameEngine {
       const weeks = Math.max(1, medLevel >= 4 ? 1 : rawWeeks);
       player.injuryStatus = { type: injuryType, weeksRemaining: weeks };
 
-      const alertText = `${ownerTeam.abbreviation} INJURY: ${player.position} #${player.number} ${player.lastName} (${injuryType} · ${weeks} WK)`;
+      const formattedName = formatPlayerName(player);
+      const alertText = `${ownerTeam.abbreviation} INJURY: ${player.position} #${player.number} ${formattedName} (${injuryType} · ${weeks} WK)`;
       this.state.recentInjuryText = alertText;
-      this.addFloatingText(target.x, target.y - 38, `INJURY: #${player.number} ${player.lastName}`, '#fb7185');
+      this.addFloatingText(target.x, target.y - 38, `INJURY: #${player.number} ${formattedName}`, '#fb7185');
       this.onPlayerInjured?.(ownerTeam.id, player.id, injuryType, weeks);
     }
   }
 
   private handleUserBallCarrierMovement(carrier: GameEntity): boolean {
-    const moveX = this.virtualMove.x + this.gestureMoveVec.x;
-    const moveY = this.virtualMove.y + this.gestureMoveVec.y;
+    const moveX = this.virtualMove.x + this.gestureMoveVec.x + this.keyMove.x;
+    const moveY = this.virtualMove.y + this.gestureMoveVec.y + this.keyMove.y;
 
     const profile = this.getDifficultyProfile();
-    const isSprinting = this.virtualSprint || this.gestureSprint;
+    const isSprinting = this.virtualSprint || this.gestureSprint || this.keySprint;
     const staStat = carrier.playerRef?.attributes.stamina ?? 78;
     const sprintDrain = Math.max(0.24, 0.50 - (staStat / 100) * 0.22);
     const runDrain = Math.max(0.11, 0.25 - (staStat / 100) * 0.11);
@@ -3383,7 +5037,7 @@ export class FootballGameEngine {
       currentSpeed *= profile.sprintMult;
     }
 
-    const cutResp = 0.56 * (0.68 + grip * 0.32);
+    const cutResp = (0.30 + (agilityStat / 100) * 0.38) * (0.68 + grip * 0.32);
 
     if (Math.hypot(moveX, moveY) > 0.08 && !carrier.isDiving) {
       this.autoDropbackTimer = 0;
@@ -3426,10 +5080,10 @@ export class FootballGameEngine {
   }
 
   private handleUserDefenderMovement(def: GameEntity): boolean {
-    const moveX = this.virtualMove.x + this.gestureMoveVec.x;
-    const moveY = this.virtualMove.y + this.gestureMoveVec.y;
+    const moveX = this.virtualMove.x + this.gestureMoveVec.x + this.keyMove.x;
+    const moveY = this.virtualMove.y + this.gestureMoveVec.y + this.keyMove.y;
 
-    const isSprinting = this.virtualSprint || this.gestureSprint;
+    const isSprinting = this.virtualSprint || this.gestureSprint || this.keySprint;
     const staStat = def.playerRef?.attributes.stamina ?? 80;
     const drainRate = Math.max(0.12, 0.34 - (staStat / 100) * 0.19);
     const recoverRate = 0.15 + (staStat / 100) * 0.16;
@@ -3447,7 +5101,8 @@ export class FootballGameEngine {
       const len = Math.max(1, Math.hypot(moveX, moveY));
       const tvx = (moveX / len) * currentSpeed;
       const tvy = (moveY / len) * currentSpeed;
-      const cutResp = 0.56 * (0.68 + grip * 0.32);
+      const defAgi = def.playerRef?.attributes.agility ?? 78;
+      const cutResp = (0.30 + (defAgi / 100) * 0.38) * (0.68 + grip * 0.32);
       def.vx += (tvx - def.vx) * cutResp;
       def.vy += (tvy - def.vy) * cutResp;
       def.facing = moveX >= 0 ? 1 : -1;
@@ -3455,6 +5110,70 @@ export class FootballGameEngine {
       return true;
     }
     return false;
+  }
+
+  private checkUserDefenderPenalties(
+    def: GameEntity,
+    qb: GameEntity | undefined,
+    losX: number,
+    isRunPlay: boolean,
+    flightRatio: number
+  ) {
+    if (this.livePlayPenalty || this.state.extraPointMode) return;
+
+    // 1. Roughing the Passer on user defender if hitting QB well after ball release
+    if (qb && !qb.hasBall && this.qbReleaseTimer >= 14 && this.qbReleaseTimer <= 56) {
+      const distToQb = Math.hypot(qb.x - def.x, qb.y - def.y);
+      if (distToQb < 19 && (def.isDiving || Math.hypot(def.vx, def.vy) > 1.75)) {
+        const defAbbr = this.getDefenseTeam().abbreviation;
+        const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+        this.qbReleaseTimer = 0;
+        this.screenShake = Math.max(this.screenShake, 8);
+        this.throwPenaltyFlag(headRef?.x ?? qb.x - 40, headRef?.y ?? qb.y, qb.x, qb.y, {
+          id: `pen-rtp-${Date.now()}`,
+          name: 'Roughing the Passer',
+          offendingSide: 'DEFENSE',
+          offendingTeamAbbr: defAbbr,
+          yards: 15,
+          autoFirstDown: true,
+          description: `Late hit on the quarterback by ${defAbbr} #${def.jerseyNumber}. 15-yard penalty and automatic first down.`
+        });
+        return;
+      }
+    }
+
+    // 2. Defensive Pass Interference when colliding downfield early during pass flight
+    if (
+      !isRunPlay &&
+      this.ball.isAirborne &&
+      !this.ball.isFieldGoal &&
+      flightRatio > 0.18 &&
+      flightRatio < 0.72 &&
+      !this.defHoldCheckedThisPlay
+    ) {
+      for (const wr of this.entities) {
+        if (!this.isEligiblePassCatcher(wr) || wr.x <= losX + 18) continue;
+        const d = Math.hypot(wr.x - def.x, wr.y - def.y);
+        if (d < 17 && (def.isDiving || Math.hypot(def.vx, def.vy) > 1.35)) {
+          this.defHoldCheckedThisPlay = true;
+          const defAbbr = this.getDefenseTeam().abbreviation;
+          const bj = this.referees.find(r => r.role === 'UMPIRE') || this.referees[0];
+          const spotLos = Math.max(this.state.lineOfScrimmage + 2, Math.min(99, Math.round(wr.x / this.YARD_PX - 10)));
+          const dpiYds = Math.max(5, spotLos - this.state.lineOfScrimmage);
+          this.throwPenaltyFlag(bj?.x ?? def.x + 25, bj?.y ?? def.y, wr.x, wr.y, {
+            id: `pen-dpi-${Date.now()}`,
+            name: 'Defensive Pass Interference',
+            offendingSide: 'DEFENSE',
+            offendingTeamAbbr: defAbbr,
+            yards: dpiYds,
+            spotYardsFromLos: dpiYds,
+            autoFirstDown: true,
+            description: `${defAbbr} #${def.jerseyNumber} ran into #${wr.jerseyNumber} before the ball arrived. Spot foul & automatic first down.`
+          });
+          return;
+        }
+      }
+    }
   }
 
   private completeReception(receiver: GameEntity) {
@@ -3466,17 +5185,36 @@ export class FootballGameEngine {
       const awr = receiver.playerRef?.attributes.awareness ?? 75;
       const lateralDrift = Math.abs(receiver.vy);
       const toeTapProb = Math.max(0.28, Math.min(0.88, 0.56 + ((rr + awr) / 2 - 76) * 0.011 - lateralDrift * 0.07));
+      const catchYard = Math.max(1, Math.min(99, Math.round(receiver.x / this.YARD_PX - 10)));
+      const recLabel = receiver.playerRef ? `#${receiver.jerseyNumber} ${formatPlayerName(receiver.playerRef)}` : `${receiver.role} #${receiver.jerseyNumber}`;
       if (Math.random() > toeTapProb) {
         if (receiver.playerRef) {
           receiver.playerRef.seasonStats.targets += 1;
           receiver.playerRef.careerStats.targets += 1;
         }
+        this.closeCallForNextPrePlay = {
+          id: `chal-oob-${Date.now()}`,
+          title: 'Challenge Sideline Catch',
+          rulingOnField: `Incomplete — ${recLabel} ruled out of bounds at ${this.formatYardSpot(catchYard)}`,
+          challengeTarget: 'SIDELINE_CATCH',
+          benefitedUser: !this.isUserOffense(),
+          prevLos: this.state.lineOfScrimmage,
+          prevDown: this.state.down,
+          prevDistance: this.state.distance,
+          prevFirstDownLine: this.state.firstDownLine,
+          prevPossession: this.state.possession,
+          spotYard: this.state.lineOfScrimmage,
+          overturnedYard: catchYard,
+          receiverName: recLabel
+        };
+        this.state.activeCloseCallText = `CLOSE CALL: ${recLabel} RULED OUT OF BOUNDS AT SIDELINE`;
         audio.playIncomplete();
         this.spawnTurfBurst(receiver.x, receiver.y, '#94a3b8');
         this.addFloatingText(receiver.x, receiver.y - 26, 'OUT OF BOUNDS!', '#94a3b8');
         this.endPlay('INCOMPLETE');
         return;
       }
+      this.state.activeCloseCallText = `CLOSE CALL: ${recLabel} DRAGGED BOTH FEET IN BOUNDS!`;
       receiver.y = Math.max(this.FIELD_TOP + 12, Math.min(this.FIELD_BOTTOM - 12, receiver.y));
       receiver.vy = 0;
     }
@@ -3511,6 +5249,10 @@ export class FootballGameEngine {
       qb.playerRef.seasonStats.passCompletions += 1;
       qb.playerRef.careerStats.passCompletions += 1;
     }
+    if (this.isUserOffense()) {
+      this.userCompletions += 1;
+      this.adjustMomentum(6, true);
+    }
   }
 
   private resolvePassLanding() {
@@ -3543,44 +5285,102 @@ export class FootballGameEngine {
     const defJumpAttr = closestDefender?.playerRef?.attributes.jumping ?? 76;
     const covStat = closestDefender?.playerRef?.attributes.coverage ?? 78;
 
+    const defCatchAttr = closestDefender?.playerRef?.attributes.catching ?? 70;
     const recAirBonus = closestReceiver && (closestReceiver.z > 4 || closestReceiver.isDiving)
       ? 9 + Math.round((recJumpAttr - 70) * 0.22)
       : 0;
     const defJumpBonus = closestDefender && (closestDefender.z > 4 || closestDefender.isDiving)
-      ? 9 + Math.round((defJumpAttr - 70) * 0.22)
+      ? 10 + Math.round((defJumpAttr - 70) * 0.24)
       : 0;
 
     // True physical arm catch reach (~1.15 - 1.7 yards depending on catching & dive/jump, never 2.5 yards!)
     const catchReach = 32 + Math.max(0, Math.round((cthStat - 72) * 0.28)) + recAirBonus;
 
+    const isUserDefending = !this.isUserOffense();
+    const isUserActiveContester = Boolean(isUserDefending && closestDefender && closestDefender === this.activeDefender);
+    const isBallHawk = Boolean(closestDefender?.isBallHawking);
+    const userTimedPlay =
+      isUserActiveContester &&
+      closestDefender &&
+      (closestDefender.z > 0 ||
+        closestDefender.isDiving ||
+        closestDefender.isBallHawking ||
+        Math.hypot(closestDefender.vx, closestDefender.vy) > 1.4);
+    const userSkillReach = isBallHawk
+      ? 18 + Math.max(0, Math.round((covStat - 74) * 0.35))
+      : userTimedPlay
+        ? 10 + Math.max(0, Math.round((covStat - 74) * 0.22))
+        : isUserActiveContester
+          ? 4
+          : 0;
+
     // 1. Clear interception when defender undercuts/beats receiver cleanly to the ball
-    if (closestDefender && minDefDist < 26 + defJumpBonus && (!closestReceiver || minDefDist + 5 < minRecDist)) {
+    if (
+      closestDefender &&
+      minDefDist < (isBallHawk ? 40 : 28) + defJumpBonus + userSkillReach &&
+      (!closestReceiver || minDefDist + (isBallHawk ? 10 : userTimedPlay ? 5 : 8) < minRecDist + (userTimedPlay ? 6 : 0))
+    ) {
       if (targetRef?.playerRef) {
         targetRef.playerRef.seasonStats.targets += 1;
         targetRef.playerRef.careerStats.targets += 1;
       }
       this.interceptorRef = closestDefender;
+      this.addFloatingText(closestDefender.x, closestDefender.y - 32, 'INTERCEPTION! 🎯', '#38bdf8');
       this.endPlay('INTERCEPTION');
       return;
     }
 
     // 2. Receiver is within physical catching reach
     if (closestReceiver && minRecDist <= catchReach) {
-      const isContested = Boolean(closestDefender && minDefDist < 30 + defJumpBonus);
+      const isContested = Boolean(closestDefender && minDefDist < 30 + defJumpBonus + Math.round(userSkillReach * 0.6));
 
       if (isContested && closestDefender) {
-        // Defender breaks up or contests catch based on coverage vs receiver catching + pass lob hangtime
+        // Defender breaks up or contests catch based on coverage vs receiver catching + pass lob hangtime + timed user leap
         const lobPenalty = this.ball.passType === 'LOB' ? 0.09 : 0;
-        const pbuChance = Math.max(0.22, Math.min(0.68, 0.36 + (covStat - cthStat) * 0.011 + lobPenalty));
+        const userLeapBonus = userTimedPlay ? 0.16 : 0;
+        const pbuChance = Math.max(0.22, Math.min(0.80, 0.36 + (covStat - cthStat) * 0.011 + lobPenalty + userLeapBonus));
 
         if (Math.random() < pbuChance) {
           if (targetRef?.playerRef) {
             targetRef.playerRef.seasonStats.targets += 1;
             targetRef.playerRef.careerStats.targets += 1;
           }
-          // Rare tipped interception when defender tightly blankets poor-catching receiver
-          if (minDefDist < 19 && Math.random() < 0.2) {
+          // Defensive Pass Interference check on overly tight contact preventing catch
+          if (
+            !this.livePlayPenalty &&
+            !this.state.extraPointMode &&
+            minDefDist < 23 &&
+            Math.random() < (covStat < cthStat ? 0.24 : 0.17)
+          ) {
+            const defAbbr = this.getDefenseTeam().abbreviation;
+            const bj = this.referees.find(r => r.role === 'UMPIRE') || this.referees[0];
+            const spotLos = Math.max(this.state.lineOfScrimmage + 2, Math.min(99, Math.round(this.ball.targetX / this.YARD_PX - 10)));
+            const dpiYds = Math.max(5, spotLos - this.state.lineOfScrimmage);
+            this.throwPenaltyFlag(bj?.x ?? closestDefender.x + 25, bj?.y ?? closestDefender.y, closestDefender.x, closestDefender.y, {
+              id: `pen-dpi-${Date.now()}`,
+              name: 'Defensive Pass Interference',
+              offendingSide: 'DEFENSE',
+              offendingTeamAbbr: defAbbr,
+              yards: dpiYds,
+              spotYardsFromLos: dpiYds,
+              autoFirstDown: true,
+              description: `${defAbbr} #${closestDefender.jerseyNumber} interfered downfield before the ball arrived. Spot foul & automatic first down.`
+            });
+            this.endPlay('INCOMPLETE');
+            return;
+          }
+
+          // Tipped interception when defender blankets receiver or user times a Ball-Hawk jump
+          const qbEnt = this.entities.find(e => e.role === 'QB');
+          const qbVision = qbEnt?.playerRef?.attributes.vision ?? 76;
+          const visionIntCut = Math.max(0, (qbVision - 75) * 0.003);
+          const pickRollBonus = (isBallHawk ? 0.44 : userTimedPlay ? 0.20 : 0) + Math.max(0, (defCatchAttr - 70) * 0.004);
+          if (
+            minDefDist < (isBallHawk ? 36 : userTimedPlay ? 26 : 19) &&
+            Math.random() < Math.max(0.08, Math.min(0.75, (isBallHawk ? 0.48 : 0.20) + pickRollBonus - visionIntCut))
+          ) {
             this.interceptorRef = closestDefender;
+            this.addFloatingText(closestDefender.x, closestDefender.y - 32, 'BALL-HAWK PICK! 🦅', '#38bdf8');
             this.endPlay('INTERCEPTION');
             return;
           }
@@ -3596,7 +5396,7 @@ export class FootballGameEngine {
         }
       }
 
-      // Realistic Catch Security vs Drops (even open throws can be dropped if off-center, bullet hot, wet ball, or low catching!)
+      // Realistic Catch Security vs Drops
       const env = this.getEnv();
       const stretchRatio = Math.max(0, (minRecDist - 14) / Math.max(12, catchReach - 14));
       const gripMitigation = this.state.ballStyle === 'SNOW_GRIP' ? 0.5 : 1.0;
@@ -3604,7 +5404,7 @@ export class FootballGameEngine {
         (env.rainIntensity * 0.075 + (env.fieldCondition === 'FROZEN' ? 0.055 : 0)) * gripMitigation;
       const bulletDropPen = this.ball.passType === 'BULLET' && minRecDist > 16 ? 0.045 : 0;
       const contestedPen = isContested ? 0.14 : 0;
-      const skillSafety = (cthStat - 75) * 0.0045; // 95 CTH reduces drop chance by ~9%; 65 CTH adds ~4.5%
+      const skillSafety = (cthStat - 75) * 0.0045;
 
       const rawDropChance = 0.03 + stretchRatio * 0.19 + weatherDropPen + bulletDropPen + contestedPen - skillSafety;
       const dropChance = Math.max(0.015, Math.min(0.45, rawDropChance));
@@ -3669,7 +5469,6 @@ export class FootballGameEngine {
       throwDistX *= scale;
       throwDistY *= scale;
       this.aimAtMaxRange = true;
-      // Physically stop the pull-back handle right at the QB's throwing limit!
       this.aimDragX = this.aimAnchorX - throwDistX / sensX;
       this.aimDragY = this.aimAnchorY - throwDistY / sensY;
     } else {
@@ -3679,8 +5478,11 @@ export class FootballGameEngine {
     this.aimTargetX = Math.max(qb.x + 14, Math.min(this.FIELD_WIDTH_YARDS * this.YARD_PX - 12, qb.x + throwDistX));
     this.aimTargetY = Math.max(this.FIELD_TOP + 12, Math.min(this.FIELD_BOTTOM - 12, qb.y + throwDistY));
 
+    // High-accuracy QBs enjoy wider route-lead snap recognition & subtle stride leading
+    const accStat = qb.playerRef?.attributes.throwAccuracy ?? 76;
+    const lockRadius = 34 + Math.max(0, (accStat - 68) * 0.48);
     let best: GameEntity | null = null;
-    let bestDist = 42;
+    let bestDist = lockRadius;
     for (const off of this.entities.filter(e => this.isEligiblePassCatcher(e))) {
       const leadX = off.x + off.vx * 12;
       const leadY = off.y + off.vy * 12;
@@ -3691,6 +5493,13 @@ export class FootballGameEngine {
       }
     }
     this.aimLockedReceiver = best;
+    if (best && accStat >= 84) {
+      const leadX = Math.max(qb.x + 14, Math.min(this.FIELD_WIDTH_YARDS * this.YARD_PX - 12, best.x + best.vx * 12));
+      const leadY = Math.max(this.FIELD_TOP + 12, Math.min(this.FIELD_BOTTOM - 12, best.y + best.vy * 12));
+      const assistBlend = Math.min(0.45, (accStat - 80) * 0.022);
+      this.aimTargetX += (leadX - this.aimTargetX) * assistBlend;
+      this.aimTargetY += (leadY - this.aimTargetY) * assistBlend;
+    }
   }
 
   private spawnTurfBurst(x: number, y: number, color: string) {
@@ -3844,6 +5653,77 @@ export class FootballGameEngine {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
+    const pb = this.replayPlayback?.active ? this.replayPlayback : null;
+    if (pb && pb.frames.length > 0) {
+      const frame = pb.frames[Math.min(pb.frames.length - 1, Math.max(0, Math.floor(pb.cursor)))];
+      const origCameraX = this.cameraX;
+      const origEntities = this.entities;
+      const origReferees = this.referees;
+      const origPenaltyFlag = this.penaltyFlag;
+      const origSpikedBall = this.spikedBall;
+      const origBall = {
+        x: this.ball.x,
+        y: this.ball.y,
+        z: this.ball.z,
+        rotAngle: this.ball.rotAngle,
+        spiralPhase: this.ball.spiralPhase,
+        isAirborne: this.ball.isAirborne,
+        isFieldGoal: this.ball.isFieldGoal,
+        passType: this.ball.passType,
+        trailHistory: this.ball.trailHistory
+      };
+
+      try {
+        this.cameraX = frame.cameraX;
+        this.entities = frame.entities;
+        this.referees = frame.referees;
+        this.penaltyFlag = frame.penaltyFlag;
+        this.spikedBall = frame.spikedBall;
+        this.ball.x = frame.ball.x;
+        this.ball.y = frame.ball.y;
+        this.ball.z = frame.ball.z;
+        this.ball.rotAngle = frame.ball.rotAngle;
+        this.ball.spiralPhase = frame.ball.spiralPhase;
+        this.ball.isAirborne = frame.ball.isAirborne;
+        this.ball.isFieldGoal = frame.ball.isFieldGoal;
+        this.ball.passType = frame.ball.passType;
+        this.ball.trailHistory = frame.ball.trailHistory;
+
+        ctx.save();
+        ctx.save();
+        ctx.translate(-this.cameraX, 0);
+        this.drawStadiumAndField();
+        this.drawFlagsAndChains();
+        this.drawReferees();
+        const sortedReplayEntities = [...this.entities].sort((a, b) => a.y - b.y);
+        for (const entity of sortedReplayEntities) {
+          this.drawPlayerSprite(entity);
+        }
+        this.drawFootball();
+        ctx.restore();
+
+        this.drawWeather();
+        this.drawReplayOverlay(pb);
+        ctx.restore();
+      } finally {
+        this.cameraX = origCameraX;
+        this.entities = origEntities;
+        this.referees = origReferees;
+        this.penaltyFlag = origPenaltyFlag;
+        this.spikedBall = origSpikedBall;
+        this.ball.x = origBall.x;
+        this.ball.y = origBall.y;
+        this.ball.z = origBall.z;
+        this.ball.rotAngle = origBall.rotAngle;
+        this.ball.spiralPhase = origBall.spiralPhase;
+        this.ball.isAirborne = origBall.isAirborne;
+        this.ball.isFieldGoal = origBall.isFieldGoal;
+        this.ball.passType = origBall.passType;
+        this.ball.trailHistory = origBall.trailHistory;
+      }
+      return;
+    }
+
     ctx.save();
     if (this.screenShake > 0) {
       const sx = (Math.random() - 0.5) * this.screenShake;
@@ -3867,7 +5747,17 @@ export class FootballGameEngine {
       if (this.ball.carrier.x <= losX + 18) {
         this.drawPassingReticleAndHotkeys();
       }
+    } else if (
+      this.state.phase === 'PLAY_ACTIVE' &&
+      !this.isUserOffense() &&
+      this.ball.isAirborne &&
+      !this.ball.isFieldGoal
+    ) {
+      this.drawDefensePassTargetIndicator();
     }
+
+    this.drawFlagsAndChains();
+    this.drawReferees();
 
     const sortedEntities = [...this.entities].sort((a, b) => a.y - b.y);
     for (const entity of sortedEntities) {
@@ -3888,6 +5778,613 @@ export class FootballGameEngine {
     this.drawBroadcastHUD();
 
     ctx.restore();
+  }
+
+  private drawReplayOverlay(pb: NonNullable<FootballGameEngine['replayPlayback']>) {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const isBooth = pb.mode === 'BOOTH_REVIEW';
+
+    ctx.save();
+    // Broadcast vignette + subtle scanline frame
+    ctx.strokeStyle = isBooth ? 'rgba(244, 63, 94, 0.72)' : 'rgba(250, 204, 21, 0.72)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+
+    // Subtle film tint
+    ctx.fillStyle = isBooth ? 'rgba(15, 23, 42, 0.14)' : 'rgba(7, 11, 20, 0.08)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top-left broadcast tape tag
+    const tagW = Math.min(340, w - 32);
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.9)';
+    ctx.fillRect(14, 14, tagW, 30);
+    ctx.strokeStyle = isBooth ? '#f43f5e' : '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, 14, tagW, 30);
+
+    ctx.fillStyle = isBooth ? '#fb7185' : '#facc15';
+    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    const speedText = `${pb.speed < 0.85 ? pb.speed.toFixed(2).replace(/0$/, '') : '1.0'}X`;
+    ctx.fillText(`${isBooth ? 'BOOTH REVIEW' : 'INSTANT REPLAY'} · ${speedText}`, 24, 33);
+
+    // Bottom progress bar
+    const progress = pb.cursor / Math.max(1, pb.frames.length - 1);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.fillRect(14, h - 14, w - 28, 4);
+    ctx.fillStyle = isBooth ? '#f43f5e' : '#facc15';
+    ctx.fillRect(14, h - 14, (w - 28) * Math.min(1, Math.max(0, progress)), 4);
+    ctx.restore();
+  }
+
+  private formatYardSpot(yard: number): string {
+    if (yard === 50) return '50';
+    return yard < 50 ? `OWN ${yard}` : `OPP ${100 - yard}`;
+  }
+
+  private setRefSignal(sig: 'NONE' | 'PENALTY' | 'TD' | 'FIRST_DOWN' | 'INCOMPLETE' | 'REVIEW') {
+    const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+    if (headRef) {
+      headRef.signal = sig;
+      headRef.signalTimer = 110;
+    }
+    if (sig === 'TD' || sig === 'FIRST_DOWN') {
+      const bj = this.referees.find(r => r.role === 'UMPIRE');
+      if (bj) {
+        bj.signal = sig;
+        bj.signalTimer = 110;
+      }
+    }
+  }
+
+  private drawDefensePassTargetIndicator() {
+    const ctx = this.ctx;
+    const tx = this.ball.targetX;
+    const ty = this.ball.targetY;
+    const pulse = 1 + Math.sin(performance.now() * 0.015) * 0.14;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(this.ball.x, this.ball.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 24 * pulse, 13 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 24 * pulse, 13 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (this.activeDefender && Math.hypot(this.activeDefender.x - tx, this.activeDefender.y - ty) < 175) {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+      ctx.fillRect(tx - 34, ty - 28, 68, 13);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx - 34, ty - 28, 68, 13);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('PICK / LEAP', tx, ty - 19);
+    }
+    ctx.restore();
+  }
+
+  private throwPenaltyFlag(
+    originX: number,
+    originY: number,
+    targetX: number,
+    targetY: number,
+    penalty: PenaltyInfo
+  ) {
+    this.livePlayPenalty = penalty;
+    const offendedIsUser =
+      (penalty.offendingSide === 'DEFENSE' && this.isUserOffense()) ||
+      (penalty.offendingSide === 'OFFENSE' && !this.isUserOffense());
+    const sideLabel = offendedIsUser ? `ON ${penalty.offendingTeamAbbr} (OPPONENT)` : `ON ${penalty.offendingTeamAbbr} (YOUR TEAM)`;
+    this.state.activePenaltyText = `FLAG ${sideLabel} · ${penalty.name.toUpperCase()}`;
+    this.setRefSignal('PENALTY');
+    audio.playPenaltyFlag();
+    this.addFloatingText(targetX, targetY - 34, `FLAG! ${penalty.name.toUpperCase()}`, '#facc15');
+    this.penaltyFlag = {
+      x: originX,
+      y: originY,
+      z: 18,
+      vx: (targetX - originX) / 22,
+      vy: (targetY - originY) / 22,
+      vz: 4.5,
+      active: true
+    };
+  }
+
+  private triggerPreSnapDeadBallPenalty(penalty: PenaltyInfo) {
+    if (this.playTimeoutId) {
+      clearTimeout(this.playTimeoutId);
+      this.playTimeoutId = null;
+    }
+    const offAbbr = penalty.offendingTeamAbbr;
+    const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+    const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+    this.throwPenaltyFlag(headRef?.x ?? losX - 50, headRef?.y ?? 200, losX, 230, penalty);
+    this.livePlayPenalty = null;
+
+    const newLos = Math.max(1, this.state.lineOfScrimmage - penalty.yards);
+    const backedUp = this.state.lineOfScrimmage - newLos;
+    this.state.lineOfScrimmage = newLos;
+    this.state.distance = Math.min(100 - newLos, this.state.distance + backedUp);
+    this.state.firstDownLine = Math.min(100, newLos + this.state.distance);
+    this.state.playClock = 25;
+    this.state.phase = 'TACKLE';
+    this.state.lastPlayResultText = `PENALTY: ${penalty.name.toUpperCase()} (${offAbbr}) · -${backedUp} YDS`;
+    this.emitState();
+
+    this.scheduleNext(() => {
+      this.state.activePenaltyText = null;
+      this.state.phase = 'PRE_PLAY';
+      this.setupEntities();
+      this.emitState();
+    }, 1550);
+  }
+
+  private shouldCpuAcceptPenalty(
+    pen: PenaltyInfo,
+    outcome: NonNullable<FootballGameEngine['pendingPlayOutcome']>
+  ): boolean {
+    if (outcome.result === 'TOUCHDOWN' && pen.offendingSide === 'OFFENSE') return true;
+    if (outcome.result === 'INTERCEPTION' && pen.offendingSide === 'OFFENSE') return false;
+    if (pen.offendingSide === 'DEFENSE') {
+      // CPU Offense deciding whether to accept defensive foul or keep play
+      if (outcome.yardsGained >= pen.yards && (outcome.newSpotYard >= outcome.prevFirstDownLine || !pen.autoFirstDown)) {
+        return false;
+      }
+      return true;
+    } else {
+      // CPU Defense deciding whether to accept offensive foul (push back) or keep sack/stop/loss
+      if (outcome.result === 'INCOMPLETE' && outcome.prevDown === 4) return false;
+      if (outcome.yardsGained <= -pen.yards) return false;
+      return true;
+    }
+  }
+
+  public resolvePenaltyDecision(accept: boolean) {
+    const pen = this.state.pendingPenalty;
+    const outcome = this.pendingPlayOutcome;
+    if (!pen || !outcome) return;
+
+    if (this.playTimeoutId) {
+      clearTimeout(this.playTimeoutId);
+      this.playTimeoutId = null;
+    }
+
+    this.state.pendingPenalty = null;
+    this.state.activePenaltyText = null;
+    this.pendingPlayOutcome = null;
+    audio.playWhistle();
+
+    if (!accept) {
+      this.state.lastPlayResultText = `${pen.name.toUpperCase()} DECLINED`;
+      this.livePlayPenalty = null;
+      this.state.phase = 'PLAY_ACTIVE';
+      this.endPlay(outcome.result, outcome.yardsGained);
+      return;
+    }
+
+    // Apply accepted penalty from previous Line of Scrimmage
+    this.state.lineOfScrimmage = outcome.prevLos;
+    this.state.down = outcome.prevDown;
+    this.state.distance = outcome.prevDistance;
+    this.state.firstDownLine = outcome.prevFirstDownLine;
+    this.state.possession = outcome.prevPossession;
+
+    if (pen.offendingSide === 'DEFENSE') {
+      const gained = pen.spotYardsFromLos ?? pen.yards;
+      const nextLos = Math.min(99, outcome.prevLos + gained);
+      const actualGain = nextLos - outcome.prevLos;
+      this.state.lineOfScrimmage = nextLos;
+
+      if (pen.autoFirstDown || nextLos >= outcome.prevFirstDownLine) {
+        this.state.down = 1;
+        this.state.distance = Math.min(10, 100 - nextLos);
+        this.state.firstDownLine = Math.min(100, nextLos + 10);
+        audio.playFirstDown();
+      } else {
+        this.state.distance = Math.max(1, outcome.prevDistance - actualGain);
+      }
+      this.state.lastPlayResultText = `PENALTY ACCEPTED: ${pen.name.toUpperCase()} (+${actualGain} YDS${pen.autoFirstDown ? ' · 1ST DOWN' : ''})`;
+    } else {
+      const nextLos = Math.max(1, outcome.prevLos - pen.yards);
+      const actualLoss = outcome.prevLos - nextLos;
+      this.state.lineOfScrimmage = nextLos;
+      if (pen.lossOfDown) {
+        this.state.down = outcome.prevDown + 1;
+      }
+      this.state.distance = Math.min(100 - nextLos, outcome.prevDistance + actualLoss);
+      this.state.firstDownLine = Math.min(100, nextLos + this.state.distance);
+      this.state.lastPlayResultText = `PENALTY ACCEPTED: ${pen.name.toUpperCase()} (-${actualLoss} YDS${pen.lossOfDown ? ' · LOSS OF DOWN' : ''})`;
+
+      if (this.state.down > 4) {
+        this.state.lastPlayResultText = 'PENALTY TURNOVER ON DOWNS!';
+        this.emitState();
+        this.scheduleNext(() => {
+          this.switchPossession(Math.max(1, Math.min(99, 100 - nextLos)));
+        }, 1500);
+        return;
+      }
+    }
+
+    this.state.phase = 'PRE_PLAY';
+    this.setupEntities();
+    this.emitState();
+  }
+
+  public throwChallengeFlag(): boolean {
+    const ch = this.state.challengeablePlay;
+    if (this.state.phase !== 'PRE_PLAY' || !ch) return false;
+    const challengesLeft = this.state.userChallengesLeft ?? 2;
+    const userTimeouts = this.state.isUserHome ? this.state.homeTimeouts : this.state.awayTimeouts;
+    if (challengesLeft <= 0 || userTimeouts <= 0) return false;
+
+    if (this.playTimeoutId) {
+      clearTimeout(this.playTimeoutId);
+      this.playTimeoutId = null;
+    }
+
+    audio.playChallengeHorn();
+    this.setRefSignal('REVIEW');
+    const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+    this.challengeRedFlag = {
+      x: losX - 60,
+      y: this.FIELD_BOTTOM - 8,
+      z: 22,
+      vx: 2.2,
+      vy: -5.4,
+      vz: 4.8,
+      active: true
+    };
+    this.addFloatingText(losX, 200, 'RED CHALLENGE FLAG!', '#f43f5e');
+
+    this.state.phase = 'CHALLENGE_REVIEW';
+    this.state.activeChallengeReview = {
+      disputedText: ch.rulingOnField,
+      stage: 'REVIEWING',
+      overturned: false,
+      summary: 'Referee at the replay monitor — Official Booth Review underway...'
+    };
+    this.state.lastPlayResultText = 'COACH CHALLENGE — BOOTH REVIEW UNDERWAY';
+    this.startInstantReplay(
+      'BOOTH_REVIEW',
+      `BOOTH REVIEW · ${ch.title.toUpperCase()}`,
+      0.45,
+      true,
+      80
+    );
+    this.emitState();
+
+    this.scheduleNext(() => {
+      const overturnChance =
+        ch.challengeTarget === 'SIDELINE_CATCH'
+          ? 0.62
+          : ch.challengeTarget === 'GOAL_LINE_TD'
+            ? 0.56
+            : 0.58;
+      const overturned = Math.random() < overturnChance;
+
+      if (overturned) {
+        audio.playReviewVerdict(true);
+        this.adjustMomentum(15, true);
+        if (ch.challengeTarget === 'GOAL_LINE_TD') {
+          this.setRefSignal('TD');
+          const isUserHome = this.state.isUserHome;
+          if (isUserHome) this.state.homeScore += 6;
+          else this.state.awayScore += 6;
+          this.userTouchdowns += 1;
+          this.updateChallenges();
+          this.state.activeChallengeReview = {
+            disputedText: ch.rulingOnField,
+            stage: 'VERDICT',
+            overturned: true,
+            summary: 'AFTER REVIEW: THE RUNNER BROKE THE PLANE — TOUCHDOWN!'
+          };
+          this.state.lastPlayResultText = 'CHALLENGE WON — TOUCHDOWN AWARDED!';
+          this.state.challengeablePlay = null;
+          this.emitState();
+          this.scheduleNext(() => {
+            this.stopInstantReplay(false);
+            this.state.activeChallengeReview = null;
+            this.state.phase = 'EXTRA_POINT_CHOICE';
+            this.emitState();
+          }, 1900);
+          return;
+        }
+
+        // Sideline catch or spot overturned to Catch / First Down!
+        const nextLos = Math.max(1, Math.min(99, ch.overturnedYard));
+        this.state.lineOfScrimmage = nextLos;
+        if (nextLos >= ch.prevFirstDownLine || ch.challengeTarget === 'SPOT_FIRST_DOWN') {
+          this.state.down = 1;
+          this.state.distance = Math.min(10, 100 - nextLos);
+          this.state.firstDownLine = Math.min(100, nextLos + 10);
+          this.setRefSignal('FIRST_DOWN');
+        } else {
+          this.state.down = ch.prevDown + 1;
+          this.state.distance = Math.max(1, ch.prevFirstDownLine - nextLos);
+          this.state.firstDownLine = ch.prevFirstDownLine;
+        }
+        this.state.activeChallengeReview = {
+          disputedText: ch.rulingOnField,
+          stage: 'VERDICT',
+          overturned: true,
+          summary:
+            ch.challengeTarget === 'SIDELINE_CATCH'
+              ? `AFTER REVIEW: ${ch.receiverName || 'RECEIVER'} DRAGGED BOTH FEET IN BOUNDS AT ${this.formatYardSpot(nextLos)} — CATCH STANDS!`
+              : `AFTER REVIEW: BALL SPOTTED AT ${this.formatYardSpot(nextLos)} — FIRST DOWN!`
+        };
+        this.state.lastPlayResultText = 'RULING OVERTURNED — CHALLENGE WON!';
+      } else {
+        audio.playReviewVerdict(false);
+        this.state.userChallengesLeft = Math.max(0, challengesLeft - 1);
+        if (this.state.isUserHome) this.state.homeTimeouts = Math.max(0, this.state.homeTimeouts - 1);
+        else this.state.awayTimeouts = Math.max(0, this.state.awayTimeouts - 1);
+        this.state.activeChallengeReview = {
+          disputedText: ch.rulingOnField,
+          stage: 'VERDICT',
+          overturned: false,
+          summary: 'AFTER REVIEW: THE RULING ON THE FIELD STANDS. TIMEOUT CHARGED.'
+        };
+        this.state.lastPlayResultText = 'CALL STANDS — CHARGED TIMEOUT';
+      }
+
+      this.state.challengeablePlay = null;
+      this.emitState();
+
+      this.scheduleNext(() => {
+        this.stopInstantReplay(false);
+        this.state.activeChallengeReview = null;
+        this.state.phase = 'PRE_PLAY';
+        this.setupEntities();
+        this.emitState();
+      }, 1900);
+    }, 2200);
+
+    return true;
+  }
+
+  private updateRefereesAndFlags(safeDt: number) {
+    const ballX = this.ball.x || (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+    for (const ref of this.referees) {
+      if (ref.signalTimer > 0) {
+        ref.signalTimer--;
+        if (ref.signalTimer === 0) ref.signal = 'NONE';
+      }
+      if (this.state.phase === 'PLAY_ACTIVE') {
+        if (ref.role === 'REFEREE') {
+          const targetX = Math.max(3 * this.YARD_PX, ballX - 8.2 * this.YARD_PX);
+          ref.x += (targetX - ref.x) * 0.04;
+          ref.facing = 1;
+          ref.animFrame += safeDt * 5;
+        } else if (ref.role === 'UMPIRE') {
+          const targetX = Math.min(116 * this.YARD_PX, ballX + 12 * this.YARD_PX);
+          ref.x += (targetX - ref.x) * 0.05;
+          ref.facing = -1;
+          ref.animFrame += safeDt * 6;
+        } else {
+          ref.x += (ballX - ref.x) * 0.08;
+          ref.facing = 1;
+          ref.animFrame += safeDt * 7;
+        }
+      }
+    }
+
+    const stepFlag = (flag: { x: number; y: number; z: number; vx: number; vy: number; vz: number; active: boolean } | null) => {
+      if (!flag || !flag.active) return;
+      if (flag.z > 0 || flag.vz !== 0) {
+        flag.x += flag.vx;
+        flag.y += flag.vy;
+        flag.z += flag.vz;
+        flag.vz -= 0.45;
+        if (flag.z <= 0) {
+          flag.z = 0;
+          flag.vx = 0;
+          flag.vy = 0;
+          flag.vz = 0;
+        }
+      }
+    };
+    stepFlag(this.penaltyFlag);
+    stepFlag(this.challengeRedFlag);
+
+    if (this.chainMeasurement && this.chainMeasurement.active) {
+      this.chainMeasurement.timer--;
+      if (this.chainMeasurement.timer <= 0) {
+        this.chainMeasurement.active = false;
+      }
+    }
+  }
+
+  private drawFlagsAndChains() {
+    const ctx = this.ctx;
+
+    if (this.chainMeasurement && this.chainMeasurement.active) {
+      const cm = this.chainMeasurement;
+      const top = this.FIELD_TOP + 12;
+      const bot = this.FIELD_BOTTOM - 12;
+      const midY = (top + bot) / 2;
+      const startX = cm.firstDownX - 280;
+      const endX = cm.firstDownX;
+
+      ctx.save();
+      // Orange 10-yard Chain stretched across turf
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.moveTo(startX, midY);
+      ctx.lineTo(endX, midY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Chain Measurement Poles at ends
+      for (const px of [startX, endX]) {
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(px - 3, midY - 24, 6, 26);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(px - 2, midY - 23, 4, 24);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(px - 4, midY - 26, 8, 5);
+      }
+
+      // Spotlight laser drop on ball spot vs first-down line
+      ctx.strokeStyle = cm.isFirstDown ? '#4ade80' : '#f43f5e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cm.x, midY - 38);
+      ctx.lineTo(cm.x, midY + 38);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const drawClothFlag = (
+      flag: { x: number; y: number; z: number; active: boolean } | null,
+      fill: string,
+      glow: string,
+      label: string
+    ) => {
+      if (!flag || !flag.active) return;
+      ctx.save();
+      const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.18;
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.beginPath();
+      ctx.ellipse(flag.x, flag.y + 5, 8, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const fy = flag.y - flag.z;
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(flag.x, fy + 2, 15 * pulse, 7 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(flag.x - 7, fy - 6);
+      ctx.lineTo(flag.x + 8, fy - 3);
+      ctx.lineTo(flag.x + 5, fy + 6);
+      ctx.lineTo(flag.x - 6, fy + 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.9)';
+      ctx.fillRect(flag.x - 20, fy - 20, 40, 11);
+      ctx.fillStyle = fill;
+      ctx.font = 'bold 7px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, flag.x, fy - 11);
+      ctx.restore();
+    };
+
+    drawClothFlag(this.penaltyFlag, '#facc15', 'rgba(250, 204, 21, 0.85)', 'FLAG');
+    drawClothFlag(this.challengeRedFlag, '#ef4444', 'rgba(239, 68, 68, 0.85)', 'REVIEW');
+  }
+
+  private drawReferees() {
+    const ctx = this.ctx;
+    for (const ref of this.referees) {
+      const x = Math.round(ref.x);
+      const y = Math.round(ref.y);
+      const dir = ref.facing;
+      const stride = Math.sin(ref.animFrame) * 2.4;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.36)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 13, 8, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(x, y);
+
+      // Black Referee Pants
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(-2.5, 0);
+      ctx.lineTo(-2.5 + stride, 11.5);
+      ctx.moveTo(2.5, 0);
+      ctx.lineTo(2.5 - stride, 11.5);
+      ctx.stroke();
+
+      // White Cleats
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-4 + stride, 11, 4.5, 2.2);
+      ctx.fillRect(1 - stride, 11, 4.5, 2.2);
+
+      // Black & White Striped Referee Shirt
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(-6.5, -13, 13, 14);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-5.5, -12, 11, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.5, -12, 2, 12);
+      ctx.fillRect(-0.5, -12, 2, 12);
+      ctx.fillRect(3.5, -12, 2, 12);
+
+      // Head & Referee Cap (White cap for Head Referee, Black cap for Umpire/Line Judge)
+      ctx.fillStyle = '#e0a97b';
+      ctx.beginPath();
+      ctx.arc(0, -16, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ref.role === 'REFEREE' ? '#f8fafc' : '#0f172a';
+      ctx.fillRect(-4.5, -20.5, 9, 4.2);
+      ctx.fillRect(dir === 1 ? 0 : -6.5, -18, 6.5, 1.8);
+
+      // Referee Arm Signals!
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (ref.signal === 'TD' || ref.signal === 'PENALTY') {
+        ctx.moveTo(-5, -10);
+        ctx.lineTo(-8, -22);
+        ctx.moveTo(5, -10);
+        ctx.lineTo(8, -22);
+      } else if (ref.signal === 'INCOMPLETE') {
+        const wave = Math.sin(this.envElapsed * 14) * 5;
+        ctx.moveTo(-5, -10);
+        ctx.lineTo(-12, -13 + wave);
+        ctx.moveTo(5, -10);
+        ctx.lineTo(12, -13 - wave);
+      } else if (ref.signal === 'FIRST_DOWN') {
+        ctx.moveTo(5, -10);
+        ctx.lineTo(16, -12);
+      } else if (ref.signal === 'REVIEW') {
+        ctx.moveTo(-5, -10);
+        ctx.lineTo(-2, -18);
+        ctx.lineTo(2, -18);
+        ctx.lineTo(5, -10);
+      } else {
+        ctx.moveTo(dir * 5, -10);
+        ctx.lineTo(dir * 7, -3);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.restore();
+    }
   }
 
   private drawStadiumAndField() {
@@ -4411,7 +6908,20 @@ export class FootballGameEngine {
 
         const distYards = Math.round(Math.hypot(this.aimTargetX - qb.x, this.aimTargetY - qb.y) / this.YARD_PX);
         const passLabel = distYards < 12 ? 'BULLET' : distYards > 22 ? 'LOB' : 'PASS';
-        const arcColor = this.aimLockedReceiver ? '#4ade80' : this.aimAtMaxRange ? '#f97316' : distYards < 12 ? '#38bdf8' : '#facc15';
+        const spreadInfo = this.computePassSpreadRadius(qb, this.aimTargetX, this.aimTargetY);
+        const isPinpointZone = spreadInfo.spreadPx <= 11;
+        const isWideZone = spreadInfo.spreadPx > 22;
+        const arcColor = this.aimAtMaxRange
+          ? '#f97316'
+          : isWideZone
+            ? '#fb7185'
+            : this.aimLockedReceiver && isPinpointZone
+              ? '#22d3ee'
+              : this.aimLockedReceiver
+                ? '#4ade80'
+                : distYards < 12
+                  ? '#38bdf8'
+                  : '#facc15';
 
         // Parabolic Trajectory Preview Dots from QB to Downfield Target (attenuated by fog visibility!)
         if (this.state.showPassGuide !== false) {
@@ -4436,31 +6946,42 @@ export class FootballGameEngine {
           ctx.restore();
         }
 
-        // Landing Target Reticle
-        ctx.strokeStyle = arcColor;
-        ctx.lineWidth = 2.5;
+        // Accuracy Scatter Zone Ring scaled live to QB throwAccuracy, pressure & distance
+        ctx.save();
+        ctx.strokeStyle = isPinpointZone ? '#22d3ee' : isWideZone ? '#fb7185' : arcColor;
+        ctx.fillStyle = isPinpointZone
+          ? 'rgba(34, 211, 238, 0.14)'
+          : isWideZone
+            ? 'rgba(251, 113, 133, 0.14)'
+            : 'rgba(250, 204, 21, 0.11)';
+        ctx.lineWidth = isPinpointZone ? 2.6 : 2;
+        if (isWideZone) ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.arc(this.aimTargetX, this.aimTargetY, 16, 0, Math.PI * 2);
+        ctx.arc(this.aimTargetX, this.aimTargetY, Math.max(10, spreadInfo.spreadPx), 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
 
+        // Inner center precision crosshair
+        ctx.strokeStyle = arcColor;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(this.aimTargetX - 22, this.aimTargetY);
-        ctx.lineTo(this.aimTargetX - 10, this.aimTargetY);
-        ctx.moveTo(this.aimTargetX + 10, this.aimTargetY);
-        ctx.lineTo(this.aimTargetX + 22, this.aimTargetY);
+        ctx.moveTo(this.aimTargetX - 10, this.aimTargetY);
+        ctx.lineTo(this.aimTargetX + 10, this.aimTargetY);
+        ctx.moveTo(this.aimTargetX, this.aimTargetY - 10);
+        ctx.lineTo(this.aimTargetX, this.aimTargetY + 10);
         ctx.stroke();
 
         ctx.fillStyle = '#090d16';
-        ctx.fillRect(this.aimTargetX - 48, this.aimTargetY - 36, 96, 16);
+        ctx.fillRect(this.aimTargetX - 58, this.aimTargetY - 38, 116, 16);
         ctx.fillStyle = arcColor;
         ctx.font = 'bold 8px "Press Start 2P", monospace';
         ctx.textAlign = 'center';
         const label = this.aimAtMaxRange
           ? `LIMIT ${maxYards} YD`
-          : this.aimLockedReceiver
-            ? `${distYards}YD LOCK`
-            : `${distYards}YD ${passLabel}`;
-        ctx.fillText(label, this.aimTargetX, this.aimTargetY - 24);
+          : `${distYards}YD · ${spreadInfo.accuracyPct}% ${isPinpointZone ? 'DOT' : passLabel}`;
+        ctx.fillText(label, this.aimTargetX, this.aimTargetY - 26);
       }
     }
   }
@@ -4533,12 +7054,16 @@ export class FootballGameEngine {
     }
 
     ctx.save();
-    ctx.translate(x, y - zOffset);
+    ctx.translate(x, entity.isSliding ? y + 4 : y - zOffset);
 
     if (entity.celebrationPitch) {
       ctx.rotate(entity.celebrationPitch);
     } else if (entity.knockdownTimer > 0) {
       ctx.rotate(dir * -1.05);
+    } else if (entity.isSliding) {
+      ctx.rotate(dir * -0.92);
+    } else if (entity.isHurdling && zOffset > 2) {
+      ctx.rotate(dir * 0.22);
     } else if (entity.isDiving) {
       ctx.rotate(dir * 0.78);
     } else if (isMoving && zOffset === 0) {
@@ -4550,10 +7075,52 @@ export class FootballGameEngine {
     const celT = entity.celebrationTimer || 0;
     const griddyWave = celType === 'GRIDDY' ? Math.sin(celT * 0.45) : 0;
 
-    const strideA = celType === 'GRIDDY' ? griddyWave * 4.5 : zOffset > 4 ? -3 : isMoving ? Math.sin(phase) * 4.2 : -1.5;
-    const strideB = celType === 'GRIDDY' ? -griddyWave * 4.5 : zOffset > 4 ? 3 : isMoving ? -Math.sin(phase) * 4.2 : 1.5;
-    const kneeLiftA = celType === 'GRIDDY' ? Math.max(0, griddyWave) * 4.5 : zOffset > 4 ? 3 : isMoving ? Math.max(0, -Math.cos(phase)) * 2.5 : 0;
-    const kneeLiftB = celType === 'GRIDDY' ? Math.max(0, -griddyWave) * 4.5 : zOffset > 4 ? 2 : isMoving ? Math.max(0, Math.cos(phase)) * 2.5 : 0;
+    const isHurtlePose = Boolean(entity.isHurdling && zOffset > 2);
+    const isSlidePose = Boolean(entity.isSliding);
+    const strideA = isSlidePose
+      ? dir * 9.5
+      : isHurtlePose
+        ? dir * 8.5
+        : celType === 'GRIDDY'
+          ? griddyWave * 4.5
+          : zOffset > 4
+            ? -3
+            : isMoving
+              ? Math.sin(phase) * 4.2
+              : -1.5;
+    const strideB = isSlidePose
+      ? -dir * 3.5
+      : isHurtlePose
+        ? -dir * 4.5
+        : celType === 'GRIDDY'
+          ? -griddyWave * 4.5
+          : zOffset > 4
+            ? 3
+            : isMoving
+              ? -Math.sin(phase) * 4.2
+              : 1.5;
+    const kneeLiftA = isSlidePose
+      ? 2
+      : isHurtlePose
+        ? 6.8
+        : celType === 'GRIDDY'
+          ? Math.max(0, griddyWave) * 4.5
+          : zOffset > 4
+            ? 3
+            : isMoving
+              ? Math.max(0, -Math.cos(phase)) * 2.5
+              : 0;
+    const kneeLiftB = isSlidePose
+      ? 5.5
+      : isHurtlePose
+        ? 5.2
+        : celType === 'GRIDDY'
+          ? Math.max(0, -griddyWave) * 4.5
+          : zOffset > 4
+            ? 2
+            : isMoving
+              ? Math.max(0, Math.cos(phase)) * 2.5
+              : 0;
 
     // 1. Back Arm (partially behind torso for depth + celebration poses)
     const backArmRaised =
@@ -4583,7 +7150,7 @@ export class FootballGameEngine {
     );
     ctx.stroke();
 
-    ctx.strokeStyle = skinColor;
+    ctx.strokeStyle = entity.hasArmSleeves ? colors.primary : skinColor;
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.moveTo(-dir * (shoulderW * 0.4), -torsoH + 4);
@@ -4593,12 +7160,14 @@ export class FootballGameEngine {
     );
     ctx.stroke();
 
-    // 2. Articulated Athletic Legs (Fuller Thighs + Pants + Team Socks + Cleats)
+    // 2. Articulated Athletic Legs (Fuller Thighs + Pants + High/Standard Team Socks + Cleats)
     const drawLeg = (hipX: number, footOffset: number, lift: number) => {
       const kneeX = hipX + footOffset * 0.5 + dir * 1.2;
       const kneeY = 6.2 - lift * 0.6;
       const footX = hipX + footOffset;
       const footY = 13.2 - lift;
+      const sockStartX = entity.hasHighSocks ? (hipX + kneeX) * 0.5 : kneeX;
+      const sockStartY = entity.hasHighSocks ? kneeY * 0.52 : kneeY;
 
       ctx.strokeStyle = '#090d16';
       ctx.lineWidth = legW + 2.2;
@@ -4613,16 +7182,21 @@ export class FootballGameEngine {
       ctx.lineWidth = legW + 0.6;
       ctx.beginPath();
       ctx.moveTo(hipX, 0);
-      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(sockStartX, sockStartY);
       ctx.stroke();
 
-      // Team Socks (knee -> ankle)
-      ctx.strokeStyle = colors.socks;
-      ctx.lineWidth = Math.max(2.8, legW - 0.8);
+      // Team Socks (knee or mid-thigh -> ankle)
+      ctx.strokeStyle = entity.hasHighSocks ? colors.primary : colors.socks;
+      ctx.lineWidth = Math.max(2.8, legW - 0.6);
       ctx.beginPath();
-      ctx.moveTo(kneeX, kneeY);
+      ctx.moveTo(sockStartX, sockStartY);
       ctx.lineTo(footX, footY);
       ctx.stroke();
+
+      if (entity.hasHighSocks) {
+        ctx.fillStyle = colors.accent;
+        ctx.fillRect(Math.round(sockStartX - 2.2), Math.round(sockStartY - 1), 4.4, 1.8);
+      }
 
       // Cleat
       ctx.fillStyle = '#090d16';
@@ -4789,13 +7363,21 @@ export class FootballGameEngine {
     ctx.lineTo(elbowX, elbowY);
     ctx.stroke();
 
-    // Forearm (elbow -> hand)
-    ctx.strokeStyle = skinColor;
-    ctx.lineWidth = 2.4;
+    // Forearm (elbow -> hand) + Compression Arm Sleeves if equipped
+    ctx.strokeStyle = entity.hasArmSleeves ? colors.primary : skinColor;
+    ctx.lineWidth = entity.hasArmSleeves ? 2.8 : 2.4;
     ctx.beginPath();
     ctx.moveTo(elbowX, elbowY);
     ctx.lineTo(handX, handY);
     ctx.stroke();
+    if (entity.hasArmSleeves) {
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo((elbowX + handX) * 0.5 - dir * 0.6, (elbowY + handY) * 0.5 - 0.6);
+      ctx.lineTo((elbowX + handX) * 0.5 + dir * 0.6, (elbowY + handY) * 0.5 + 0.6);
+      ctx.stroke();
+    }
 
     // Receiver / Lineman Gloves
     if (entity.hasGloves) {
@@ -4830,10 +7412,10 @@ export class FootballGameEngine {
     }
 
     // 6. Crisp 16-Bit Retro Player Name Tag beside/above player
-    const rawName = entity.playerRef?.lastName
-      ? entity.playerRef.lastName.toUpperCase()
+    const rawName = entity.playerRef
+      ? formatPlayerName(entity.playerRef).toUpperCase()
       : `${entity.role} #${entity.jerseyNumber}`;
-    const displayName = rawName.length > 10 ? rawName.slice(0, 9) + '.' : rawName;
+    const displayName = rawName.length > 14 ? rawName.slice(0, 13) + '.' : rawName;
 
     ctx.save();
     ctx.font = 'bold 7.5px "Chakra Petch", sans-serif';
@@ -5156,12 +7738,18 @@ export class FootballGameEngine {
     ctx.lineWidth = 2;
     ctx.strokeRect(x - 6, y - 6, w + 12, h + 12);
 
+    const offTeam = this.getOffenseTeam();
+    const kicker = offTeam.roster.find(p => p.position === 'K');
+    const stBonus = this.getCoachBonus(offTeam, 'SPECIAL_TEAMS');
+    const thresh = this.getKickAccuracyThreshold(kicker, stBonus);
+    const yellowSpan = Math.min(0.84, Math.max(0.42, thresh * 2.1));
+
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(x, y, w, h);
     ctx.fillStyle = '#eab308';
-    ctx.fillRect(x + w * 0.25, y, w * 0.5, h);
+    ctx.fillRect(x + w * (0.5 - yellowSpan / 2), y, w * yellowSpan, h);
     ctx.fillStyle = '#22c55e';
-    ctx.fillRect(x + w * 0.38, y, w * 0.24, h);
+    ctx.fillRect(x + w * (0.5 - thresh), y, w * (thresh * 2), h);
 
     const needleX = x + this.kickMeterValue * w;
     ctx.fillStyle = '#ffffff';
@@ -5480,11 +8068,91 @@ export class FootballGameEngine {
     }
   }
 
+  private syncKeyboardMoveVector() {
+    let kx = 0;
+    let ky = 0;
+    if (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft')) kx -= 1;
+    if (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight')) kx += 1;
+    if (this.keysHeld.has('KeyW') || this.keysHeld.has('ArrowUp')) ky -= 1;
+    if (this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown')) ky += 1;
+    this.keyMove = { x: kx, y: ky };
+    this.keySprint = this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
+  }
+
+  private handleKeyDown(e: KeyboardEvent) {
+    if (this.isPaused) return;
+    const tag = (document.activeElement as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    this.keysHeld.add(e.code);
+    this.syncKeyboardMoveVector();
+
+    if (e.code === 'Space' && !e.repeat) {
+      e.preventDefault();
+      if (this.state.phase === 'PRE_PLAY') this.startPlay();
+      else if (this.state.phase === 'KICK_METER') this.handleKickMeterPress();
+      else if (this.state.phase === 'PLAY_ACTIVE') {
+        if (!this.isUserOffense() && this.ball.isAirborne) this.triggerBallHawk();
+        else this.triggerJump();
+      }
+    } else if ((e.code === 'KeyF' || e.code === 'Enter') && !e.repeat) {
+      if (this.state.phase === 'PLAY_ACTIVE') {
+        e.preventDefault();
+        if (this.isUserOffense()) this.triggerDive();
+        else this.triggerHitStick();
+      }
+    } else if (e.code === 'KeyP' && !e.repeat && this.state.phase === 'PLAY_ACTIVE' && this.isUserOffense()) {
+      e.preventDefault();
+      this.triggerPumpFake();
+    } else if (e.code === 'KeyT' && !e.repeat && this.state.phase === 'PLAY_ACTIVE' && this.isUserOffense()) {
+      e.preventDefault();
+      this.cyclePassTrajectory();
+    } else if (e.code === 'KeyS' && !e.repeat && this.state.phase === 'PLAY_ACTIVE' && this.isUserOffense()) {
+      const qb = this.entities.find(ent => ent.role === 'QB' && ent.hasBall);
+      const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+      if (qb && qb.x <= losX + 12 && !this.qbScrambling) {
+        e.preventDefault();
+        this.triggerScramble();
+      }
+    } else if (e.code === 'KeyH' && !e.repeat && this.state.phase === 'PRE_PLAY' && this.isUserOffense()) {
+      e.preventDefault();
+      this.hotRouteReceiver(0);
+    } else if (e.code === 'KeyQ' && !e.repeat && this.state.phase === 'PLAY_ACTIVE') {
+      if (this.isUserOffense()) this.triggerJuke(-1);
+      else this.triggerActiveBlockShed();
+    } else if (e.code === 'KeyE' && !e.repeat && this.state.phase === 'PLAY_ACTIVE') {
+      if (this.isUserOffense()) this.triggerJuke(1);
+      else this.triggerActiveBlockShed();
+    } else if (e.code === 'Tab' && !e.repeat && this.state.phase === 'PLAY_ACTIVE' && !this.isUserOffense()) {
+      e.preventDefault();
+      this.switchDefender();
+    } else if (!e.repeat && this.state.phase === 'PLAY_ACTIVE' && this.isUserOffense()) {
+      const pType =
+        this.selectedPassTrajectory !== 'AUTO'
+          ? this.selectedPassTrajectory === 'TOUCH'
+            ? 'NORMAL'
+            : this.selectedPassTrajectory
+          : e.shiftKey
+            ? 'BULLET'
+            : 'NORMAL';
+      if (e.code === 'Digit1') this.throwToReceiver(0, pType);
+      else if (e.code === 'Digit2') this.throwToReceiver(1, pType);
+      else if (e.code === 'Digit3') this.throwToReceiver(2, pType);
+    }
+  }
+
+  private handleKeyUp(e: KeyboardEvent) {
+    this.keysHeld.delete(e.code);
+    this.syncKeyboardMoveVector();
+  }
+
   private bindInputs() {
     this.canvas.addEventListener('pointerdown', this.boundPointerDown);
     window.addEventListener('pointermove', this.boundPointerMove);
     window.addEventListener('pointerup', this.boundPointerUp);
     window.addEventListener('pointercancel', this.boundPointerUp);
+    window.addEventListener('keydown', this.boundKeyDown);
+    window.addEventListener('keyup', this.boundKeyUp);
   }
 
   public loop = (time: number) => {
@@ -5507,10 +8175,13 @@ export class FootballGameEngine {
   public stop() {
     cancelAnimationFrame(this.animId);
     if (this.playTimeoutId) clearTimeout(this.playTimeoutId);
+    this.replayPlayback = null;
     this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
     window.removeEventListener('pointermove', this.boundPointerMove);
     window.removeEventListener('pointerup', this.boundPointerUp);
     window.removeEventListener('pointercancel', this.boundPointerUp);
+    window.removeEventListener('keydown', this.boundKeyDown);
+    window.removeEventListener('keyup', this.boundKeyUp);
     audio.stopCrowdAmbience();
   }
 }

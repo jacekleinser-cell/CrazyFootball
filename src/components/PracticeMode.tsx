@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Player, Team, PlayerAttributes } from '../types';
 import { calculateOverall } from '../data/teams';
 import { audio } from '../utils/audio';
+import { formatPlayerName } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import confetti from 'canvas-confetti';
 import {
@@ -88,7 +89,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     if (!team || !onUpdateTeam || !trainee) return;
 
     if (trainee.injuryStatus) {
-      setFeedback(`${trainee.lastName} is injured (${trainee.injuryStatus.type}) — cleared for film only!`);
+      setFeedback(`${formatPlayerName(trainee)} is injured (${trainee.injuryStatus.type}) — cleared for film only!`);
       return;
     }
 
@@ -128,14 +129,14 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       });
       audio.playLevelUp();
       confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
-      setLevelUpMsg(`TRAINING BREAKTHROUGH! ${trainee.lastName} earned +1 ${targetLabel} (${Math.min(99, currentVal + 1)} · OVR ${newOverall})!`);
+      setLevelUpMsg(`TRAINING BREAKTHROUGH! ${formatPlayerName(trainee)} earned +1 ${targetLabel} (${Math.min(99, currentVal + 1)} · OVR ${newOverall})!`);
     } else {
       onUpdatePracticeState?.({
         week: currentWeek,
         repsUsed: nextRepsUsed,
         playerXp: { ...activeWeekState.playerXp, [trainee.id]: Math.min(99, combinedXp) }
       });
-      setLevelUpMsg(`+${baseXpGain} XP for ${trainee.lastName} (${Math.min(99, combinedXp)}/100 XP toward +1 ${targetLabel}) · ${maxWeeklyReps - nextRepsUsed} camp reps left`);
+      setLevelUpMsg(`+${baseXpGain} XP for ${formatPlayerName(trainee)} (${Math.min(99, combinedXp)}/100 XP toward +1 ${targetLabel}) · ${maxWeeklyReps - nextRepsUsed} camp reps left`);
     }
   }, [team, onUpdateTeam, trainee, activeWeekState, maxWeeklyReps, isExactPositionFit, trainingFacilityLevel, onUpdatePracticeState, currentWeek]);
 
@@ -727,7 +728,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-white text-sm">
-                    {trainee.firstName} {trainee.lastName}
+                    {formatPlayerName(trainee)}
                   </span>
                   <span className="px-1.5 py-0.5 rounded font-pixel text-[9px] bg-slate-800 text-amber-400">
                     {trainee.position}
