@@ -247,13 +247,58 @@ export interface TeamStanding {
   confLosses: number;
 }
 
+export type LeagueAwardCategory =
+  | 'MVP'
+  | 'OPOY'
+  | 'DPOY'
+  | 'OROY'
+  | 'DROY'
+  | 'CPOY'
+  | 'ROOKIE_OF_YEAR'
+  | 'COACH_OF_YEAR'
+  | 'SPECIAL_TEAMS_POTY';
+
 export interface LeagueAward {
   season: number;
-  award: 'MVP' | 'OPOY' | 'DPOY' | 'ROOKIE_OF_YEAR' | 'COACH_OF_YEAR';
+  award: LeagueAwardCategory;
   winnerName: string;
   winnerTeam: string;
   statsSummary: string;
 }
+
+export interface AwardCandidate {
+  rank: number;
+  id: string;
+  name: string;
+  position: string;
+  teamId: string;
+  teamAbbr: string;
+  teamName: string;
+  teamColors: TeamColors;
+  teamRecord: string;
+  score: number;
+  statsSummary: string;
+  portrait?: PlayerPortrait;
+  jerseyNumber?: number;
+  isCoach?: boolean;
+}
+
+export interface AwardRaceCategory {
+  category: LeagueAwardCategory;
+  title: string;
+  subtitle: string;
+  candidates: AwardCandidate[];
+}
+
+export type DefensiveScheme =
+  | 'COVER_1_PRESS'
+  | 'COVER_2_ZONE'
+  | 'COVER_3_SKY'
+  | 'TAMPA_2'
+  | 'QUARTERS_4'
+  | 'NICKEL_BLITZ'
+  | 'ZERO_BLITZ'
+  | 'GOAL_LINE';
 
 export interface ChampionshipHistory {
   season: number;
@@ -317,6 +362,45 @@ export interface MatchEnvironmentState {
 
 export type GameDifficulty = 'Rookie' | 'Pro' | 'All-Star' | 'Legend' | 'Easy' | 'Normal' | 'Hard' | 'Expert';
 
+export type ControlLayoutMode = 'DOCK_OUTSIDE' | 'ERGONOMIC_SPLIT' | 'OVERLAY_CORNERS' | 'CUSTOM';
+
+export type OffenseButtonId =
+  | 'STICK'
+  | 'WR1'
+  | 'WR2'
+  | 'TE'
+  | 'PUMP'
+  | 'QBRUN'
+  | 'TRAJ'
+  | 'HURDLE'
+  | 'JUKE_UP'
+  | 'JUKE_DN'
+  | 'SLIDE';
+
+export type DefenseButtonId =
+  | 'STICK'
+  | 'SWITCH'
+  | 'PICK'
+  | 'SHED'
+  | 'HIT';
+
+export interface ControlClusterOffset {
+  xPct: number; // 0 - 100
+  yPct: number; // 0 - 100
+}
+
+export interface ControlLayoutConfig {
+  mode: ControlLayoutMode;
+  buttonScale: number;    // 0.8 - 1.35
+  buttonOpacity: number;  // 0.45 - 1.0
+  leftHanded: boolean;
+  showThumbstick: boolean;
+  leftCluster: ControlClusterOffset;
+  rightCluster: ControlClusterOffset;
+  offenseButtons?: Partial<Record<OffenseButtonId, ControlClusterOffset>>;
+  defenseButtons?: Partial<Record<DefenseButtonId, ControlClusterOffset>>;
+}
+
 export interface GameSettings {
   difficulty: GameDifficulty;
   quarterLength: number; // minutes: 1, 2, 3, 5
@@ -327,10 +411,12 @@ export interface GameSettings {
   crtFilter: boolean;
   showPassGuide: boolean;
   onScreenControls: boolean;
-  gameSpeed: number;     // 1.0, 1.25, 1.5
+  gameSpeed: number;     // 0.85, 1.0, 1.15
+  alternateFieldSides?: boolean; // true = switch sides between possessions; false = single-direction left-to-right
   cpuDefenseOdds?: number;  // 60 - 140 (100 = default)
   cpuOffenseOdds?: number;  // 60 - 140 (100 = default)
   leagueParityOdds?: number; // 60 - 140 (100 = default)
+  controlLayout?: ControlLayoutConfig;
 }
 
 export interface CareerSaveData {
@@ -339,6 +425,9 @@ export interface CareerSaveData {
   userTeamId: string;
   coachName: string;
   crazers?: number;
+  unlimitedCrazers?: boolean;
+  magicCodeUnlocked?: boolean;
+  magicCodeToken?: string;
   practiceState?: {
     week: number;
     repsUsed: number;
@@ -389,6 +478,7 @@ export type PlayRouteType =
   | 'FADE'
   | 'DIG'
   | 'FLAT'
+  | 'TEXAS'
   | 'CUSTOM';
 
 export interface CustomRouteOffset {
@@ -410,6 +500,7 @@ export interface OffensivePlay {
   isRunLeft?: boolean;
   isRunInside?: boolean;
   isQbBootleg?: boolean;
+  isAlwaysWorks?: boolean;
 }
 
 export type TrainingFocus = 'PASSING' | 'SPEED' | 'STRENGTH' | 'CATCHING' | 'DEFENSE' | 'TACTICAL';

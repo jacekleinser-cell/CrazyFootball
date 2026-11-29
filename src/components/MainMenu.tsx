@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerSaveData, GameSettings } from '../types';
 import { audio } from '../utils/audio';
-import { listSaveSlots, getSettings, saveSettings } from '../utils/storage';
+import { listSaveSlots, getSettings, saveSettings, redeemSecretCode, formatCrazers } from '../utils/storage';
 import { CrazyLogo } from './CrazyLogo';
 import {
   Play,
@@ -13,7 +13,11 @@ import {
   Music,
   FolderOpen,
   BookOpen,
-  ChevronRight
+  ChevronRight,
+  KeyRound,
+  X,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 
 interface MainMenuProps {
@@ -28,6 +32,7 @@ interface MainMenuProps {
   onOpenGuide: () => void;
   onSettings: () => void;
   onUpdateSettings?: (updated: GameSettings) => void;
+  onCodeRedeemed?: () => void;
 }
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -41,7 +46,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onQuickMatch,
   onOpenGuide,
   onSettings,
-  onUpdateSettings
+  onUpdateSettings,
+  onCodeRedeemed
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const resolvedSettings = settings || getSettings();
@@ -49,6 +55,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     () => resolvedSettings.soundVolume === 0 && resolvedSettings.musicVolume === 0 && resolvedSettings.crowdVolume === 0
   );
   const [isMusicOn, setIsMusicOn] = useState(false);
+  const [showCodeModal, setShowCodeModal] = useState(false);
+  const [targetCodeSlotId, setTargetCodeSlotId] = useState<number>(() => activeCareer?.slotId ?? 1);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [codeFeedback, setCodeFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const slotCount = useMemo(() => {
     const slots = listSaveSlots();
@@ -105,22 +115,29 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       stride: number,
       hasBall = false,
       num = 12,
-      throwing = false
+      throwPhase = -1
     ) => {
+      // throwPhase in [0..1] drives biomechanical cocked windup -> whip release -> follow-through
       const px = Math.round(x);
       const py = Math.round(y);
       const swing = Math.sin(stride);
+      const isThrowing = throwPhase >= 0;
+
+      // Forward torso lean on sprint or throw release
+      const lean = isThrowing
+        ? (throwPhase < 0.36 ? -1.4 : (throwPhase - 0.36) * 5.2)
+        : Math.min(2.2, Math.abs(swing) * 1.1);
 
       ctx.fillStyle = 'rgba(0,0,0,0.42)';
       ctx.beginPath();
-      ctx.ellipse(px, py + 12, 9, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + 12, 9.5, 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const drawLeg = (hipOffset: number, legSwing: number) => {
-        const kneeX = px + hipOffset + legSwing * 2.5;
+        const kneeX = px + hipOffset + legSwing * 2.7;
         const kneeY = py + 5.5;
-        const footX = px + hipOffset + legSwing * 5.2;
-        const footY = py + 11 - Math.max(0, Math.abs(legSwing)) * 1.5;
+        const footX = px + hipOffset + legSwing * 5.6;
+        const footY = py + 11 - Math.max(0, Math.abs(legSwing)) * 1.7;
 
         ctx.strokeStyle = pants;
         ctx.lineWidth = 3.6;
@@ -143,13 +160,37 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         ctx.fill();
       };
 
-      drawLeg(-2.5, -swing);
-      drawLeg(2.5, swing);
+      if (isThrowing) {
+        // Planted rear foot + forward stepping stride foot during throw
+        const plantSpread = Math.min(1, throwPhase * 2.2);
+        drawLeg(-3.2, -0.55 - plantSpread * 0.35);
+        drawLeg(2.8, 0.5 + plantSpread * 0.48);
+      } else {
+        drawLeg(-2.5, -swing);
+        drawLeg(2.5, swing);
+      }
 
+      // Back / off-ball balancing arm
+      ctx.strokeStyle = '#e8b48e';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (isThrowing) {
+        // Front shoulder points downfield then pulls down through torso on release
+        const frontPull = throwPhase < 0.35 ? 0 : Math.min(1, (throwPhase - 0.35) * 3.5);
+        ctx.moveTo(px + 4 + lean * 0.4, py - 6.5);
+        ctx.lineTo(px + 9.5 - frontPull * 4, py - 5 + frontPull * 5.5);
+      } else {
+        ctx.moveTo(px - 4.5, py - 6);
+        ctx.lineTo(px - 7.2 - swing * 2.2, py - 1.2);
+      }
+      ctx.stroke();
+
+      // Jersey & shoulder pads
       ctx.fillStyle = '#090d16';
       ctx.beginPath();
-      ctx.moveTo(px - 8, py - 9);
-      ctx.lineTo(px + 8, py - 9);
+      ctx.moveTo(px - 8 + lean * 0.6, py - 9);
+      ctx.lineTo(px + 8 + lean * 0.6, py - 9);
       ctx.lineTo(px + 6, py + 2.5);
       ctx.lineTo(px - 6, py + 2.5);
       ctx.closePath();
@@ -157,65 +198,100 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       ctx.fillStyle = jersey;
       ctx.beginPath();
-      ctx.moveTo(px - 7, py - 8);
-      ctx.lineTo(px + 7, py - 8);
+      ctx.moveTo(px - 7 + lean * 0.6, py - 8);
+      ctx.lineTo(px + 7 + lean * 0.6, py - 8);
       ctx.lineTo(px + 5, py + 1.5);
       ctx.lineTo(px - 5, py + 1.5);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillRect(px - 7, py - 7, 2.5, 3);
-      ctx.fillRect(px + 4.5, py - 7, 2.5, 3);
+      ctx.fillRect(px - 7 + lean * 0.5, py - 7, 2.5, 3);
+      ctx.fillRect(px + 4.5 + lean * 0.5, py - 7, 2.5, 3);
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 6.5px "Barlow Condensed", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(num), px, py - 3.5);
+      ctx.fillText(String(num), px + lean * 0.35, py - 3.5);
+
+      // Throwing / primary arm with shoulder-elbow-hand articulation
+      const shoulderX = px - 4.5 + lean * 0.5;
+      const shoulderY = py - 6.8;
+      let handX = px + 7.5 + swing * 2;
+      let handY = py - 1;
+      let handAngle = 0.25;
 
       ctx.strokeStyle = '#e8b48e';
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      if (throwing) {
-        ctx.moveTo(px - 5, py - 6.5);
-        ctx.lineTo(px - 9, py - 11);
+      if (isThrowing) {
+        if (throwPhase < 0.35) {
+          // Stage 1: Cocking ball back high behind ear
+          const p = throwPhase / 0.35;
+          const elbowX = shoulderX - 4.5 * p;
+          const elbowY = shoulderY - 3.5 * p;
+          handX = shoulderX - 5.5 * p - 1.5;
+          handY = shoulderY - 7.8 * p;
+          handAngle = -0.35;
+          ctx.moveTo(shoulderX, shoulderY);
+          ctx.lineTo(elbowX, elbowY);
+          ctx.lineTo(handX, handY);
+        } else if (throwPhase < 0.52) {
+          // Stage 2: Rapid whip forward past helmet to release point
+          const p = (throwPhase - 0.35) / 0.17;
+          const elbowX = shoulderX - 4.5 + p * 11;
+          const elbowY = shoulderY - 3.5 - p * 1.2;
+          handX = shoulderX - 7 + p * 20;
+          handY = shoulderY - 7.8 + Math.sin(p * Math.PI) * -2.2 + p * 1.5;
+          handAngle = -0.25 + p * 0.35;
+          ctx.moveTo(shoulderX, shoulderY);
+          ctx.lineTo(elbowX, elbowY);
+          ctx.lineTo(handX, handY);
+        } else {
+          // Stage 3: Smooth follow-through across hip
+          const p = Math.min(1, (throwPhase - 0.52) / 0.48);
+          handX = px + 8.5 - p * 3.5;
+          handY = py - 9 + p * 11;
+          ctx.moveTo(px + 4.5 + lean * 0.5, shoulderY);
+          ctx.lineTo(handX, handY);
+        }
       } else {
         ctx.moveTo(px + 5, py - 6);
-        ctx.lineTo(px + 7.5 + swing * 2, py - 1);
+        ctx.lineTo(handX, handY);
       }
       ctx.stroke();
 
+      // Helmet & facemask
+      const hx = px + 0.5 + lean * 0.7;
       ctx.fillStyle = '#090d16';
       ctx.beginPath();
-      ctx.arc(px + 0.5, py - 13.5, 6.2, 0, Math.PI * 2);
+      ctx.arc(hx, py - 13.5, 6.2, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = helmet;
       ctx.beginPath();
-      ctx.arc(px + 0.5, py - 13.5, 5.1, 0, Math.PI * 2);
+      ctx.arc(hx, py - 13.5, 5.1, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#e8b48e';
-      ctx.fillRect(px + 2, py - 15, 3, 3.8);
+      ctx.fillRect(hx + 1.5, py - 15, 3, 3.8);
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(px + 3, py - 15);
-      ctx.lineTo(px + 6.5, py - 14.5);
-      ctx.lineTo(px + 6.5, py - 10.8);
-      ctx.lineTo(px + 2.8, py - 10.8);
+      ctx.moveTo(hx + 2.5, py - 15);
+      ctx.lineTo(hx + 6, py - 14.5);
+      ctx.lineTo(hx + 6, py - 10.8);
+      ctx.lineTo(hx + 2.3, py - 10.8);
       ctx.stroke();
 
       if (hasBall) {
-        const bx = throwing ? px - 9 : px + 7.5;
-        const by = throwing ? py - 12 : py - 2.5;
         ctx.fillStyle = '#78350f';
         ctx.beginPath();
-        ctx.ellipse(bx, by, 4.5, 2.8, throwing ? -0.4 : 0.25, 0, Math.PI * 2);
+        ctx.ellipse(handX, handY - 1, 4.5, 2.8, handAngle, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(bx - 1.5, by - 0.5, 3, 1);
+        ctx.fillRect(handX - 1.5, handY - 1.5, 3, 1);
       }
     };
 
@@ -291,8 +367,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         ctx.fillRect(x - 4, fieldTop + turfH * 0.65, 10, 2);
       }
 
-      const cycle = (time * 0.32) % 1;
-      const qbX = 160;
+      const cycle = (time * 0.34) % 1;
+      const qbBaseX = 165;
       const qbY = fieldTop + 175;
       const jerseyColor = activeTeam?.colors.primary || '#f59e0b';
       const helmetColor = activeTeam?.colors.helmet || '#b45309';
@@ -305,25 +381,47 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       const wrX = 245 + cycle * 610;
       const wrY = fieldTop + 95 + Math.sin(cycle * Math.PI * 2) * 12;
-      drawRunner(wrX, wrY, jerseyColor, helmetColor, '#f8fafc', time * 10, cycle >= 0.62, 84);
+      drawRunner(wrX, wrY, jerseyColor, helmetColor, '#f8fafc', time * 10, cycle >= 0.74, 84);
       drawRunner(wrX - 44, wrY + 12, '#b91c1c', '#7f1d1d', '#cbd5e1', time * 10 + 1.4, false, 24);
-      drawRunner(qbX - Math.min(26, cycle * 85), qbY, jerseyColor, helmetColor, '#f8fafc', time * 4.5, cycle < 0.22, 12, cycle >= 0.14 && cycle < 0.28);
 
-      if (cycle >= 0.22 && cycle < 0.62) {
-        const t = (cycle - 0.22) / 0.4;
-        const startX = qbX - 18;
-        const endX = 245 + 0.62 * 610;
-        const endY = fieldTop + 95 + Math.sin(0.62 * Math.PI * 2) * 12;
+      // QB dropback -> plant & hitch -> cocked windup -> whip release -> follow-through
+      const dropX =
+        cycle < 0.22
+          ? qbBaseX - (cycle / 0.22) * 32
+          : cycle < 0.36
+            ? qbBaseX - 32 + ((cycle - 0.22) / 0.14) * 6
+            : qbBaseX - 26;
+      const qbThrowPhase =
+        cycle >= 0.20 && cycle < 0.56 ? (cycle - 0.20) / 0.36 : -1;
+      const qbHasBall = cycle < 0.38;
+      drawRunner(
+        dropX,
+        qbY,
+        jerseyColor,
+        helmetColor,
+        '#f8fafc',
+        cycle < 0.22 ? time * 9.5 : time * 2.5,
+        qbHasBall,
+        12,
+        qbThrowPhase
+      );
+
+      if (cycle >= 0.38 && cycle < 0.74) {
+        const t = (cycle - 0.38) / 0.36;
+        const startX = dropX + 10;
+        const startY = qbY - 12;
+        const endX = 245 + 0.74 * 610;
+        const endY = fieldTop + 95 + Math.sin(0.74 * Math.PI * 2) * 12;
         const bx = startX + (endX - startX) * t;
-        const by = qbY + (endY - qbY) * t;
-        const peakZ = 56;
+        const by = startY + (endY - startY) * t;
+        const peakZ = 58;
         const bz = Math.sin(t * Math.PI) * peakZ;
-        const tangentAngle = Math.atan2((endY - qbY) - Math.PI * peakZ * Math.cos(t * Math.PI), Math.max(10, endX - startX));
-        const spiralPhase = time * 18;
+        const tangentAngle = Math.atan2((endY - startY) - Math.PI * peakZ * Math.cos(t * Math.PI), Math.max(10, endX - startX));
+        const spiralPhase = time * 22;
 
         ctx.fillStyle = 'rgba(0,0,0,0.38)';
         ctx.beginPath();
-        ctx.ellipse(bx, by + 10, 7, 3, 0, 0, Math.PI * 2);
+        ctx.ellipse(bx, by + 12, 7, 3, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
@@ -444,12 +542,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {activeCareer && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-mono font-black text-[11px] tabular-nums">
               <Zap className="w-3 h-3 fill-current" />
-              {crazers}
+              {formatCrazers(crazers, activeCareer.slotId)}
             </span>
           )}
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => {
+              audio.playClick();
+              setCodeFeedback(null);
+              setPromoCodeInput('');
+              const firstOccupied = listSaveSlots().find(s => !s.empty)?.slotId ?? 1;
+              setTargetCodeSlotId(activeCareer?.slotId ?? firstOccupied);
+              setShowCodeModal(true);
+            }}
+            className="min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-300 text-slate-950 text-xs font-black font-athletic shadow-lg transition"
+            title="Redeem Code"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>CODE</span>
+          </button>
+
           <button
             onClick={handleMusicToggle}
             className={`min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition ${
@@ -493,13 +607,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* Center Front-Office Console */}
       <div className="relative z-10 w-full max-w-2xl mx-auto my-auto py-5 flex flex-col items-center">
         {/* Clean Brand Title */}
-        <div className="flex items-center gap-3 mb-5">
-          <div className="drop-shadow-[0_6px_18px_rgba(245,158,11,0.3)]">
-            <CrazyLogo size={54} />
+        <div className="flex flex-col items-center gap-1.5 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="drop-shadow-[0_6px_18px_rgba(245,158,11,0.3)]">
+              <CrazyLogo size={54} />
+            </div>
+            <h1 className="text-4xl sm:text-6xl font-black italic tracking-tighter text-white font-athletic drop-shadow-[0_4px_0_#020617]">
+              CRAZY<span className="text-amber-400">FOOTBALL</span>
+            </h1>
           </div>
-          <h1 className="text-4xl sm:text-6xl font-black italic tracking-tighter text-white font-athletic drop-shadow-[0_4px_0_#020617]">
-            CRAZY<span className="text-amber-400">FOOTBALL</span>
-          </h1>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] sm:text-xs font-pixel px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/60 text-amber-300 font-bold tracking-widest shadow">
+              VERSION 1.0.0
+            </span>
+          </div>
         </div>
 
         {/* Active Save Slot Card */}
@@ -653,6 +774,126 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       {/* Subtle Bottom Spacing */}
       <div className="relative z-10 h-1" />
+
+      {/* Secret Code Redemption Modal */}
+      {showCodeModal && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-slate-900 border-2 border-emerald-500/60 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-emerald-400" />
+                <h2 className="text-lg font-black font-athletic text-white tracking-wide">ENTER CODE</h2>
+              </div>
+              <button
+                onClick={() => {
+                  audio.playClick();
+                  setShowCodeModal(false);
+                }}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const chosenSlot = activeCareer?.slotId ?? targetCodeSlotId;
+                const res = redeemSecretCode(promoCodeInput, chosenSlot);
+                if (res.ok) {
+                  audio.playSelect();
+                  setCodeFeedback({ ok: true, text: res.message });
+                  onCodeRedeemed?.();
+                } else {
+                  audio.playClick();
+                  setCodeFeedback({ ok: false, text: res.message });
+                }
+              }}
+              className="space-y-3"
+            >
+              {activeCareer ? (
+                <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-bold font-athletic text-amber-300">
+                  TARGET SAVE SLOT: #{activeCareer.slotId}
+                </div>
+              ) : (() => {
+                const occupiedSlots = listSaveSlots().filter(s => !s.empty);
+                if (occupiedSlots.length === 0) {
+                  return (
+                    <div className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                      Start a New Career in a Save Slot first before entering a code.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-pixel text-slate-400">SELECT TARGET SLOT</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {occupiedSlots.map(s => (
+                        <button
+                          key={s.slotId}
+                          type="button"
+                          onClick={() => {
+                            audio.playClick();
+                            setTargetCodeSlotId(s.slotId);
+                          }}
+                          className={`min-h-[36px] rounded-lg text-xs font-black font-athletic border transition ${
+                            targetCodeSlotId === s.slotId
+                              ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                          }`}
+                        >
+                          SLOT {s.slotId} · {s.teamAbbr}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <input
+                type="text"
+                autoFocus
+                value={promoCodeInput}
+                onChange={(e) => setPromoCodeInput(e.target.value)}
+                placeholder="Type code..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border-2 border-slate-700 focus:border-emerald-400 text-white font-mono text-sm focus:outline-none"
+              />
+
+              {codeFeedback && (
+                <div
+                  className={`px-3 py-2 rounded-lg border text-xs font-bold font-athletic flex items-center gap-2 ${
+                    codeFeedback.ok
+                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                      : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
+                  }`}
+                >
+                  {codeFeedback.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                  <span>{codeFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setShowCodeModal(false);
+                  }}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold font-athletic"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black font-athletic shadow-lg"
+                >
+                  REDEEM
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

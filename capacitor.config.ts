@@ -11,7 +11,15 @@ const config: CapacitorConfig = {
     allowMixedContent: true
   },
   ios: {
-    contentInset: 'always'
+    contentInset: 'never',
+    preferredContentMode: 'mobile'
+  },
+  plugins: {
+    StatusBar: {
+      overlaysWebView: true,
+      style: 'DARK',
+      backgroundColor: '#050811'
+    }
   }
 };
 

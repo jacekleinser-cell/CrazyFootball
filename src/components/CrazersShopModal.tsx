@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CareerSaveData, Player, Position, Team } from '../types';
 import { calculateOverall, calculateQbMaxThrowYards, generatePlayer } from '../data/teams';
-import { formatPlayerName, formatMoney } from '../utils/storage';
+import { formatPlayerName, formatMoney, formatCrazers } from '../utils/storage';
 import { audio } from '../utils/audio';
 import {
   Zap,
@@ -19,8 +19,7 @@ import {
   Building2,
   Unlock,
   Flame,
-  LayoutGrid,
-  RefreshCw
+  LayoutGrid
 } from 'lucide-react';
 
 interface CrazersShopModalProps {
@@ -133,7 +132,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     if (star.contractSalary > capSpace) {
       audio.playClick();
       setNotice({
-        text: `Not enough Salary Cap Space! This ${star.position} needs $${star.contractSalary}M Cap Space ($${capSpace.toFixed(1)}M open). Grab +$15M Cap Relief below!`,
+        text: `Not enough Salary Cap Space! This ${star.position} needs $${star.contractSalary}M Cap Space ($${capSpace.toFixed(1)}M open). Release or trade contracts in Roster Studio first!`,
         type: 'error'
       });
       return;
@@ -169,7 +168,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
 
     if (!purchased) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
 
@@ -239,7 +238,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -283,7 +282,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -310,7 +309,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -333,7 +332,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -341,26 +340,6 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
       text: healedCount > 0
         ? `Cleared ${healedCount} injury(s) & restored team health +6% morale!`
         : `Roster recovery complete! Every player gained +6% morale!`,
-      type: 'success'
-    });
-  };
-
-  const handleCapRelief = () => {
-    if (!requireCareer() || !userTeam) return;
-    const cost = 130;
-    const nextCap = userTeam.salaryCap + 15;
-    const ok = runTeamPurchase(cost, (team) => ({
-      ...team,
-      salaryCap: team.salaryCap + 15
-    }));
-    if (!ok) {
-      audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
-      return;
-    }
-    audio.playSelect();
-    setNotice({
-      text: `Expanded ${userTeam.name} Salary Cap by +$15M! New Cap: $${nextCap}M!`,
       type: 'success'
     });
   };
@@ -374,7 +353,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -398,7 +377,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -428,7 +407,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -449,7 +428,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -480,7 +459,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -509,7 +488,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }));
     if (!ok) {
       audio.playClick();
-      setNotice({ text: `Need ${cost} Crazers (you have ${crazers}).`, type: 'error' });
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
       return;
     }
     audio.playSelect();
@@ -519,80 +498,55 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     });
   };
 
-  const handleRestructureCap = () => {
-    if (!userTeam) return;
-    runTeamPurchase(0, (team) => {
-      const payroll = team.roster.reduce((sum, p) => sum + p.contractSalary, 0);
-      const targetCap = Math.max(team.salaryCap || 300, Math.ceil(payroll + 35));
-      return {
-        ...team,
-        salaryCap: targetCap
-      };
-    });
-    audio.playSelect();
-    setNotice({
-      text: `Cap Restructured! Modernized salary cap to provide +$35.0M room for franchise moves.`,
-      type: 'success'
-    });
-  };
-
   const showSection = (sec: Exclude<ShopCategory, 'ALL'>) => category === 'ALL' || category === sec;
 
   const TABS: { id: ShopCategory; label: string; icon: React.ReactNode }[] = [
-    { id: 'ALL', label: 'ALL', icon: <LayoutGrid className="w-4 h-4 shrink-0" /> },
-    { id: 'PLAYERS', label: 'PLAYERS', icon: <Users className="w-4 h-4 shrink-0" /> },
-    { id: 'UPGRADES', label: 'UPGRADES', icon: <Zap className="w-4 h-4 shrink-0" /> },
-    { id: 'FRANCHISE', label: 'FRANCHISE', icon: <Building2 className="w-4 h-4 shrink-0" /> },
-    { id: 'GEAR', label: 'GEAR', icon: <Sparkles className="w-4 h-4 shrink-0" /> }
+    { id: 'ALL', label: 'ALL', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+    { id: 'PLAYERS', label: 'PLAYERS', icon: <UserPlus className="w-3.5 h-3.5" /> },
+    { id: 'UPGRADES', label: 'UPGRADES', icon: <TrendingUp className="w-3.5 h-3.5" /> },
+    { id: 'FRANCHISE', label: 'FRANCHISE', icon: <Building2 className="w-3.5 h-3.5" /> },
+    { id: 'GEAR', label: 'GEAR', icon: <Sparkles className="w-3.5 h-3.5" /> }
   ];
 
   return (
-    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-50">
-      <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-4xl w-full h-[90vh] max-h-[860px] shadow-2xl flex flex-col overflow-hidden">
-        {/* Pinned Header */}
-        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-700 bg-slate-900/95 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-amber-400 shrink-0" />
+    <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-50">
+      <div className="bg-slate-900 border-2 border-amber-500/40 rounded-2xl max-w-4xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden">
+        {/* Pinned Top Title & Wallet Row */}
+        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-lg shrink-0">
+              <ShoppingBag className="w-6 h-6" />
+            </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-black font-athletic text-white">CRAZERS EXCHANGE SHOP</h2>
-                {userTeam && (
-                  <span className="px-2 py-0.5 rounded-md bg-sky-500 border border-sky-300 text-slate-950 font-mono font-black text-[11px]">
-                    SLOT #{careerData.slotId} · {userTeam.abbreviation}
-                  </span>
-                )}
-              </div>
-              <div className="text-xs text-slate-300">
-                Upgrades deliver live to {userTeam ? `${userTeam.city} ${userTeam.name} (Slot #${careerData.slotId})` : 'this Save Slot'}
-              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-athletic text-white tracking-wide">
+                CRAZERS EXCHANGE SHOP
+              </h2>
+              <p className="text-xs text-slate-400">
+                Active Franchise Slot #{careerData?.slotId} · Salary Cap Locked at $300M
+              </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {userTeam && (
-              <div className="flex items-center gap-1.5">
-                <div className="px-3 py-1.5 rounded-xl bg-slate-800 border-2 border-slate-600 text-xs font-mono font-bold text-slate-100 tabular-nums">
-                  Cap: <strong className={capSpace >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{formatMoney(capSpace)}</strong>
-                </div>
-                {capSpace < 0 && (
-                  <button
-                    onClick={handleRestructureCap}
-                    className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] font-athletic flex items-center gap-1 shadow"
-                    title="Rebalance payroll cap to modern NFL $300M tier (+35M room)"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>RESTORE CAP (+35M)</span>
-                  </button>
-                )}
+              <div className={`px-3 py-1.5 rounded-xl border-2 text-xs font-mono font-bold tabular-nums flex items-center gap-1.5 shadow-sm ${
+                capSpace >= 0
+                  ? 'bg-slate-850 border-slate-700 text-slate-200'
+                  : 'bg-rose-950/80 border-rose-500/80 text-rose-200'
+              }`}>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider">Cap Space</span>
+                <strong className={capSpace >= 0 ? 'text-emerald-400 font-black' : 'text-rose-400 font-black'}>
+                  {formatMoney(capSpace)}
+                </strong>
               </div>
             )}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 border-2 border-amber-300 text-xs font-mono font-black text-slate-950">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 border-2 border-amber-300 text-xs font-mono font-black text-slate-950 shadow-sm">
               <Zap className="w-4 h-4 fill-current shrink-0" />
-              <span>{crazers} CRAZERS</span>
+              <span>{formatCrazers(crazers, careerData?.slotId)} CRAZERS</span>
             </div>
             <button
               onClick={() => { audio.playClick(); onClose(); }}
-              className="min-h-[42px] px-3.5 flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-500 text-white text-xs font-black font-athletic"
+              className="min-h-[42px] px-3.5 flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-900 border-2 border-slate-500 text-white text-xs font-black font-athletic cursor-pointer transition shadow-sm"
               aria-label="Close Shop"
             >
               <X className="w-4 h-4" />
@@ -601,16 +555,16 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
           </div>
         </div>
 
-        {/* Pinned Category Filter Tabs */}
-        <div className="shrink-0 px-4 sm:px-5 py-2.5 border-b border-slate-800/80 bg-slate-950/40 flex items-center gap-2 overflow-x-auto">
+        {/* Pinned Category Filter Tabs with Zero-Clipping Guard */}
+        <div className="shrink-0 px-4 sm:px-5 py-3 border-b border-slate-800/80 bg-slate-950/40 flex items-center gap-2 overflow-x-auto scrollbar-none">
           {TABS.map(tab => (
             <button
               key={tab.id}
               onClick={() => { audio.playClick(); setCategory(tab.id); }}
-              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-black font-athletic tracking-wider border-2 transition whitespace-nowrap shrink-0 flex items-center gap-2 ${
+              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-black font-athletic tracking-wider border-2 transition whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer ${
                 category === tab.id
-                  ? 'bg-amber-400 border-amber-300 text-slate-950 shadow-md'
-                  : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-500'
+                  ? 'bg-amber-400 border-amber-300 text-slate-950 shadow-md scale-100'
+                  : 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-500'
               }`}
             >
               {tab.icon}
@@ -902,25 +856,6 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
 
           {showSection('FRANCHISE') && (
             <>
-              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/35 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
-                    <DollarSign className="w-4 h-4" />
-                    <span>+$15M SALARY CAP RELIEF</span>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Permanently raise your club's Salary Cap by +$15M to fit more stars &amp; legends.
-                  </p>
-                </div>
-                <button
-                  disabled={crazers < 130}
-                  onClick={handleCapRelief}
-                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>BUY FOR 130 CRAZERS</span>
-                </button>
-              </div>
 
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
                 <div>

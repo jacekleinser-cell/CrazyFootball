@@ -1,11 +1,21 @@
-import React, { useState } from 'react';
-import { ChampionshipHistory, HallOfFameEntry, LeagueAward, Player, Team, TeamStanding } from '../types';
-import { computeSeasonAwards } from '../franchise/simulation';
+import React, { useMemo, useState } from 'react';
+import {
+  ChampionshipHistory,
+  HallOfFameEntry,
+  LeagueAward,
+  LeagueAwardCategory,
+  Player,
+  Team,
+  TeamStanding
+} from '../types';
+import { computeAwardRaces } from '../franchise/simulation';
 import { INITIAL_HALL_OF_FAME, isPlayerHofEligible } from '../data/hallOfFame';
 import { PlayerPortrait } from './PlayerPortrait';
 import { audio } from '../utils/audio';
 import { formatPlayerName } from '../utils/storage';
-import { ArrowLeft, Award, Trophy, Shield, Star } from 'lucide-react';
+import { ArrowLeft, Award, Trophy, Shield, Star, Search, Crown } from 'lucide-react';
+
+export type RecordsTab = 'AWARDS' | 'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY';
 
 interface RecordsViewProps {
   teams: Team[];
@@ -15,10 +25,21 @@ interface RecordsViewProps {
   history?: ChampionshipHistory[];
   awards?: LeagueAward[];
   userTeamId?: string;
-  initialTab?: 'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY';
+  initialTab?: RecordsTab;
   onInductPlayer?: (player: Player, team: Team) => void;
   onBack: () => void;
 }
+
+const HOF_POS_FILTERS = [
+  { id: 'ALL', label: 'ALL LEGENDS' },
+  { id: 'QB', label: 'QB' },
+  { id: 'RB', label: 'RB' },
+  { id: 'REC', label: 'WR / TE' },
+  { id: 'OL', label: 'OL' },
+  { id: 'FRONT7', label: 'DL / LB' },
+  { id: 'DB', label: 'CB / S' },
+  { id: 'ST', label: 'K / P' }
+] as const;
 
 export const RecordsView: React.FC<RecordsViewProps> = ({
   teams,
@@ -32,11 +53,46 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   onInductPlayer,
   onBack
 }) => {
-  const [activeTab, setActiveTab] = useState<'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY'>(initialTab);
+  const [activeTab, setActiveTab] = useState<RecordsTab>(initialTab);
   const [category, setCategory] = useState<'PASSING' | 'RUSHING' | 'RECEIVING' | 'DEFENSE' | 'KICKING'>('PASSING');
+  const [selectedAwardCat, setSelectedAwardCat] = useState<LeagueAwardCategory>('MVP');
+  const [hofFilter, setHofFilter] = useState<string>('ALL');
+  const [hofSearch, setHofSearch] = useState('');
 
-  const teamMap = new Map(teams.map(t => [t.id, t]));
+  const teamMap = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams]);
   const userTeam = userTeamId ? teamMap.get(userTeamId) : undefined;
+
+  // Merge existing franchise Hall of Fame with the expanded 38+ legend database so older saves also show every Canton legend
+  const combinedHallOfFame = useMemo(() => {
+    const byId = new Map<string, HallOfFameEntry>();
+    for (const entry of hallOfFame) {
+      byId.set(entry.id, entry);
+    }
+    for (const legend of INITIAL_HALL_OF_FAME) {
+      if (!byId.has(legend.id)) {
+        byId.set(legend.id, legend);
+      }
+    }
+    return Array.from(byId.values());
+  }, [hallOfFame]);
+
+  const filteredHof = useMemo(() => {
+    const q = hofSearch.trim().toLowerCase();
+    return combinedHallOfFame.filter(entry => {
+      if (q && !entry.playerName.toLowerCase().includes(q) && !entry.teamName.toLowerCase().includes(q) && !entry.teamAbbr.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (hofFilter === 'ALL') return true;
+      if (hofFilter === 'QB') return entry.position === 'QB';
+      if (hofFilter === 'RB') return entry.position === 'RB';
+      if (hofFilter === 'REC') return entry.position === 'WR' || entry.position === 'TE';
+      if (hofFilter === 'OL') return ['OL', 'LT', 'LG', 'C', 'RG', 'RT'].includes(entry.position);
+      if (hofFilter === 'FRONT7') return ['DE', 'DT', 'LB'].includes(entry.position);
+      if (hofFilter === 'DB') return entry.position === 'CB' || entry.position === 'S';
+      if (hofFilter === 'ST') return entry.position === 'K' || entry.position === 'P';
+      return true;
+    });
+  }, [combinedHallOfFame, hofFilter, hofSearch]);
 
   const allPlayers: { player: Player; team: Team }[] = [];
   for (const team of teams) {
@@ -102,13 +158,15 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
     }
   };
 
-  const liveAwardRace = computeSeasonAwards(teams, standings || {}, season);
-  const hasAnySeasonStats = allPlayers.some(
-    p => p.player.seasonStats.games > 0 || p.player.seasonStats.passYards > 0 || p.player.seasonStats.rushYards > 0
+  const awardRaces = useMemo(
+    () => computeAwardRaces(teams, standings || {}, season),
+    [teams, standings, season]
   );
+  const activeRace = awardRaces.find(r => r.category === selectedAwardCat) || awardRaces[0];
+  const mvpLeader = awardRaces[0]?.candidates[0];
 
   const ranked = getRankedList().slice(0, 20);
-  const inductedKeys = new Set(hallOfFame.map(h => `${h.playerName.toLowerCase()}__${h.teamId}`));
+  const inductedKeys = new Set(combinedHallOfFame.map(h => `${h.playerName.toLowerCase()}__${h.teamId}`));
   const eligibleUserLegends = userTeam
     ? userTeam.roster.filter(
         p =>
@@ -135,11 +193,11 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             <div className="flex items-center gap-2">
               <Award className="w-5 h-5 text-amber-400" />
               <h1 className="text-xl sm:text-2xl font-black font-athletic text-white">
-                HALL OF FAME &amp; LEAGUE RECORDS
+                MVP RACES, HALL OF FAME &amp; RECORDS
               </h1>
             </div>
             <div className="text-xs text-slate-400">
-              All-time legends, Crazy Bowl history &amp; statistical leaders across 32 franchises
+              {combinedHallOfFame.length} Canton legends, 8 live award races &amp; statistical leaders across 32 teams
             </div>
           </div>
         </div>
@@ -148,9 +206,10 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
           {(
             [
+              { id: 'AWARDS', label: 'MVP & AWARDS' },
               { id: 'SEASON', label: 'SEASON LEADERS' },
               { id: 'CAREER', label: 'CAREER LEADERS' },
-              { id: 'HOF', label: 'HALL OF FAME' },
+              { id: 'HOF', label: `HALL OF FAME (${combinedHallOfFame.length})` },
               { id: 'DYNASTY', label: 'CHAMPIONS' }
             ] as const
           ).map(tab => (
@@ -160,7 +219,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 audio.playClick();
                 setActiveTab(tab.id);
               }}
-              className={`min-h-[38px] px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold font-athletic transition whitespace-nowrap ${
+              className={`min-h-[38px] px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold font-athletic transition whitespace-nowrap shrink-0 ${
                 activeTab === tab.id ? 'bg-amber-500 text-slate-950 shadow-md' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -170,9 +229,179 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         </div>
       </div>
 
+      {/* LIVE MVP & 8-CATEGORY AWARDS RACE TAB */}
+      {activeTab === 'AWARDS' && (
+        <div className="space-y-5">
+          {/* Category Selector Strip */}
+          <div className="flex flex-wrap items-center gap-2">
+            {awardRaces.map(race => {
+              const shortLabel =
+                race.category === 'COACH_OF_YEAR'
+                  ? 'COACH'
+                  : race.category === 'SPECIAL_TEAMS_POTY'
+                    ? 'SPECIAL TEAMS'
+                    : race.category;
+              const isSelected = activeRace?.category === race.category;
+              return (
+                <button
+                  key={race.category}
+                  onClick={() => {
+                    audio.playClick();
+                    setSelectedAwardCat(race.category);
+                  }}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-black font-athletic tracking-wide transition whitespace-nowrap shrink-0 ${
+                    isSelected
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg'
+                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-600 hover:text-white'
+                  }`}
+                >
+                  {shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Category Top-5 Race Card */}
+          {activeRace && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/75 border-2 border-amber-500/40 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-amber-400" />
+                    <h2 className="text-base sm:text-lg font-black font-athletic text-amber-300">
+                      SEASON {season} {activeRace.title} RACE
+                    </h2>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">{activeRace.subtitle}</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-amber-300 font-bold">
+                  TOP 5 CONTENDERS
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {activeRace.candidates.map((cand, idx) => {
+                  const topScore = Math.max(1, activeRace.candidates[0]?.score || 1);
+                  const pct = Math.max(12, Math.min(100, Math.round((cand.score / topScore) * 100)));
+                  return (
+                    <div
+                      key={`${activeRace.category}-${cand.id}`}
+                      className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                        idx === 0
+                          ? 'bg-gradient-to-r from-amber-500/15 via-slate-950 to-slate-950 border-amber-400/60'
+                          : 'bg-slate-950/85 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`min-w-[36px] h-9 px-2 rounded-lg flex items-center justify-center font-mono font-black text-sm shrink-0 ${
+                            idx === 0
+                              ? 'bg-amber-400 text-slate-950'
+                              : idx === 1
+                                ? 'bg-slate-300 text-slate-950'
+                                : idx === 2
+                                  ? 'bg-amber-700 text-white'
+                                  : 'bg-slate-900 text-slate-400 border border-slate-800'
+                          }`}
+                        >
+                          #{cand.rank}
+                        </span>
+
+                        {cand.portrait && !cand.isCoach ? (
+                          <PlayerPortrait
+                            portrait={cand.portrait}
+                            jerseyNumber={cand.jerseyNumber}
+                            teamColors={cand.teamColors}
+                            size={48}
+                            playerName={cand.name}
+                          />
+                        ) : (
+                          <div
+                            className="w-12 h-12 rounded-xl border border-slate-700 flex items-center justify-center font-pixel text-[10px] font-bold shrink-0"
+                            style={{ backgroundColor: cand.teamColors.primary, color: cand.teamColors.text }}
+                          >
+                            HC
+                          </div>
+                        )}
+
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-black text-sm sm:text-base text-white truncate">
+                              {cand.name}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono font-bold text-slate-300">
+                              {cand.position}
+                            </span>
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-athletic font-bold"
+                              style={{ backgroundColor: cand.teamColors.primary, color: cand.teamColors.text }}
+                            >
+                              {cand.teamAbbr} ({cand.teamRecord})
+                            </span>
+                          </div>
+                          <div className="text-xs font-mono text-slate-300 mt-0.5 truncate tabular-nums">
+                            {cand.statsSummary}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="sm:w-44 shrink-0 flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                          <span className="text-slate-400">RACE SCORE</span>
+                          <span className="font-bold text-amber-300">{cand.score.toFixed(1)}</span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                          <div
+                            className={`h-full rounded-full ${idx === 0 ? 'bg-amber-400' : 'bg-sky-500'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Quick Snapshot of All 8 Category Leaders */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {awardRaces.map(race => {
+              const leader = race.candidates[0];
+              if (!leader) return null;
+              return (
+                <button
+                  key={`snap-${race.category}`}
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setSelectedAwardCat(race.category);
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition ${
+                    activeRace?.category === race.category
+                      ? 'bg-amber-500/10 border-amber-400'
+                      : 'bg-slate-900/75 border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="text-[9px] font-pixel text-amber-400 truncate">
+                    {race.category.replace(/_/g, ' ')}
+                  </div>
+                  <div className="font-black text-sm text-white truncate mt-1">
+                    {leader.name} <span className="text-amber-300">({leader.teamAbbr})</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5 tabular-nums">
+                    {leader.statsSummary}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* HALL OF FAME TAB */}
       {activeTab === 'HOF' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {userTeam && eligibleUserLegends.length > 0 && onInductPlayer && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -191,7 +420,13 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                     className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <PlayerPortrait portrait={p.portrait} jerseyNumber={p.number} teamColors={userTeam.colors} size={40} />
+                      <PlayerPortrait
+                        portrait={p.portrait}
+                        jerseyNumber={p.number}
+                        teamColors={userTeam.colors}
+                        size={40}
+                        playerName={formatPlayerName(p)}
+                      />
                       <div className="min-w-0">
                         <div className="font-bold text-xs text-white truncate">
                           {formatPlayerName(p)}
@@ -216,9 +451,40 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             </div>
           )}
 
+          {/* HOF Position Filter Bar & Search */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+              {HOF_POS_FILTERS.map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => {
+                    audio.playClick();
+                    setHofFilter(f.id);
+                  }}
+                  className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold font-athletic transition whitespace-nowrap shrink-0 ${
+                    hofFilter === f.id ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={hofSearch}
+                onChange={e => setHofSearch(e.target.value)}
+                placeholder="Search legend or team..."
+                className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+          </div>
+
           {/* Bronze/Gold Plaques Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {hallOfFame.map(entry => (
+            {filteredHof.map(entry => (
               <div
                 key={entry.id}
                 className="p-4 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-900 to-slate-950 border-2 border-amber-500/45 shadow-xl flex flex-col justify-between gap-3"
@@ -229,7 +495,8 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       portrait={entry.portrait}
                       jerseyNumber={entry.jerseyNumber}
                       teamColors={entry.teamColors}
-                      size={52}
+                      size={56}
+                      playerName={entry.playerName}
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -279,35 +546,45 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
       {/* DYNASTY / CHAMPIONS TAB */}
       {activeTab === 'DYNASTY' && (
         <div className="space-y-5">
-          {hasAnySeasonStats && liveAwardRace.length > 0 && (
-            <div className="p-4 rounded-2xl bg-slate-900/75 border border-amber-500/35 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-pixel text-amber-400">
-                  <Star className="w-4 h-4" />
-                  <span>SEASON {season} LIVE MVP &amp; AWARDS RACE</span>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">Updated live across all 32 teams</span>
+          <div className="p-4 rounded-2xl bg-slate-900/75 border border-amber-500/35 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-pixel text-amber-400">
+                <Star className="w-4 h-4" />
+                <span>SEASON {season} LIVE AWARD FRONTRUNNERS (ALL 8 CATEGORIES)</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                {liveAwardRace.map((aw, idx) => (
+              <button
+                onClick={() => {
+                  audio.playClick();
+                  setActiveTab('AWARDS');
+                }}
+                className="text-[11px] font-bold text-amber-300 hover:text-amber-200"
+              >
+                Open Full Top-5 Race →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {awardRaces.map(race => {
+                const leader = race.candidates[0];
+                if (!leader) return null;
+                return (
                   <div
-                    key={`race-${aw.award}-${idx}`}
+                    key={`race-${race.category}`}
                     className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-1.5"
                   >
                     <div className="text-[9px] font-pixel text-amber-400">
-                      {aw.award.replace(/_/g, ' ')}
+                      {race.category.replace(/_/g, ' ')}
                     </div>
                     <div className="font-bold text-xs text-white truncate">
-                      {formatPlayerName({ name: aw.winnerName })} <span className="text-amber-300">({aw.winnerTeam})</span>
+                      {leader.name} <span className="text-amber-300">({leader.teamAbbr})</span>
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
-                      {aw.statsSummary}
+                      {leader.statsSummary}
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          )}
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
@@ -362,7 +639,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                   Season awards &amp; MVPs are archived at the end of every season.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
                   {[...awards].reverse().map((aw, idx) => (
                     <div
                       key={`${aw.season}-${aw.award}-${idx}`}
@@ -389,27 +666,27 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
       {/* SEASON / CAREER LEADERS TABS */}
       {(activeTab === 'SEASON' || activeTab === 'CAREER') && (
         <>
-          {activeTab === 'SEASON' && hasAnySeasonStats && liveAwardRace[0] && (
+          {activeTab === 'SEASON' && mvpLeader && (
             <div className="p-3.5 rounded-xl bg-slate-900/80 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Star className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="text-xs truncate">
                   <span className="font-pixel text-[10px] text-amber-400 mr-2">MVP LEADER</span>
-                  <span className="font-bold text-white">{formatPlayerName({ name: liveAwardRace[0].winnerName })}</span>
-                  <span className="text-amber-300 ml-1">({liveAwardRace[0].winnerTeam})</span>
+                  <span className="font-bold text-white">{mvpLeader.name}</span>
+                  <span className="text-amber-300 ml-1">({mvpLeader.teamAbbr})</span>
                   <span className="text-slate-400 font-mono ml-2 hidden sm:inline">
-                    {liveAwardRace[0].statsSummary}
+                    {mvpLeader.statsSummary}
                   </span>
                 </div>
               </div>
               <button
                 onClick={() => {
                   audio.playClick();
-                  setActiveTab('DYNASTY');
+                  setActiveTab('AWARDS');
                 }}
                 className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 transition shrink-0"
               >
-                Full Awards Race →
+                Full MVP &amp; Awards Race →
               </button>
             </div>
           )}

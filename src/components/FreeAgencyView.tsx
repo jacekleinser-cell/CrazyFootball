@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Player, Team, Position, MAX_ROSTER_SIZE } from '../types';
 import { generatePlayer } from '../data/teams';
 import { audio } from '../utils/audio';
-import { formatPlayerName } from '../utils/storage';
+import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { ArrowLeft, DollarSign, UserPlus, Zap, Sparkles, Users } from 'lucide-react';
 
 interface FreeAgencyViewProps {
@@ -95,7 +95,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
     if (!onSpendCrazers(cost)) {
       audio.playClick();
       setNotice({
-        text: `Need ${cost} Crazers to sign ${formatPlayerName(player)} (you have ${crazers}).`,
+        text: `Need ${cost} Crazers to sign ${formatPlayerName(player)} (you have ${formatCrazers(crazers)}).`,
         type: 'error'
       });
       return;
@@ -164,7 +164,7 @@ export const FreeAgencyView: React.FC<FreeAgencyViewProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs">
             <Zap className="w-4 h-4 text-amber-400" />
-            <strong className="text-amber-200 font-mono">{crazers} CRAZERS</strong>
+            <strong className="text-amber-200 font-mono">{formatCrazers(crazers)} CRAZERS</strong>
           </div>
 
           <button

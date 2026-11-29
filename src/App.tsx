@@ -10,7 +10,7 @@ import { FreeAgencyView } from './components/FreeAgencyView';
 import { TradeView } from './components/TradeView';
 import { CoachingView } from './components/CoachingView';
 import { FacilitiesView } from './components/FacilitiesView';
-import { RecordsView } from './components/RecordsView';
+import { RecordsView, RecordsTab } from './components/RecordsView';
 import { RivalriesView } from './components/RivalriesView';
 import { CustomizationView } from './components/CustomizationView';
 import { PracticeMode } from './components/PracticeMode';
@@ -41,6 +41,8 @@ import {
   getCrazers,
   addCrazers,
   spendCrazers,
+  isUnlimitedCrazers,
+  formatCrazers,
   formatPlayerName
 } from './utils/storage';
 import { simulateWeek, updateStandingsWithMatch, recoverTeamInjuries, SimNewsEvent } from './franchise/simulation';
@@ -133,7 +135,18 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [crazers, setCrazers] = useState<number>(() => getCrazers(getActiveSlotId()));
   const [saveRefreshKey, setSaveRefreshKey] = useState(0);
-  const [recordsInitialTab, setRecordsInitialTab] = useState<'SEASON' | 'HOF'>('SEASON');
+  const [recordsInitialTab, setRecordsInitialTab] = useState<RecordsTab>('SEASON');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'GENERAL' | 'CONTROLS'>('GENERAL');
+  const newlyInjuredIdsRef = React.useRef<Set<string>>(new Set());
+
+  // Hide native mobile status bar / clock when wrapped in Capacitor (iOS IPA / Android APK)
+  useEffect(() => {
+    const sb = (window as any)?.Capacitor?.Plugins?.StatusBar;
+    if (sb) {
+      sb.setOverlaysWebView?.({ overlay: true }).catch?.(() => {});
+      sb.hide?.().catch?.(() => {});
+    }
+  }, []);
 
   // Keep per-slot active id & Crazers wallet strictly synced whenever the active slot changes
   useEffect(() => {
@@ -162,7 +175,8 @@ export default function App() {
       saveCareer(updated);
       return updated;
     });
-    showToast(`+${amount} Crazers (${reason})! Balance: ${next}`);
+    const unlimited = isUnlimitedCrazers(slotId);
+    showToast(unlimited ? `+${amount} Crazers (${reason})! Balance: UNLIMITED` : `+${amount} Crazers (${reason})! Balance: ${next}`);
   };
 
   const handleSpendCrazers = (cost: number): boolean => {
@@ -400,6 +414,7 @@ export default function App() {
       saveCareer(updatedCareer);
     }
 
+    newlyInjuredIdsRef.current.clear();
     setCurrentView('LIVE_GAME');
   };
 
@@ -540,7 +555,12 @@ export default function App() {
     const totalEarnedCrazers = matchCrazers + (activeMatch.scheduleMatchRef.week === 22 && userWon ? 300 : 0);
     const nextCrazersBalance = addCrazers(totalEarnedCrazers, careerData.slotId);
     setCrazers(nextCrazersBalance);
-    showToast(`+${totalEarnedCrazers} Crazers (${rewardLabel})! Balance: ${nextCrazersBalance}`);
+    const unlimitedBal = isUnlimitedCrazers(careerData.slotId);
+    showToast(
+      unlimitedBal
+        ? `+${totalEarnedCrazers} Crazers (${rewardLabel})! Balance: UNLIMITED`
+        : `+${totalEarnedCrazers} Crazers (${rewardLabel})! Balance: ${nextCrazersBalance}`
+    );
 
     // Sync live match player statistics & injury updates back into canonical careerData.teams
     const liveTeamSnapshots = new Map<string, Team>();
@@ -607,8 +627,9 @@ export default function App() {
     const simNews: SimNewsEvent[] = [];
     const uTeamRef = syncedTeams.find(t => t.id === careerData.userTeamId);
     if (uTeamRef) {
-      recoverTeamInjuries(uTeamRef, targetWeek, simNews);
+      recoverTeamInjuries(uTeamRef, targetWeek, simNews, newlyInjuredIdsRef.current);
     }
+    newlyInjuredIdsRef.current.clear();
 
     // Simulate all AI matches for this week (and catch up any skipped prior weeks) so all 32 teams accumulate stats
     for (let w = 1; w <= targetWeek; w++) {
@@ -683,6 +704,7 @@ export default function App() {
             >
               <CrazyLogo size={26} />
               <span>CRAZYFOOTBALL</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-pixel">v1.0.0</span>
             </button>
             {careerData && currentView !== 'MAIN_MENU' && (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300">
@@ -717,12 +739,12 @@ export default function App() {
                 title={`Open Slot #${careerData.slotId} Crazers Shop`}
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>Shop · {crazers}</span>
+                <span>Shop · {formatCrazers(crazers, careerData.slotId)}</span>
               </button>
             )}
 
             <button
-              onClick={() => { audio.playClick(); setShowSettings(true); }}
+              onClick={() => { audio.playClick(); setSettingsInitialTab('GENERAL'); setShowSettings(true); }}
               className="min-h-[38px] px-3 py-1.5 text-xs font-black text-slate-950 bg-amber-400 border-2 border-amber-300 rounded-lg hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 font-athletic shadow"
             >
               Settings
@@ -794,8 +816,18 @@ export default function App() {
             onOpenSaveSlots={() => setShowSaveSlots(true)}
             onQuickMatch={() => setShowQuickMatch(true)}
             onOpenGuide={() => setShowGuide(true)}
-            onSettings={() => setShowSettings(true)}
+            onSettings={() => { setSettingsInitialTab('GENERAL'); setShowSettings(true); }}
             onUpdateSettings={(updated) => setSettings(updated)}
+            onCodeRedeemed={() => {
+              const activeSlot = careerData?.slotId ?? getActiveSlotId();
+              setCrazers(getCrazers(activeSlot));
+              if (activeSlot) {
+                const refreshed = loadCareer(activeSlot);
+                if (refreshed) setCareerData(refreshed);
+              }
+              setSaveRefreshKey(k => k + 1);
+              showToast('Code redeemed! Balance upgraded.');
+            }}
           />
         )}
 
@@ -818,6 +850,7 @@ export default function App() {
                 const teamMap = new Map(careerData.teams.map(t => [t.id, t]));
                 const homeTeam = teamMap.get(matchInfo.homeTeamId)!;
                 const awayTeam = teamMap.get(matchInfo.awayTeamId)!;
+                newlyInjuredIdsRef.current.clear();
                 setActiveMatch({
                   homeTeam,
                   awayTeam,
@@ -931,6 +964,13 @@ export default function App() {
               }}
               showOnScreenControls={settings.onScreenControls}
               showPassGuide={settings.showPassGuide}
+              alternateFieldSides={settings.alternateFieldSides !== false}
+              gameSpeed={settings.gameSpeed}
+              controlLayout={settings.controlLayout}
+              onOpenControlsCustomizer={() => {
+                setSettingsInitialTab('CONTROLS');
+                setShowSettings(true);
+              }}
               onUpdateOnScreenControls={(enabled) => {
                 const next = { ...settings, onScreenControls: enabled };
                 saveSettings(next);
@@ -944,6 +984,7 @@ export default function App() {
                 setSettings(next);
               }}
               onPlayerInjured={(teamId, playerId, injuryType, weeks) => {
+                newlyInjuredIdsRef.current.add(playerId);
                 if (!careerData || activeMatch.isQuickMatch) return;
                 setCareerData(prev => {
                   if (!prev) return prev;
@@ -1239,6 +1280,14 @@ export default function App() {
               }
             }
           }}
+          onSlotUpdated={(slotId) => {
+            setSaveRefreshKey(k => k + 1);
+            if (careerData?.slotId === slotId) {
+              const reloaded = loadCareer(slotId);
+              if (reloaded) setCareerData(reloaded);
+              setCrazers(getCrazers(slotId));
+            }
+          }}
           onClose={() => {
             setShowSaveSlots(false);
             triggerFirstLaunchGuideIfNeeded();
@@ -1291,6 +1340,7 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           currentSettings={settings}
+          initialTab={settingsInitialTab}
           onUpdateSettings={(updated) => setSettings(updated)}
           onClose={() => setShowSettings(false)}
         />

@@ -1,7 +1,7 @@
 import React from 'react';
 import { CareerSaveData, Team, GameScheduleMatch } from '../types';
 import { audio } from '../utils/audio';
-import { formatPlayerName } from '../utils/storage';
+import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { calculateTeamRating } from '../franchise/simulation';
 import { describeMatchupRivalry, getRivalryKey } from '../data/rivalries';
 import {
@@ -31,7 +31,7 @@ interface FranchiseHubProps {
   onOpenTrading: () => void;
   onOpenCoaching: () => void;
   onOpenFacilities: () => void;
-  onOpenRecords: (tab?: 'SEASON' | 'HOF') => void;
+  onOpenRecords: (tab?: 'AWARDS' | 'SEASON' | 'HOF') => void;
   onOpenCustomization: () => void;
   onOpenCrazersShop: () => void;
   onOpenPractice?: () => void;
@@ -225,7 +225,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
             title="Open Crazers Shop"
           >
             <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-mono font-bold text-amber-300 tabular-nums">{crazers} CRAZERS</span>
+            <span className="font-mono font-bold text-amber-300 tabular-nums">{formatCrazers(crazers, careerData?.slotId)} CRAZERS</span>
           </button>
 
           <div className="retro-card min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs tabular-nums">
@@ -532,10 +532,10 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => { audio.playClick(); onOpenRecords('SEASON'); }}
+              onClick={() => { audio.playClick(); onOpenRecords('AWARDS'); }}
               className="w-full pt-1.5 text-left text-[11px] font-bold text-sky-400 hover:text-sky-300 transition"
             >
-              View Live MVP Race &amp; League Leaders →
+              View Live MVP &amp; Awards Race →
             </button>
           </div>
         </div>

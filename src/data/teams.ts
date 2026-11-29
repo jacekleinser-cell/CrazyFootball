@@ -344,11 +344,24 @@ export function generatePlayer(
   };
 }
 
+function balanceRosterSalaries(roster: Player[], maxPayroll = 250): Player[] {
+  const total = roster.reduce((sum, p) => sum + (p.contractSalary || 0), 0);
+  if (total > maxPayroll && total > 0) {
+    const ratio = maxPayroll / total;
+    return roster.map(p => ({
+      ...p,
+      contractSalary: Math.max(1.0, +(p.contractSalary * ratio).toFixed(1))
+    }));
+  }
+  return roster;
+}
+
 export function generateTeamRoster(teamId: string, teamTier: number): Player[] {
   const realSeeds: SeedRosterPlayer[] | undefined = NFL_TEAM_ROSTERS[teamId];
   if (realSeeds && realSeeds.length > 0) {
-    return realSeeds.map(seed => {
-      const target = Math.min(97, Math.max(66, teamTier + (seed.ratingOffset ?? 0)));
+    const maxCap = teamTier >= 94 ? 99 : 97;
+    const rawRoster = realSeeds.map(seed => {
+      const target = Math.min(maxCap, Math.max(66, teamTier + (seed.ratingOffset ?? 0)));
       return generatePlayer(seed.position, target, seed.lastName, {
         firstName: seed.firstName,
         number: seed.number,
@@ -356,8 +369,9 @@ export function generateTeamRoster(teamId: string, teamTier: number): Player[] {
         attributeOverrides: seed.attributeOverrides
       });
     });
+    return balanceRosterSalaries(rawRoster, 255);
   }
-  return generateStandardRoster(teamTier);
+  return balanceRosterSalaries(generateStandardRoster(teamTier), 255);
 }
 
 export function generateStandardRoster(teamTier: number): Player[] {
@@ -654,8 +668,8 @@ const NFL_TEAM_CONFIGS: SeedTeamConfig[] = [
     id: 'la', city: 'Los Angeles', name: 'Rams', abbreviation: 'LA', conference: 'NFC', division: 'WEST',
     stadiumName: 'SoFi Stadium',
     colors: { primary: '#003594', secondary: '#FFA300', accent: '#FFFFFF', helmet: '#003594', jersey: '#003594', pants: '#FFA300', socks: '#003594', text: '#FFFFFF' },
-    logoIcon: 'ram', fanApproval: 88, budget: 54, tier: 85,
-    hcName: 'Sean McVay', hcPerk: 'Play-Action Master: +5 PA Success', ocName: 'Mike LaFleur', dcName: 'Chris Shula', stName: 'Chase Blackburn',
+    logoIcon: 'ram', fanApproval: 98, budget: 68, tier: 96,
+    hcName: 'Sean McVay', hcPerk: 'Play-Action Genius: +8 Passing & Big Plays', ocName: 'Mike LaFleur', dcName: 'Chris Shula', stName: 'Chase Blackburn',
     stadiumType: 'MODERN_DOME'
   },
   {
@@ -695,15 +709,15 @@ export const INITIAL_TEAMS: Team[] = NFL_TEAM_CONFIGS.map((cfg, idx) => ({
   facilities: {
     stadium: cfg.tier >= 86 ? 5 : cfg.tier >= 81 ? 4 : 3,
     training: cfg.tier >= 85 ? 5 : cfg.tier >= 80 ? 4 : 3,
-    medical: cfg.tier >= 84 ? 4 : 3,
-    scouting: cfg.tier >= 83 ? 4 : 3,
+    medical: cfg.tier >= 94 ? 5 : cfg.tier >= 84 ? 4 : 3,
+    scouting: cfg.tier >= 94 ? 5 : cfg.tier >= 83 ? 4 : 3,
     headquarters: cfg.tier >= 85 ? 5 : 4,
   },
   coaches: [
     { id: `c-${cfg.id}-1`, name: cfg.hcName, role: 'HEAD_COACH', rating: cfg.tier >= 86 ? 5 : cfg.tier >= 80 ? 4 : 3, perk: cfg.hcPerk, salary: cfg.tier >= 86 ? 7.5 : 5.5 },
-    { id: `c-${cfg.id}-2`, name: cfg.ocName, role: 'OFFENSIVE_COORD', rating: cfg.tier >= 84 ? 4 : 3, perk: 'Scheme Synergy: +3 Passing & Run Timing', salary: 3.4 },
-    { id: `c-${cfg.id}-3`, name: cfg.dcName, role: 'DEFENSIVE_COORD', rating: cfg.tier >= 84 ? 4 : 3, perk: 'Swarm Coverage: +3 Tackling & Pass Defense', salary: 3.4 },
-    { id: `c-${cfg.id}-4`, name: cfg.stName, role: 'SPECIAL_TEAMS', rating: 3, perk: 'Precision Kicks: +3 FG & Punt Range', salary: 1.6 }
+    { id: `c-${cfg.id}-2`, name: cfg.ocName, role: 'OFFENSIVE_COORD', rating: cfg.tier >= 94 ? 5 : cfg.tier >= 84 ? 4 : 3, perk: 'Scheme Synergy: +3 Passing & Run Timing', salary: 3.4 },
+    { id: `c-${cfg.id}-3`, name: cfg.dcName, role: 'DEFENSIVE_COORD', rating: cfg.tier >= 94 ? 5 : cfg.tier >= 84 ? 4 : 3, perk: 'Swarm Coverage: +3 Tackling & Pass Defense', salary: 3.4 },
+    { id: `c-${cfg.id}-4`, name: cfg.stName, role: 'SPECIAL_TEAMS', rating: cfg.tier >= 94 ? 5 : 3, perk: 'Precision Kicks: +3 FG & Punt Range', salary: 1.6 }
   ],
   roster: generateTeamRoster(cfg.id, cfg.tier),
   draftPicks: Array.from({ length: 7 }, (_, rIdx) => ({

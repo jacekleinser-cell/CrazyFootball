@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Coach, Team } from '../types';
 import { audio } from '../utils/audio';
+import { formatCrazers } from '../utils/storage';
 import { ArrowLeft, Briefcase, Star, Zap, Pencil, Check } from 'lucide-react';
 
 interface CoachingViewProps {
@@ -57,7 +58,7 @@ export const CoachingView: React.FC<CoachingViewProps> = ({
     if (!onSpendCrazers(cost)) {
       audio.playClick();
       setNotice({
-        text: `Need ${cost} Crazers to hire ${newCoach.name} (you have ${crazers}).`,
+        text: `Need ${cost} Crazers to hire ${newCoach.name} (you have ${formatCrazers(crazers)}).`,
         type: 'error'
       });
       return;
@@ -97,7 +98,7 @@ export const CoachingView: React.FC<CoachingViewProps> = ({
 
         <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs">
           <Zap className="w-4 h-4 text-amber-400" />
-          <strong className="text-amber-200 font-mono">{crazers} CRAZERS</strong>
+          <strong className="text-amber-200 font-mono">{formatCrazers(crazers)} CRAZERS</strong>
         </div>
       </div>
 
@@ -207,7 +208,7 @@ export const CoachingView: React.FC<CoachingViewProps> = ({
                 <h3 className="text-lg font-bold font-athletic text-white">
                   AVAILABLE {replacingRole.replace('_', ' ')} CANDIDATES
                 </h3>
-                <div className="text-xs text-amber-300 font-mono">Balance: {crazers} Crazers</div>
+                <div className="text-xs text-amber-300 font-mono">Balance: {formatCrazers(crazers)} Crazers</div>
               </div>
               <button
                 onClick={() => setReplacingRole(null)}

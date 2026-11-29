@@ -101,8 +101,9 @@ echo ============================================================
 echo   SUCCESS! GitHub Actions is now building your APK ^& IPA!
 echo ============================================================
 echo  1. Open your GitHub repository: !ORIGIN_URL!
-echo  2. Click the "Actions" tab at the top.
-echo  3. Open the latest "Build CRAZYFOOTBALL APK & IPA" run.
-echo  4. Download CRAZYFOOTBALL-Android-APK (.apk) and CRAZYFOOTBALL-iOS-IPA (.ipa).
+echo  2. Click the "Releases" section on the right side.
+echo  3. Under v1.0.0, download your raw mobile files directly (NO .ZIP!):
+echo       - CRAZYFOOTBALL-Android.apk (direct Android APK)
+echo       - CRAZYFOOTBALL-iOS.ipa     (direct iOS IPA)
 echo ============================================================
 pause

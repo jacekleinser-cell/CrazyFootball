@@ -1,14 +1,15 @@
 import React, { useRef, useState } from 'react';
-import { listSaveSlots, loadCareer, deleteCareer, exportCareerToJson, importCareerFromJson } from '../utils/storage';
+import { listSaveSlots, loadCareer, deleteCareer, exportCareerToJson, importCareerFromJson, formatCrazers, redeemSecretCode } from '../utils/storage';
 import { CareerSaveData } from '../types';
 import { audio } from '../utils/audio';
-import { Play, Trash2, Download, Upload, X, Shield, CheckCircle2, AlertCircle, FileUp } from 'lucide-react';
+import { Play, Trash2, Download, Upload, X, Shield, CheckCircle2, AlertCircle, FileUp, KeyRound } from 'lucide-react';
 
 interface SaveSlotModalProps {
   activeSlotId?: number | null;
   onSelectSlot: (data: CareerSaveData) => void;
   onNewCareerInSlot: (slotId: number) => void;
   onSlotDeleted?: (slotId: number) => void;
+  onSlotUpdated?: (slotId: number) => void;
   onClose: () => void;
 }
 
@@ -17,12 +18,14 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
   onSelectSlot,
   onNewCareerInSlot,
   onSlotDeleted,
+  onSlotUpdated,
   onClose
 }) => {
   const [slots, setSlots] = useState(listSaveSlots());
   const [confirmDeleteSlotId, setConfirmDeleteSlotId] = useState<number | null>(null);
   const [uploadTargetSlotId, setUploadTargetSlotId] = useState<number | null>(null);
   const [slotNotice, setSlotNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const [codeDrawer, setCodeDrawer] = useState<{ slotId: number; input: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refreshSlots = () => {
@@ -55,18 +58,61 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
     showNotice(`Deleted Save Slot #${slotId}.`, true);
   };
 
-  const handleExport = (slotId: number) => {
+  const handleExport = async (slotId: number) => {
     audio.playClick();
     const jsonStr = exportCareerToJson(slotId);
     if (!jsonStr) return;
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `crazyfootball_slot_${slotId}_backup.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showNotice(`Downloaded backup file for Save Slot #${slotId}.`, true);
+
+    const fileName = `crazyfootball_slot_${slotId}_backup.json`;
+    const isTouchDevice = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+
+    if (isTouchDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        const file = new File([jsonStr], fileName, { type: 'application/json' });
+        if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `CrazyFootball Slot #${slotId} Backup`
+          });
+          showNotice(`Shared backup file for Save Slot #${slotId}.`, true);
+          return;
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showNotice(`Downloaded signed backup (.json) for Save Slot #${slotId}.`, true);
+    } catch {
+      showNotice(`Could not export backup file for Slot #${slotId}.`, false);
+    }
+  };
+
+  const handleRedeemSlotCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!codeDrawer) return;
+    const res = redeemSecretCode(codeDrawer.input, codeDrawer.slotId);
+    if (res.ok) {
+      audio.playSelect();
+      refreshSlots();
+      onSlotUpdated?.(codeDrawer.slotId);
+      setCodeDrawer(null);
+      showNotice(res.message, true);
+    } else {
+      audio.playClick();
+      showNotice(res.message, false);
+    }
   };
 
   const handleTriggerFileUpload = (slotId: number) => {
@@ -85,13 +131,14 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
 
     try {
       const content = await file.text();
-      const success = importCareerFromJson(targetSlot, content);
-      if (success) {
+      const res = importCareerFromJson(targetSlot, content);
+      if (res.ok) {
         audio.playSelect();
         refreshSlots();
-        showNotice(`Backup "${file.name}" uploaded directly into Slot #${targetSlot}!`, true);
+        onSlotUpdated?.(targetSlot);
+        showNotice(`Backup "${file.name}" verified & restored into Slot #${targetSlot}!`, true);
       } else {
-        showNotice('Invalid CrazyFootball backup file. Please choose a valid .json export.', false);
+        showNotice(res.error || 'Invalid or tampered CrazyFootball backup file.', false);
       }
     } catch {
       showNotice('Could not read selected backup file.', false);
@@ -220,7 +267,9 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
                         <span>·</span>
                         <span>HC {slot.coachName}</span>
                         <span>·</span>
-                        <span className="text-amber-300 font-mono font-bold">{slot.crazers ?? 400}⚡</span>
+                        <span className="text-amber-300 font-mono font-bold">
+                          {formatCrazers(slot.crazers ?? 400, slot.slotId)}⚡
+                        </span>
                         {Number(slot.championships) > 0 && (
                           <>
                             <span>·</span>
@@ -266,8 +315,19 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
                           <span>LOAD</span>
                         </button>
                         <button
+                          onClick={() => {
+                            audio.playClick();
+                            setCodeDrawer({ slotId: slot.slotId, input: '' });
+                          }}
+                          title={`Redeem code for Slot #${slot.slotId}`}
+                          className="px-2.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-300 font-black text-xs font-athletic flex items-center gap-1 transition"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>CODE</span>
+                        </button>
+                        <button
                           onClick={() => handleExport(slot.slotId)}
-                          title="Export Backup JSON"
+                          title="Download / Share Signed Backup (.json)"
                           className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -286,7 +346,7 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
                       </>
                     )
                   ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => {
                           audio.playSelect();
@@ -312,11 +372,48 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
           })}
         </div>
 
-        {/* Hidden native file input for one-tap device backup upload (no copy/paste) */}
+        {/* Per-Slot Secret Code Drawer */}
+        {codeDrawer && (
+          <form onSubmit={handleRedeemSlotCode} className="p-4 rounded-xl bg-slate-950 border-2 border-emerald-500/60 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-black font-athletic text-white">
+                  SLOT #{codeDrawer.slotId} · ENTER CODE
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCodeDrawer(null)}
+                className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                autoFocus
+                value={codeDrawer.input}
+                onChange={(e) => setCodeDrawer({ ...codeDrawer, input: e.target.value })}
+                placeholder="Enter code..."
+                className="flex-1 min-w-[180px] px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-emerald-400 text-white font-mono text-xs focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs font-athletic"
+              >
+                REDEEM
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Hidden native file input for device backup upload */}
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".json,application/json,text/plain"
           onChange={handleFileSelected}
           className="hidden"
         />
@@ -324,7 +421,7 @@ export const SaveSlotModal: React.FC<SaveSlotModalProps> = ({
         <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <FileUp className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Tap <strong className="text-slate-200">Upload File</strong> on an empty slot to restore a <code className="text-amber-300">.json</code> backup from your device.</span>
+            <span>Backups are tamper-protected. Use <strong className="text-slate-200">Download (.json)</strong> or <strong className="text-slate-200">Upload File</strong> to move or restore saves.</span>
           </div>
         </div>
       </div>

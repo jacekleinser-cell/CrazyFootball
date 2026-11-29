@@ -27,9 +27,13 @@ export function initializeStandings(teams: Team[]): Record<string, TeamStanding>
 export function generateSeasonSchedule(teams: Team[]): GameScheduleMatch[] {
   const matches: GameScheduleMatch[] = [];
   const totalWeeks = 18;
-  const teamMap = new Map(teams.map(t => [t.id, t]));
+  if (teams.length < 2) return matches;
 
-  // Group teams by division
+  // Group teams by division in deterministic sorted order
+  const divisionKeys = [
+    'AFC-EAST', 'AFC-NORTH', 'AFC-SOUTH', 'AFC-WEST',
+    'NFC-EAST', 'NFC-NORTH', 'NFC-SOUTH', 'NFC-WEST'
+  ];
   const divisions: Record<string, Team[]> = {};
   for (const team of teams) {
     const key = `${team.conference}-${team.division}`;
@@ -37,63 +41,100 @@ export function generateSeasonSchedule(teams: Team[]): GameScheduleMatch[] {
     divisions[key].push(team);
   }
 
-  // Pre-generate divisional matchups (6 games per team)
-  const divMatches: { home: string; away: string }[] = [];
-  for (const divKey in divisions) {
-    const divTeams = divisions[divKey];
-    for (let i = 0; i < divTeams.length; i++) {
-      for (let j = i + 1; j < divTeams.length; j++) {
-        divMatches.push({ home: divTeams[i].id, away: divTeams[j].id });
-        divMatches.push({ home: divTeams[j].id, away: divTeams[i].id });
-      }
-    }
-  }
+  const allDivKeysPresent =
+    teams.length === 32 &&
+    divisionKeys.every(k => divisions[k] && divisions[k].length === 4);
 
-  // Distribute matchups over 18 weeks
-  const teamIds = teams.map(t => t.id);
-  const matchupsPerTeam: Record<string, Set<string>> = {};
-  teamIds.forEach(id => (matchupsPerTeam[id] = new Set()));
+  const weeklyPairs: Record<number, { home: string; away: string }[]> = {};
+  for (let w = 1; w <= totalWeeks; w++) weeklyPairs[w] = [];
 
-  let matchIndex = 0;
-  for (let week = 1; week <= totalWeeks; week++) {
-    const availableThisWeek = new Set(teamIds);
-    const weekMatches: { home: string; away: string }[] = [];
+  if (allDivKeysPresent) {
+    // Rotate team order slightly so every new season / repair feels fresh while preserving uniqueness
+    const divGroups = divisionKeys.map(k => [...divisions[k]]);
 
-    // Prioritize divisional games on specific weeks (weeks 1-3 and 15-18)
-    if (week <= 3 || week >= 15) {
-      for (const m of divMatches) {
-        if (
-          availableThisWeek.has(m.home) &&
-          availableThisWeek.has(m.away) &&
-          !matchupsPerTeam[m.home].has(`${m.away}-w${week}`)
-        ) {
-          weekMatches.push(m);
-          availableThisWeek.delete(m.home);
-          availableThisWeek.delete(m.away);
-          matchupsPerTeam[m.home].add(m.away);
-          matchupsPerTeam[m.away].add(m.home);
+    // 1) Pure Divisional Matchups: Weeks 1, 2, 3 (first leg) and Weeks 16, 17, 18 (return leg)
+    // Circle-method rounds for 4 teams [0, 1, 2, 3]
+    const divRounds: [number, number][][] = [
+      [[0, 3], [1, 2]],
+      [[0, 2], [3, 1]],
+      [[0, 1], [2, 3]]
+    ];
+    const firstLegWeeks = [1, 2, 3];
+    const secondLegWeeks = [16, 17, 18];
+
+    for (let r = 0; r < 3; r++) {
+      const w1 = firstLegWeeks[r];
+      const w2 = secondLegWeeks[r];
+      for (let dIdx = 0; dIdx < divGroups.length; dIdx++) {
+        const divTeams = divGroups[dIdx];
+        for (const [iA, iB] of divRounds[r]) {
+          const flip = (dIdx + r) % 2 === 1;
+          const tHome = flip ? divTeams[iB].id : divTeams[iA].id;
+          const tAway = flip ? divTeams[iA].id : divTeams[iB].id;
+          weeklyPairs[w1].push({ home: tHome, away: tAway });
+          weeklyPairs[w2].push({ home: tAway, away: tHome });
         }
       }
     }
 
-    // Pair remaining teams for this week
-    const remaining = Array.from(availableThisWeek);
-    for (let i = 0; i < remaining.length; i += 2) {
-      if (i + 1 < remaining.length) {
-        const home = remaining[i];
-        const away = remaining[i + 1];
-        weekMatches.push({ home, away });
-        matchupsPerTeam[home].add(away);
-        matchupsPerTeam[away].add(home);
+    // 2) Non-Divisional Unique Matchups: Weeks 4..15 (12 weeks = 3 division-pair rounds x 4 team shifts)
+    // Each division pair produces 4 unique weeks of games; zero repeats across Weeks 4..15!
+    const interDivisionRounds: [number, number][][] = [
+      [[0, 1], [2, 3], [4, 5], [6, 7]], // Intra-conference East vs North, South vs West
+      [[0, 4], [1, 5], [2, 6], [3, 7]], // Cross-conference AFC vs NFC mirror
+      [[0, 6], [1, 7], [2, 4], [3, 5]]  // Cross-conference AFC vs NFC rotated
+    ];
+
+    let curWeek = 4;
+    for (let rIdx = 0; rIdx < interDivisionRounds.length; rIdx++) {
+      const divPairs = interDivisionRounds[rIdx];
+      for (let shift = 0; shift < 4; shift++) {
+        for (let pIdx = 0; pIdx < divPairs.length; pIdx++) {
+          const [dA, dB] = divPairs[pIdx];
+          const groupA = divGroups[dA];
+          const groupB = divGroups[dB];
+          for (let k = 0; k < 4; k++) {
+            const teamA = groupA[k];
+            const teamB = groupB[(k + shift) % 4];
+            const aHome = (curWeek + pIdx + k) % 2 === 0;
+            weeklyPairs[curWeek].push({
+              home: aHome ? teamA.id : teamB.id,
+              away: aHome ? teamB.id : teamA.id
+            });
+          }
+        }
+        curWeek++;
       }
     }
+  } else {
+    // Fallback for custom leagues: full Berger circle method across all teams
+    const ids = teams.map(t => t.id);
+    if (ids.length % 2 === 1) ids.push('BYE');
+    const n = ids.length;
+    const fixed = ids[0];
+    const rot = ids.slice(1);
+    for (let w = 1; w <= totalWeeks; w++) {
+      const line = [fixed, ...rot];
+      for (let i = 0; i < n / 2; i++) {
+        const a = line[i];
+        const b = line[n - 1 - i];
+        if (a !== 'BYE' && b !== 'BYE') {
+          const flip = (w + i) % 2 === 1;
+          weeklyPairs[w].push({ home: flip ? b : a, away: flip ? a : b });
+        }
+      }
+      rot.unshift(rot.pop()!);
+    }
+  }
 
-    for (const m of weekMatches) {
+  let matchIndex = 0;
+  for (let week = 1; week <= totalWeeks; week++) {
+    for (const pair of weeklyPairs[week]) {
       matches.push({
-        id: `m-w${week}-${m.home}-${m.away}-${matchIndex++}`,
+        id: `m-w${week}-${pair.home}-${pair.away}-${matchIndex++}`,
         week,
-        homeTeamId: m.home,
-        awayTeamId: m.away,
+        homeTeamId: pair.home,
+        awayTeamId: pair.away,
         isPlayed: false
       });
     }

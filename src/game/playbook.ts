@@ -778,5 +778,147 @@ export const PLAYBOOK: OffensivePlay[] = [
     routes: [],
     isQbBootleg: false,
     isRunInside: true
+  },
+
+  // === 69+: SIGNATURE & ELITE SPECIALTY PLAYS ===
+  {
+    id: 'play-hail-mary-pure',
+    name: 'Hail Mary',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'Classic all-out deep heave straight into the endzone.',
+    routes: [
+      { receiverIndex: 0, route: 'STREAK' },
+      { receiverIndex: 1, route: 'STREAK' },
+      { receiverIndex: 2, route: 'FADE' }
+    ]
+  },
+  {
+    id: 'play-four-stream',
+    name: 'Four Stream',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'Four vertical streams splitting every coverage lane deep.',
+    routes: [
+      { receiverIndex: 0, route: 'SEAM' },
+      { receiverIndex: 1, route: 'STREAK' },
+      { receiverIndex: 2, route: 'SEAM' }
+    ]
+  },
+  {
+    id: 'play-texas-angle',
+    name: 'Texas Angle',
+    type: 'PASS',
+    formation: 'SINGLEBACK',
+    description: 'Sharp outside stem breaking violently inside upfield on a Texas angle.',
+    routes: [
+      { receiverIndex: 0, route: 'TEXAS' },
+      { receiverIndex: 1, route: 'POST' },
+      { receiverIndex: 2, route: 'DRAG' }
+    ]
+  },
+  {
+    id: 'play-twin-texas',
+    name: 'Twin Texas Drive',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'Dual Texas angle cuts carving underneath deep safeties.',
+    routes: [
+      { receiverIndex: 0, route: 'TEXAS' },
+      { receiverIndex: 1, route: 'TEXAS' },
+      { receiverIndex: 2, route: 'CORNER' }
+    ]
+  },
+  {
+    id: 'play-philly-special',
+    name: 'Philly Special',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'Trick reverse pass leaving the tight end wide open in the flat.',
+    routes: [
+      { receiverIndex: 0, route: 'SLANT' },
+      { receiverIndex: 1, route: 'WHEEL' },
+      { receiverIndex: 2, route: 'CORNER' }
+    ],
+    isQbBootleg: true
+  },
+  {
+    id: 'play-flea-flicker',
+    name: 'Flea Flicker Bomb',
+    type: 'PASS',
+    formation: 'I_FORMATION',
+    description: 'Pitchback trick play pulling the secondary up before bombing deep.',
+    routes: [
+      { receiverIndex: 0, route: 'POST' },
+      { receiverIndex: 1, route: 'FADE' },
+      { receiverIndex: 2, route: 'SEAM' }
+    ]
+  },
+  {
+    id: 'play-spider-2-y',
+    name: 'Spider 2 Y Banana',
+    type: 'PASS',
+    formation: 'I_FORMATION',
+    description: 'Classic West Coast Y-corner and flat leak off play-action.',
+    routes: [
+      { receiverIndex: 0, route: 'POST' },
+      { receiverIndex: 1, route: 'DRAG' },
+      { receiverIndex: 2, route: 'FLAT' }
+    ]
+  },
+  {
+    id: 'play-double-sluggo',
+    name: 'Double Sluggo Deep',
+    type: 'PASS',
+    formation: 'SINGLEBACK',
+    description: 'Double slant-and-go vertical shots burning press corners.',
+    routes: [
+      { receiverIndex: 0, route: 'SEAM' },
+      { receiverIndex: 1, route: 'WHEEL' },
+      { receiverIndex: 2, route: 'POST' }
+    ]
+  },
+  {
+    id: 'play-mesh-rail',
+    name: 'Mesh Rail',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'Underneath mesh drags with a sideline rail wheel shot.',
+    routes: [
+      { receiverIndex: 0, route: 'DRAG' },
+      { receiverIndex: 1, route: 'WHEEL' },
+      { receiverIndex: 2, route: 'TEXAS' }
+    ]
+  },
+  {
+    id: 'play-jet-sweep-r',
+    name: 'Jet Sweep Right',
+    type: 'RUN',
+    formation: 'SHOTGUN',
+    description: 'High-speed perimeter jet motion bursting around the right edge.',
+    routes: [],
+    isRunLeft: false
+  },
+  {
+    id: 'play-jet-sweep-l',
+    name: 'Jet Sweep Left',
+    type: 'RUN',
+    formation: 'SHOTGUN',
+    description: 'Explosive top-sideline jet sweep turning the corner.',
+    routes: [],
+    isRunLeft: true
+  },
+  {
+    id: 'play-crazy-miracle',
+    name: 'Crazy Miracle (Always Works)',
+    type: 'PASS',
+    formation: 'SHOTGUN',
+    description: 'UNSTOPPABLE MIRACLE: Iron-wall protection, turbo separation, and guaranteed catch!',
+    routes: [
+      { receiverIndex: 0, route: 'TEXAS' },
+      { receiverIndex: 1, route: 'POST' },
+      { receiverIndex: 2, route: 'SEAM' }
+    ],
+    isAlwaysWorks: true
   }
 ];

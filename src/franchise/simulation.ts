@@ -105,18 +105,27 @@ export function simulateGame(
   return { homeScore, awayScore };
 }
 
-export function computeSeasonAwards(
+export function computeAwardRaces(
   teams: Team[],
   standings: Record<string, TeamStanding>,
-  season: number
-): import('../types').LeagueAward[] {
-  const allEntries = teams.flatMap(team =>
-    team.roster.map(player => ({ player, team, wins: standings[team.id]?.wins ?? 0 }))
-  );
+  _season = 1
+): import('../types').AwardRaceCategory[] {
+  const allEntries = teams.flatMap(team => {
+    const st = standings[team.id];
+    const wins = st?.wins ?? 0;
+    const losses = st?.losses ?? 0;
+    const ties = st?.ties ?? 0;
+    const teamRecord = `${wins}-${losses}${ties > 0 ? `-${ties}` : ''}`;
+    return team.roster.map(player => ({ player, team, wins, losses, st, teamRecord }));
+  });
+
+  const isOffPos = (pos: string) => ['QB', 'RB', 'WR', 'TE', 'OL', 'LT', 'LG', 'C', 'RG', 'RT'].includes(pos);
+  const isDefPos = (pos: string) => ['DE', 'LE', 'RE', 'DT', 'DT1', 'DT2', 'LB', 'CB', 'S'].includes(pos);
+  const isSpecPos = (pos: string) => pos === 'K' || pos === 'P';
 
   const offValue = (e: { player: Team['roster'][number]; wins: number }) => {
     const s = e.player.seasonStats;
-    return (
+    const statScore =
       s.passYards * 0.045 +
       s.passTds * 4.5 -
       s.interceptionsThrown * 3.2 +
@@ -125,107 +134,232 @@ export function computeSeasonAwards(
       s.recYards * 0.1 +
       s.recTds * 6 +
       s.receptions * 0.4 +
-      e.wins * 4
-    );
+      e.wins * 4.2;
+    return statScore + e.player.overall * 0.12;
   };
 
   const defValue = (e: { player: Team['roster'][number]; wins: number }) => {
     const s = e.player.seasonStats;
-    return (
-      s.tackles * 1.1 +
-      s.tacklesForLoss * 2.5 +
-      s.sacks * 5.5 +
-      s.interceptions * 7.5 +
+    const statScore =
+      s.tackles * 1.15 +
+      s.tacklesForLoss * 2.7 +
+      s.sacks * 5.8 +
+      s.interceptions * 7.8 +
       s.forcedFumbles * 4.5 +
-      s.defensiveTds * 10 +
-      e.wins * 2
-    );
+      s.defensiveTds * 11 +
+      e.wins * 2.2;
+    return statScore + e.player.overall * 0.12;
   };
 
-  const mvpPick = [...allEntries].sort((a, b) => offValue(b) - offValue(a))[0];
-  const opoyCandidates = allEntries.filter(e => !mvpPick || e.player.id !== mvpPick.player.id);
-  const opoyPick =
-    [...opoyCandidates].sort((a, b) => offValue(b) - offValue(a))[0] || mvpPick;
-
-  const defEntries = allEntries.filter(e =>
-    ['DE', 'LE', 'RE', 'DT', 'DT1', 'DT2', 'LB', 'CB', 'S'].includes(e.player.position)
-  );
-  const dpoyPick = [...defEntries].sort((a, b) => defValue(b) - defValue(a))[0];
-
-  const rookies = allEntries.filter(e => e.player.experience === 0);
-  const royPool = rookies.length > 0 ? rookies : allEntries.filter(e => e.player.age <= 23);
-  const royPick = [...royPool].sort(
-    (a, b) => Math.max(offValue(b), defValue(b)) - Math.max(offValue(a), defValue(a))
-  )[0];
-
-  const coachTeam = [...teams].sort((a, b) => {
-    const sa = standings[a.id];
-    const sb = standings[b.id];
-    const wDiff = (sb?.wins ?? 0) - (sa?.wins ?? 0);
-    if (wDiff !== 0) return wDiff;
-    return ((sb?.pointsFor ?? 0) - (sb?.pointsAgainst ?? 0)) - ((sa?.pointsFor ?? 0) - (sa?.pointsAgainst ?? 0));
-  })[0];
+  const specValue = (e: { player: Team['roster'][number]; wins: number }) => {
+    const s = e.player.seasonStats;
+    const fgAcc = s.fgAttempts > 0 ? s.fgMade / s.fgAttempts : 0.8;
+    const puntAvg = s.punts > 0 ? s.puntYards / s.punts : 40;
+    return (
+      s.fgMade * 4.8 -
+      (s.fgAttempts - s.fgMade) * 2.2 +
+      fgAcc * 18 +
+      s.punts * 1.1 +
+      (puntAvg - 35) * 0.9 +
+      e.wins * 1.5 +
+      e.player.overall * 0.15
+    );
+  };
 
   const summarizePlayer = (p: Team['roster'][number]) => {
     const s = p.seasonStats;
     if (p.position === 'QB') {
-      return `${s.passYards} Pass Yds · ${s.passTds} TD · ${s.interceptionsThrown} INT`;
+      return `${s.passYards.toLocaleString()} Yds · ${s.passTds} TD · ${s.interceptionsThrown} INT`;
     }
     if (p.position === 'RB') {
-      return `${s.rushYards} Rush Yds · ${s.rushTds} TD · ${s.receptions} Rec`;
+      return `${s.rushYards.toLocaleString()} Rush Yds · ${s.rushTds} TD · ${s.receptions} Rec`;
     }
     if (p.position === 'WR' || p.position === 'TE') {
-      return `${s.receptions} Rec · ${s.recYards} Yds · ${s.recTds} TD`;
+      return `${s.receptions} Rec · ${s.recYards.toLocaleString()} Yds · ${s.recTds} TD`;
     }
-    return `${s.tackles} Tkl · ${s.sacks} Sck · ${s.interceptions} INT`;
+    if (p.position === 'K') {
+      const pct = s.fgAttempts > 0 ? Math.round((s.fgMade / s.fgAttempts) * 100) : 0;
+      return `${s.fgMade}/${s.fgAttempts} FG (${pct}%) · ${p.overall} OVR`;
+    }
+    if (p.position === 'P') {
+      const avg = s.punts > 0 ? (s.puntYards / s.punts).toFixed(1) : '0.0';
+      return `${s.punts} Punts · ${avg} Yd Avg · ${p.overall} OVR`;
+    }
+    return `${s.tackles} Tkl · ${s.sacks} Sck · ${s.interceptions} INT · ${s.tacklesForLoss} TFL`;
   };
 
+  const toCandidates = (
+    items: (typeof allEntries[number] & { score: number })[]
+  ): import('../types').AwardCandidate[] =>
+    items.slice(0, 5).map((e, idx) => ({
+      rank: idx + 1,
+      id: e.player.id,
+      name: formatPlayerName(e.player),
+      position: e.player.position,
+      teamId: e.team.id,
+      teamAbbr: e.team.abbreviation,
+      teamName: `${e.team.city} ${e.team.name}`,
+      teamColors: e.team.colors,
+      teamRecord: e.teamRecord,
+      score: Math.round(e.score * 10) / 10,
+      statsSummary: summarizePlayer(e.player),
+      portrait: e.player.portrait,
+      jerseyNumber: e.player.number
+    }));
+
+  const mvpSorted = [...allEntries]
+    .map(e => ({ ...e, score: isDefPos(e.player.position) ? defValue(e) * 0.92 : offValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  const opoySorted = [...allEntries]
+    .filter(e => isOffPos(e.player.position))
+    .map(e => ({ ...e, score: offValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  const dpoySorted = [...allEntries]
+    .filter(e => isDefPos(e.player.position))
+    .map(e => ({ ...e, score: defValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  const offRookiesPool = allEntries.filter(
+    e => isOffPos(e.player.position) && (e.player.experience === 0 || e.player.age <= 22)
+  );
+  const oroySorted = (offRookiesPool.length > 0 ? offRookiesPool : allEntries.filter(e => isOffPos(e.player.position)))
+    .map(e => ({ ...e, score: offValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  const defRookiesPool = allEntries.filter(
+    e => isDefPos(e.player.position) && (e.player.experience === 0 || e.player.age <= 22)
+  );
+  const droySorted = (defRookiesPool.length > 0 ? defRookiesPool : allEntries.filter(e => isDefPos(e.player.position)))
+    .map(e => ({ ...e, score: defValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  // Comeback Player of the Year: experienced veterans (age >= 27 or exp >= 4) posting elite rebound numbers
+  const comebackPool = allEntries.filter(
+    e => e.player.experience >= 4 || e.player.age >= 27
+  );
+  const cpoySorted = (comebackPool.length > 0 ? comebackPool : allEntries)
+    .map(e => {
+      const base = isDefPos(e.player.position) ? defValue(e) : offValue(e);
+      const vetBonus = Math.min(18, Math.max(0, (e.player.age - 26) * 2.5));
+      return { ...e, score: base * 0.96 + vetBonus };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  // Special Teams Player of the Year (K & P)
+  const specPool = allEntries.filter(e => isSpecPos(e.player.position));
+  const specSorted = specPool
+    .map(e => ({ ...e, score: specValue(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  // Coach of the Year
+  const coachCandidates: import('../types').AwardCandidate[] = [...teams]
+    .map(team => {
+      const st = standings[team.id];
+      const wins = st?.wins ?? 0;
+      const losses = st?.losses ?? 0;
+      const ties = st?.ties ?? 0;
+      const diff = (st?.pointsFor ?? 0) - (st?.pointsAgainst ?? 0);
+      const hc = team.coaches.find(c => c.role === 'HEAD_COACH');
+      const hcRating = hc?.rating ?? 3;
+      const score = wins * 12 + ties * 5 + diff * 0.14 + hcRating * 2;
+      return {
+        team,
+        hcName: hc?.name || `${team.city} Head Coach`,
+        wins,
+        losses,
+        ties,
+        pf: st?.pointsFor ?? 0,
+        pa: st?.pointsAgainst ?? 0,
+        score
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((c, idx) => ({
+      rank: idx + 1,
+      id: `hc-${c.team.id}`,
+      name: c.hcName,
+      position: 'HC',
+      teamId: c.team.id,
+      teamAbbr: c.team.abbreviation,
+      teamName: `${c.team.city} ${c.team.name}`,
+      teamColors: c.team.colors,
+      teamRecord: `${c.wins}-${c.losses}${c.ties > 0 ? `-${c.ties}` : ''}`,
+      score: Math.round(c.score * 10) / 10,
+      statsSummary: `${c.wins}-${c.losses} Record · ${c.pf} PF / ${c.pa} PA (${c.pf - c.pa >= 0 ? '+' : ''}${c.pf - c.pa})`,
+      isCoach: true
+    }));
+
+  return [
+    {
+      category: 'MVP',
+      title: 'MOST VALUABLE PLAYER',
+      subtitle: 'Premier all-around impact & team success across all 32 teams',
+      candidates: toCandidates(mvpSorted)
+    },
+    {
+      category: 'OPOY',
+      title: 'OFFENSIVE PLAYER OF THE YEAR',
+      subtitle: 'Highest offensive production regardless of MVP balloting',
+      candidates: toCandidates(opoySorted)
+    },
+    {
+      category: 'DPOY',
+      title: 'DEFENSIVE PLAYER OF THE YEAR',
+      subtitle: 'Sacks, turnovers, tackles for loss & lockdown coverage',
+      candidates: toCandidates(dpoySorted)
+    },
+    {
+      category: 'OROY',
+      title: 'OFFENSIVE ROOKIE OF THE YEAR',
+      subtitle: 'Top first-year & rising offensive stars under age 23',
+      candidates: toCandidates(oroySorted)
+    },
+    {
+      category: 'DROY',
+      title: 'DEFENSIVE ROOKIE OF THE YEAR',
+      subtitle: 'Top young defensive playmakers making instant impact',
+      candidates: toCandidates(droySorted)
+    },
+    {
+      category: 'CPOY',
+      title: 'COMEBACK PLAYER OF THE YEAR',
+      subtitle: 'Veteran leaders delivering dominant late-career resurgence',
+      candidates: toCandidates(cpoySorted)
+    },
+    {
+      category: 'COACH_OF_YEAR',
+      title: 'COACH OF THE YEAR',
+      subtitle: 'Top sideline tacticians driving wins & point differential',
+      candidates: coachCandidates
+    },
+    {
+      category: 'SPECIAL_TEAMS_POTY',
+      title: 'SPECIAL TEAMS PLAYER OF THE YEAR',
+      subtitle: 'Clutch field goals, accuracy & field-flipping punting',
+      candidates: toCandidates(specSorted)
+    }
+  ];
+}
+
+export function computeSeasonAwards(
+  teams: Team[],
+  standings: Record<string, TeamStanding>,
+  season: number
+): import('../types').LeagueAward[] {
+  const races = computeAwardRaces(teams, standings, season);
   const awards: import('../types').LeagueAward[] = [];
-  if (mvpPick) {
+  for (const race of races) {
+    const winner = race.candidates[0];
+    if (!winner) continue;
     awards.push({
       season,
-      award: 'MVP',
-      winnerName: formatPlayerName(mvpPick.player),
-      winnerTeam: mvpPick.team.abbreviation,
-      statsSummary: summarizePlayer(mvpPick.player)
-    });
-  }
-  if (opoyPick) {
-    awards.push({
-      season,
-      award: 'OPOY',
-      winnerName: formatPlayerName(opoyPick.player),
-      winnerTeam: opoyPick.team.abbreviation,
-      statsSummary: summarizePlayer(opoyPick.player)
-    });
-  }
-  if (dpoyPick) {
-    awards.push({
-      season,
-      award: 'DPOY',
-      winnerName: formatPlayerName(dpoyPick.player),
-      winnerTeam: dpoyPick.team.abbreviation,
-      statsSummary: summarizePlayer(dpoyPick.player)
-    });
-  }
-  if (royPick) {
-    awards.push({
-      season,
-      award: 'ROOKIE_OF_YEAR',
-      winnerName: formatPlayerName(royPick.player),
-      winnerTeam: royPick.team.abbreviation,
-      statsSummary: summarizePlayer(royPick.player)
-    });
-  }
-  if (coachTeam) {
-    const hc = coachTeam.coaches.find(c => c.role === 'HEAD_COACH');
-    const st = standings[coachTeam.id];
-    awards.push({
-      season,
-      award: 'COACH_OF_YEAR',
-      winnerName: hc?.name || `${coachTeam.city} Coach`,
-      winnerTeam: coachTeam.abbreviation,
-      statsSummary: `${st?.wins ?? 0}-${st?.losses ?? 0} Record · ${st?.pointsFor ?? 0} PF`
+      award: race.category,
+      winnerName: winner.name,
+      winnerTeam: winner.teamAbbr,
+      statsSummary: winner.statsSummary
     });
   }
   return awards;
@@ -473,10 +607,14 @@ function distributeStats(
     if (Math.random() < 1.15 - staminaProt * 0.45) {
       const severityRoll = Math.random();
       const injuryTypes = severityRoll > 0.72
-        ? ['High Ankle Sprain', 'Hamstring Tear', 'MCL Sprain']
+        ? ['High Ankle Sprain', 'Hamstring Tear', 'MCL Sprain', 'AC Joint Sprain']
         : ['Ankle Sprain', 'Shoulder Stinger', 'Hamstring Strain', 'Turf Toe', 'Rib Bruise'];
-      const rawWeeks = severityRoll > 0.78 ? 3 : severityRoll > 0.42 ? 2 : 1;
-      const weeks = Math.max(1, medLevel >= 4 && rawWeeks > 1 ? rawWeeks - 1 : rawWeeks);
+      const rawWeeks =
+        severityRoll > 0.90 ? 5 :
+        severityRoll > 0.75 ? 4 :
+        severityRoll > 0.50 ? 3 :
+        severityRoll > 0.22 ? 2 : 1;
+      const weeks = Math.max(1, medLevel >= 5 && rawWeeks > 2 ? rawWeeks - 1 : rawWeeks);
       const type = injuryTypes[Math.floor(Math.random() * injuryTypes.length)];
       picked.injuryStatus = { type, weeksRemaining: weeks };
       newsFeed?.push({
@@ -489,13 +627,21 @@ function distributeStats(
   }
 }
 
-export function recoverTeamInjuries(team: Team, week = 1, newsFeed?: SimNewsEvent[]) {
+export function recoverTeamInjuries(
+  team: Team,
+  week = 1,
+  newsFeed?: SimNewsEvent[],
+  skipPlayerIds?: Set<string>
+) {
   const medLevel = team.facilities?.medical || 2;
-  const bonusHealChance = medLevel >= 4 ? 0.38 : medLevel === 3 ? 0.16 : 0;
+  const bonusHealChance = medLevel >= 5 ? 0.35 : medLevel >= 4 ? 0.22 : medLevel === 3 ? 0.1 : 0;
 
   team.roster.forEach(p => {
     if (p.injuryStatus) {
-      const recoveryStep = Math.random() < bonusHealChance ? 2 : 1;
+      if (skipPlayerIds && skipPlayerIds.has(p.id)) {
+        return;
+      }
+      const recoveryStep = p.injuryStatus.weeksRemaining > 1 && Math.random() < bonusHealChance ? 2 : 1;
       p.injuryStatus.weeksRemaining -= recoveryStep;
       if (p.injuryStatus.weeksRemaining <= 0) {
         const oldType = p.injuryStatus.type;

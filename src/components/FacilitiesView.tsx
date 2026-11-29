@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Team, FacilityLevels } from '../types';
 import { audio } from '../utils/audio';
+import { formatCrazers } from '../utils/storage';
 import { ArrowLeft, Building, DollarSign, Dumbbell, Stethoscope, Search, Home, Zap } from 'lucide-react';
 
 interface FacilitiesViewProps {
@@ -69,7 +70,7 @@ export const FacilitiesView: React.FC<FacilitiesViewProps> = ({
       if (!onSpendCrazers(crazersCost)) {
         audio.playClick();
         setNotice({
-          text: `Need ${crazersCost} Crazers (you have ${crazers}).`,
+          text: `Need ${crazersCost} Crazers (you have ${formatCrazers(crazers)}).`,
           type: 'error'
         });
         return;
@@ -154,7 +155,7 @@ export const FacilitiesView: React.FC<FacilitiesViewProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs">
             <Zap className="w-4 h-4 text-amber-400" />
-            <strong className="text-amber-200 font-mono">{crazers} CRAZERS</strong>
+            <strong className="text-amber-200 font-mono">{formatCrazers(crazers)} CRAZERS</strong>
           </div>
           <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs">
             <DollarSign className="w-4 h-4 text-emerald-400" />

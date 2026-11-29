@@ -1,22 +1,95 @@
-import React, { useState } from 'react';
-import { GameSettings, GameDifficulty } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  GameSettings,
+  GameDifficulty,
+  ControlLayoutConfig,
+  ControlLayoutMode,
+  OffenseButtonId,
+  DefenseButtonId,
+  ControlClusterOffset
+} from '../types';
 import { audio } from '../utils/audio';
-import { saveSettings } from '../utils/storage';
-import { Sliders, Gamepad2, X, Volume2, ChevronDown, ChevronUp, Target } from 'lucide-react';
+import {
+  DEFAULT_CONTROL_LAYOUT,
+  DEFAULT_OFFENSE_BUTTONS,
+  DEFAULT_DEFENSE_BUTTONS,
+  ERGONOMIC_OFFENSE_BUTTONS,
+  ERGONOMIC_DEFENSE_BUTTONS,
+  OVERLAY_OFFENSE_BUTTONS,
+  OVERLAY_DEFENSE_BUTTONS,
+  saveSettings
+} from '../utils/storage';
+import { Sliders, Gamepad2, X, Volume2, VolumeX, Target, RotateCcw, Gauge, Hand, Move, ArrowLeftRight, Shield } from 'lucide-react';
 
 interface SettingsModalProps {
   currentSettings: GameSettings;
+  initialTab?: 'GENERAL' | 'CONTROLS';
   onUpdateSettings: (settings: GameSettings) => void;
   onClose: () => void;
 }
 
+const OFFENSE_BUTTON_META: { id: OffenseButtonId; label: string; colorClass: string }[] = [
+  { id: 'STICK', label: 'STICK', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'WR1', label: '[1] WR1', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'WR2', label: '[2] WR2', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'TE', label: '[3] TE', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'PUMP', label: 'PUMP', colorClass: 'border-indigo-400 text-indigo-200' },
+  { id: 'QBRUN', label: 'QB RUN', colorClass: 'border-amber-400 text-amber-200' },
+  { id: 'TRAJ', label: 'TRAJ', colorClass: 'border-cyan-400 text-cyan-200' },
+  { id: 'HURDLE', label: 'HURDLE', colorClass: 'border-amber-300 text-amber-200' },
+  { id: 'JUKE_UP', label: 'JUKE ▲', colorClass: 'border-sky-400 text-sky-200' },
+  { id: 'JUKE_DN', label: 'JUKE ▼', colorClass: 'border-sky-400 text-sky-200' },
+  { id: 'SLIDE', label: 'SLIDE', colorClass: 'border-emerald-400 text-emerald-200' }
+];
+
+const DEFENSE_BUTTON_META: { id: DefenseButtonId; label: string; colorClass: string }[] = [
+  { id: 'STICK', label: 'STICK', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'SWITCH', label: 'SWITCH', colorClass: 'border-sky-400 text-sky-200' },
+  { id: 'PICK', label: 'PICK', colorClass: 'border-cyan-400 text-cyan-200' },
+  { id: 'SHED', label: 'SHED', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'HIT', label: 'HIT', colorClass: 'border-rose-400 text-rose-200' }
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   currentSettings,
+  initialTab = 'GENERAL',
   onUpdateSettings,
   onClose
 }) => {
   const [settings, setSettings] = useState<GameSettings>({ ...currentSettings });
-  const [showOddsDrawer, setShowOddsDrawer] = useState(false);
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CONTROLS'>(initialTab);
+  const [previewSide, setPreviewSide] = useState<'OFFENSE' | 'DEFENSE'>('OFFENSE');
+  const [draggingButton, setDraggingButton] = useState<{ side: 'OFFENSE' | 'DEFENSE'; id: OffenseButtonId | DefenseButtonId } | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setSettings({ ...currentSettings });
+  }, [currentSettings]);
+
+  const controlLayout: ControlLayoutConfig = {
+    ...DEFAULT_CONTROL_LAYOUT,
+    ...(settings.controlLayout || {}),
+    leftCluster: {
+      ...DEFAULT_CONTROL_LAYOUT.leftCluster,
+      ...(settings.controlLayout?.leftCluster || {})
+    },
+    rightCluster: {
+      ...DEFAULT_CONTROL_LAYOUT.rightCluster,
+      ...(settings.controlLayout?.rightCluster || {})
+    },
+    offenseButtons: {
+      ...DEFAULT_OFFENSE_BUTTONS,
+      ...(settings.controlLayout?.offenseButtons || {})
+    },
+    defenseButtons: {
+      ...DEFAULT_DEFENSE_BUTTONS,
+      ...(settings.controlLayout?.defenseButtons || {})
+    }
+  };
 
   const commitSettings = (next: GameSettings) => {
     setSettings(next);
@@ -25,58 +98,84 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     audio.setVolumes(next.soundVolume, next.musicVolume, next.crowdVolume);
   };
 
-  const handleVolumeChange = (type: 'sfx' | 'music' | 'crowd', val: number) => {
-    const updated = {
+  const updateControlLayout = (patch: Partial<ControlLayoutConfig>) => {
+    commitSettings({
       ...settings,
-      soundVolume: type === 'sfx' ? val : settings.soundVolume,
-      musicVolume: type === 'music' ? val : settings.musicVolume,
-      crowdVolume: type === 'crowd' ? val : settings.crowdVolume,
-    };
-    commitSettings(updated);
-    if (type === 'music' && val === 0 && audio.isMusicActive()) {
-      audio.stopMenuMusic();
-    }
+      controlLayout: {
+        ...controlLayout,
+        ...patch
+      }
+    });
   };
 
-  const applyAudioPreset = (preset: 'BALANCED' | 'SFX_ONLY' | 'MUTE') => {
-    let next: GameSettings;
-    if (preset === 'BALANCED') {
-      next = { ...settings, soundVolume: 65, musicVolume: 30, crowdVolume: 40 };
-      commitSettings(next);
-      audio.playSelect();
-    } else if (preset === 'SFX_ONLY') {
-      next = { ...settings, soundVolume: 65, musicVolume: 0, crowdVolume: 25 };
+  const isSoundEnabled = settings.soundVolume > 0 || settings.musicVolume > 0 || settings.crowdVolume > 0;
+
+  const handleToggleSound = () => {
+    if (isSoundEnabled) {
       if (audio.isMusicActive()) audio.stopMenuMusic();
-      commitSettings(next);
-      audio.playSelect();
+      commitSettings({ ...settings, soundVolume: 0, musicVolume: 0, crowdVolume: 0 });
     } else {
-      next = { ...settings, soundVolume: 0, musicVolume: 0, crowdVolume: 0 };
-      if (audio.isMusicActive()) audio.stopMenuMusic();
+      const next = { ...settings, soundVolume: 65, musicVolume: 30, crowdVolume: 40 };
       commitSettings(next);
+      audio.playSelect();
     }
-  };
-
-  const DIFFICULTY_ODDS_PRESETS: Record<string, { def: number; off: number; par: number }> = {
-    Rookie: { def: 75, off: 80, par: 90 },
-    Easy: { def: 75, off: 80, par: 90 },
-    Pro: { def: 100, off: 100, par: 100 },
-    Normal: { def: 100, off: 100, par: 100 },
-    'All-Star': { def: 115, off: 115, par: 105 },
-    Hard: { def: 115, off: 115, par: 105 },
-    Legend: { def: 130, off: 130, par: 115 },
-    Expert: { def: 130, off: 130, par: 115 }
   };
 
   const handleSelectDifficulty = (d: GameDifficulty) => {
     audio.playClick();
-    const preset = DIFFICULTY_ODDS_PRESETS[d] || { def: 100, off: 100, par: 100 };
     commitSettings({
       ...settings,
       difficulty: d,
-      cpuDefenseOdds: preset.def,
-      cpuOffenseOdds: preset.off,
-      leagueParityOdds: preset.par
+      cpuDefenseOdds: 100,
+      cpuOffenseOdds: 100,
+      leagueParityOdds: 100
     });
+  };
+
+  const handleSelectLayoutMode = (mode: ControlLayoutMode) => {
+    audio.playClick();
+    if (mode === 'ERGONOMIC_SPLIT') {
+      updateControlLayout({
+        mode,
+        offenseButtons: { ...ERGONOMIC_OFFENSE_BUTTONS },
+        defenseButtons: { ...ERGONOMIC_DEFENSE_BUTTONS }
+      });
+    } else if (mode === 'OVERLAY_CORNERS') {
+      updateControlLayout({
+        mode,
+        offenseButtons: { ...OVERLAY_OFFENSE_BUTTONS },
+        defenseButtons: { ...OVERLAY_DEFENSE_BUTTONS }
+      });
+    } else {
+      updateControlLayout({ mode });
+    }
+  };
+
+  const handlePreviewPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingButton || !previewRef.current) return;
+    const rect = previewRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const rawXPct = Math.round(Math.max(7, Math.min(93, ((e.clientX - rect.left) / rect.width) * 100)));
+    const yPct = Math.round(Math.max(12, Math.min(88, ((e.clientY - rect.top) / rect.height) * 100)));
+    const savedXPct = controlLayout.leftHanded ? 100 - rawXPct : rawXPct;
+
+    if (draggingButton.side === 'OFFENSE') {
+      updateControlLayout({
+        mode: 'CUSTOM',
+        offenseButtons: {
+          ...(controlLayout.offenseButtons || DEFAULT_OFFENSE_BUTTONS),
+          [draggingButton.id]: { xPct: savedXPct, yPct }
+        }
+      });
+    } else {
+      updateControlLayout({
+        mode: 'CUSTOM',
+        defenseButtons: {
+          ...(controlLayout.defenseButtons || DEFAULT_DEFENSE_BUTTONS),
+          [draggingButton.id]: { xPct: savedXPct, yPct }
+        }
+      });
+    }
   };
 
   const renderTogglePair = (
@@ -115,15 +214,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 
+  const activeOffenseMap: Record<OffenseButtonId, ControlClusterOffset> =
+    controlLayout.mode === 'ERGONOMIC_SPLIT'
+      ? { ...ERGONOMIC_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) }
+      : controlLayout.mode === 'OVERLAY_CORNERS'
+        ? { ...OVERLAY_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) }
+        : { ...DEFAULT_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) };
+
+  const activeDefenseMap: Record<DefenseButtonId, ControlClusterOffset> =
+    controlLayout.mode === 'ERGONOMIC_SPLIT'
+      ? { ...ERGONOMIC_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) }
+      : controlLayout.mode === 'OVERLAY_CORNERS'
+        ? { ...OVERLAY_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) }
+        : { ...DEFAULT_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) };
+
   return (
-    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col gap-5">
+    <div className="fixed inset-0 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-[70]">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <Sliders className="w-5 h-5 text-amber-400" />
             <div>
-              <h2 className="text-xl font-black font-athletic text-white">SETTINGS</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-black font-athletic text-white">SETTINGS</h2>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.0</span>
+              </div>
               <div className="text-[11px] text-slate-400">Changes apply &amp; save instantly</div>
             </div>
           </div>
@@ -139,315 +255,530 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Audio Presets & Sliders */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[10px] text-amber-400 font-pixel uppercase">AUDIO MIXER</div>
-            <button
-              type="button"
-              onClick={() => audio.playSelect()}
-              className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-amber-300 flex items-center gap-1.5"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>Test Sound</span>
-            </button>
-          </div>
-
-          {/* 1-Tap Mobile Audio Presets */}
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => applyAudioPreset('BALANCED')}
-              className="min-h-[44px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold font-athletic text-slate-200 transition"
-            >
-              BALANCED
-            </button>
-            <button
-              type="button"
-              onClick={() => applyAudioPreset('SFX_ONLY')}
-              className="min-h-[44px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold font-athletic text-sky-300 transition"
-            >
-              SFX ONLY
-            </button>
-            <button
-              type="button"
-              onClick={() => applyAudioPreset('MUTE')}
-              className="min-h-[44px] px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold font-athletic text-rose-300 transition"
-            >
-              MUTE ALL
-            </button>
-          </div>
-
-          <div className="space-y-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-            <div>
-              <div className="flex justify-between text-xs text-slate-300 mb-1.5">
-                <span>Game SFX (Tackles, Snaps, UI)</span>
-                <span className="font-mono font-bold text-amber-300 tabular-nums">{settings.soundVolume}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={settings.soundVolume}
-                onChange={e => handleVolumeChange('sfx', Number(e.target.value))}
-                className="w-full h-2 accent-amber-500 cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs text-slate-300 mb-1.5">
-                <span>Chill Menu Music</span>
-                <span className="font-mono font-bold text-amber-300 tabular-nums">{settings.musicVolume}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={settings.musicVolume}
-                onChange={e => handleVolumeChange('music', Number(e.target.value))}
-                className="w-full h-2 accent-amber-500 cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs text-slate-300 mb-1.5">
-                <span>Stadium Crowd Ambience</span>
-                <span className="font-mono font-bold text-amber-300 tabular-nums">{settings.crowdVolume}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={settings.crowdVolume}
-                onChange={e => handleVolumeChange('crowd', Number(e.target.value))}
-                className="w-full h-2 accent-amber-500 cursor-pointer"
-              />
-            </div>
-          </div>
+        {/* Settings Tab Switcher */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
+          <button
+            type="button"
+            onClick={() => {
+              audio.playClick();
+              setActiveTab('GENERAL');
+            }}
+            className={`min-h-[44px] rounded-lg text-xs font-black font-athletic flex items-center justify-center gap-2 transition ${
+              activeTab === 'GENERAL'
+                ? 'bg-amber-500 text-slate-950 shadow'
+                : 'text-slate-300 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <Volume2 className="w-4 h-4 shrink-0" />
+            <span>GENERAL &amp; AUDIO</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              audio.playClick();
+              setActiveTab('CONTROLS');
+            }}
+            className={`min-h-[44px] rounded-lg text-xs font-black font-athletic flex items-center justify-center gap-2 transition ${
+              activeTab === 'CONTROLS'
+                ? 'bg-amber-500 text-slate-950 shadow'
+                : 'text-slate-300 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <Gamepad2 className="w-4 h-4 shrink-0" />
+            <span>CONTROLS &amp; SPEED</span>
+          </button>
         </div>
 
-        {/* Gameplay & Mobile Rules */}
-        <div className="space-y-3 pt-3 border-t border-slate-800">
-          <div className="text-[10px] text-amber-400 font-pixel uppercase">GAMEPLAY &amp; RULES</div>
-
-          <div>
-            <label className="text-xs text-slate-300 block mb-1.5">Difficulty</label>
-            <div className="grid grid-cols-4 gap-2">
-              {(['Rookie', 'Pro', 'All-Star', 'Legend'] as GameDifficulty[]).map(d => {
-                const isSelected = settings.difficulty === d ||
-                  (d === 'Pro' && (settings.difficulty as string) === 'Normal') ||
-                  (d === 'Rookie' && (settings.difficulty as string) === 'Easy') ||
-                  (d === 'All-Star' && (settings.difficulty as string) === 'Hard') ||
-                  (d === 'Legend' && (settings.difficulty as string) === 'Expert');
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => handleSelectDifficulty(d)}
-                    className={`min-h-[44px] py-2 rounded-xl text-xs font-bold font-athletic transition ${
-                      isSelected
-                        ? 'bg-amber-500 text-slate-950 shadow-md font-black'
-                        : 'bg-slate-800 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {d}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-slate-300 block mb-1.5">Quarter Length</label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[1, 2, 3, 5].map(mins => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      commitSettings({ ...settings, quarterLength: mins });
-                    }}
-                    className={`min-h-[44px] rounded-xl text-xs font-bold font-mono transition ${
-                      settings.quarterLength === mins
-                        ? 'bg-amber-500 text-slate-950 font-black'
-                        : 'bg-slate-950 border border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {mins}m
-                  </button>
-                ))}
-              </div>
+        {activeTab === 'GENERAL' ? (
+          <>
+            {/* Single Master Sound Toggle */}
+            <div className="space-y-2.5">
+              <div className="text-[10px] text-amber-400 font-pixel uppercase">AUDIO</div>
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                className={`min-h-[54px] w-full px-4 py-3 rounded-xl border-2 flex items-center justify-between gap-3 transition shadow ${
+                  isSoundEnabled
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/70 text-emerald-200'
+                    : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/70 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  {isSoundEnabled ? (
+                    <Volume2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  ) : (
+                    <VolumeX className="w-5 h-5 text-rose-400 shrink-0" />
+                  )}
+                  <div className="text-left">
+                    <div className="text-sm font-black font-athletic text-white">Turn Sound On and Off</div>
+                    <div className="text-[11px] text-slate-300">
+                      {isSoundEnabled ? 'Game SFX, crowd ambience & music active' : 'All game audio muted'}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-lg font-black text-xs font-athletic ${
+                    isSoundEnabled ? 'bg-emerald-400 text-slate-950' : 'bg-rose-500 text-white'
+                  }`}
+                >
+                  {isSoundEnabled ? 'SOUND: ON' : 'SOUND: OFF'}
+                </span>
+              </button>
             </div>
 
-            <div>
-              <label className="text-xs text-slate-300 block mb-1.5">Weather Frequency</label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['Low', 'Normal', 'High'] as const).map(freq => (
-                  <button
-                    key={freq}
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      commitSettings({ ...settings, weatherFrequency: freq });
-                    }}
-                    className={`min-h-[44px] rounded-xl text-xs font-bold font-athletic transition ${
-                      settings.weatherFrequency === freq
-                        ? 'bg-amber-500 text-slate-950 font-black'
-                        : 'bg-slate-950 border border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {freq}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+            {/* Gameplay & Mobile Rules */}
+            <div className="space-y-3 pt-3 border-t border-slate-800">
+              <div className="text-[10px] text-amber-400 font-pixel uppercase">GAMEPLAY &amp; RULES</div>
 
-          {/* Toggle Rows */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Gamepad2 className="w-4 h-4 text-amber-400 shrink-0" />
               <div>
-                <div className="text-slate-200 font-bold">On-Screen Controls</div>
-                <div className="text-[11px] text-slate-400">
-                  Show quick-pass &amp; dive buttons on screen
+                <label className="text-xs text-slate-300 block mb-1.5">Difficulty</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['Rookie', 'Pro', 'All-Star', 'Legend'] as GameDifficulty[]).map(d => {
+                    const isSelected = settings.difficulty === d ||
+                      (d === 'Pro' && (settings.difficulty as string) === 'Normal') ||
+                      (d === 'Rookie' && (settings.difficulty as string) === 'Easy') ||
+                      (d === 'All-Star' && (settings.difficulty as string) === 'Hard') ||
+                      (d === 'Legend' && (settings.difficulty as string) === 'Expert');
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleSelectDifficulty(d)}
+                        className={`min-h-[44px] py-2 rounded-xl text-xs font-bold font-athletic transition ${
+                          isSelected
+                            ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+                            : 'bg-slate-800 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            </div>
-            {renderTogglePair(settings.onScreenControls, (val) =>
-              commitSettings({ ...settings, onScreenControls: val })
-            )}
-          </div>
 
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Target className="w-4 h-4 text-sky-400 shrink-0" />
-              <div>
-                <div className="text-slate-200 font-bold">Pass Aim Guide &amp; Arm Arc</div>
-                <div className="text-[11px] text-slate-400">
-                  Display throw trajectory dots &amp; QB throw limit arc
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-300 block mb-1.5">Quarter Length</label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[1, 2, 3, 5].map(mins => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          commitSettings({ ...settings, quarterLength: mins });
+                        }}
+                        className={`min-h-[44px] rounded-xl text-xs font-bold font-mono transition ${
+                          settings.quarterLength === mins
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : 'bg-slate-950 border border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-300 block mb-1.5">Weather Frequency</label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['Low', 'Normal', 'High'] as const).map(freq => (
+                      <button
+                        key={freq}
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          commitSettings({ ...settings, weatherFrequency: freq });
+                        }}
+                        className={`min-h-[44px] rounded-xl text-xs font-bold font-athletic transition ${
+                          settings.weatherFrequency === freq
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : 'bg-slate-950 border border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {freq}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Target className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <div className="text-slate-200 font-bold">Pass Aim Guide &amp; Arm Arc</div>
+                    <div className="text-[11px] text-slate-400">
+                      Display throw trajectory dots &amp; QB throw limit arc
+                    </div>
+                  </div>
+                </div>
+                {renderTogglePair(settings.showPassGuide !== false, (val) =>
+                  commitSettings({ ...settings, showPassGuide: val })
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ArrowLeftRight className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div>
+                    <div className="text-slate-200 font-bold">Two-Sided Field (Switch Sides)</div>
+                    <div className="text-[11px] text-slate-400">
+                      Flip driving direction on possession change (OFF = always Left → Right)
+                    </div>
+                  </div>
+                </div>
+                {renderTogglePair(settings.alternateFieldSides !== false, (val) =>
+                  commitSettings({ ...settings, alternateFieldSides: val })
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div>
+                  <div className="text-slate-200 font-bold">CRT Retro Scanline Filter</div>
+                  <div className="text-[11px] text-slate-400">Classic arcade television scanlines</div>
+                </div>
+                {renderTogglePair(settings.crtFilter, (val) =>
+                  commitSettings({ ...settings, crtFilter: val })
+                )}
+              </div>
             </div>
-            {renderTogglePair(settings.showPassGuide !== false, (val) =>
-              commitSettings({ ...settings, showPassGuide: val })
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-            <div>
-              <div className="text-slate-200 font-bold">CRT Retro Scanline Filter</div>
-              <div className="text-[11px] text-slate-400">Classic arcade television scanlines</div>
+          </>
+        ) : (
+          <div className="space-y-4">
+            {/* Game Pace / Speed */}
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] text-amber-400 font-pixel uppercase">
+                <Gauge className="w-3.5 h-3.5" />
+                <span>ON-FIELD GAME SPEED</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { val: 0.85, label: '0.85x Slow', sub: 'Extra reaction time' },
+                  { val: 1.0, label: '1.0x Sim', sub: 'Balanced pacing' },
+                  { val: 1.15, label: '1.15x Fast', sub: 'Arcade blitz' }
+                ].map(opt => {
+                  const selected = Math.abs((settings.gameSpeed ?? 1.0) - opt.val) < 0.03;
+                  return (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => {
+                        audio.playClick();
+                        commitSettings({ ...settings, gameSpeed: opt.val });
+                      }}
+                      className={`min-h-[52px] px-2.5 py-2 rounded-xl border text-center transition ${
+                        selected
+                          ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-md'
+                          : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="text-xs font-black font-athletic">{opt.label}</div>
+                      <div className={`text-[10px] ${selected ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            {renderTogglePair(settings.crtFilter, (val) =>
-              commitSettings({ ...settings, crtFilter: val })
-            )}
-          </div>
 
-          {/* Collapsible League Odds Drawer */}
-          <div className="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => {
-                audio.playClick();
-                setShowOddsDrawer(!showOddsDrawer);
-              }}
-              className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-200 hover:bg-slate-900 transition"
-            >
-              <span className="text-[10px] text-amber-400 font-pixel uppercase">
-                LEAGUE DIFFICULTY &amp; ODDS ({settings.cpuDefenseOdds ?? 100}% / {settings.cpuOffenseOdds ?? 100}%)
-              </span>
-              {showOddsDrawer ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-            </button>
+            {/* Control Placement Mode */}
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] text-amber-400 font-pixel uppercase">BUTTON PLACEMENT</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    commitSettings({
+                      ...settings,
+                      onScreenControls: true,
+                      controlLayout: { ...DEFAULT_CONTROL_LAYOUT }
+                    });
+                  }}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset Layout</span>
+                </button>
+              </div>
 
-            {showOddsDrawer && (
-              <div className="p-3.5 pt-1 space-y-3 border-t border-slate-800/80">
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      commitSettings({
-                        ...settings,
-                        cpuDefenseOdds: 100,
-                        cpuOffenseOdds: 100,
-                        leagueParityOdds: 100
-                      });
-                    }}
-                    className="min-h-[32px] text-[10px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition"
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {([
+                  { id: 'DOCK_OUTSIDE', label: 'Outside Field', sub: 'Clear Turf' },
+                  { id: 'ERGONOMIC_SPLIT', label: 'Ergonomic Split', sub: 'Thumb Reach' },
+                  { id: 'OVERLAY_CORNERS', label: 'Overlay Corners', sub: 'Arcade Edges' },
+                  { id: 'CUSTOM', label: 'Custom Drag', sub: 'Every Button' }
+                ] as { id: ControlLayoutMode; label: string; sub: string }[]).map(m => {
+                  const selected = controlLayout.mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleSelectLayoutMode(m.id)}
+                      className={`min-h-[52px] px-2 py-2 rounded-xl border text-center transition ${
+                        selected
+                          ? 'bg-emerald-500 border-emerald-300 text-slate-950 shadow'
+                          : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="text-xs font-black font-athletic">{m.label}</div>
+                      <div className={`text-[10px] ${selected ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
+                        {m.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Offense / Defense Preview Switcher */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setPreviewSide('OFFENSE');
+                  }}
+                  className={`min-h-[38px] rounded-lg text-xs font-black font-athletic flex items-center justify-center gap-1.5 transition ${
+                    previewSide === 'OFFENSE'
+                      ? 'bg-amber-400 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <span>OFFENSE BUTTONS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setPreviewSide('DEFENSE');
+                  }}
+                  className={`min-h-[38px] rounded-lg text-xs font-black font-athletic flex items-center justify-center gap-1.5 transition ${
+                    previewSide === 'DEFENSE'
+                      ? 'bg-sky-400 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>DEFENSE BUTTONS</span>
+                </button>
+              </div>
+
+              {/* Interactive Field Layout Preview */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Move className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                      {controlLayout.mode === 'DOCK_OUTSIDE'
+                        ? 'Turf stays clear — switch layout above or drag any button below'
+                        : `Drag any ${previewSide === 'OFFENSE' ? 'Offense' : 'Defense'} button directly where you want it`}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="rounded-xl overflow-hidden border-2 border-slate-700 bg-slate-950 select-none">
+                  <div
+                    ref={previewRef}
+                    onPointerMove={handlePreviewPointerMove}
+                    onPointerUp={() => setDraggingButton(null)}
+                    onPointerCancel={() => setDraggingButton(null)}
+                    className="relative w-full h-48 sm:h-52 bg-gradient-to-b from-emerald-900 via-emerald-800 to-emerald-900 overflow-hidden touch-none"
                   >
-                    Reset 100%
-                  </button>
-                </div>
+                    {/* Yard lines */}
+                    {[15, 30, 50, 70, 85].map(x => (
+                      <div
+                        key={x}
+                        style={{ left: `${x}%` }}
+                        className="absolute inset-y-0 w-px bg-white/25"
+                      />
+                    ))}
+                    <div className="absolute inset-y-0 left-0 w-3 bg-sky-900/70 border-r border-white/30" />
+                    <div className="absolute inset-y-0 right-0 w-3 bg-rose-900/70 border-l border-white/30" />
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <span className="text-[10px] font-pixel text-white/30 tracking-widest">
+                        {controlLayout.mode === 'DOCK_OUTSIDE'
+                          ? 'CLEAR TURF VIEW'
+                          : `DRAG ${previewSide} BUTTONS ANYWHERE`}
+                      </span>
+                    </div>
 
-                <div>
-                  <div className="flex justify-between text-xs text-slate-300 mb-1">
-                    <span>CPU Defense / Pass Rush Odds</span>
-                    <span className="font-mono font-bold text-amber-300 tabular-nums">{settings.cpuDefenseOdds ?? 100}%</span>
+                    {controlLayout.mode !== 'DOCK_OUTSIDE' && (
+                      previewSide === 'OFFENSE' ? (
+                        <>
+                          {OFFENSE_BUTTON_META.map(btn => {
+                            if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
+                            const pos = activeOffenseMap[btn.id] || DEFAULT_OFFENSE_BUTTONS[btn.id];
+                            const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
+                            return (
+                              <div
+                                key={btn.id}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  e.currentTarget.setPointerCapture(e.pointerId);
+                                  setDraggingButton({ side: 'OFFENSE', id: btn.id });
+                                }}
+                                style={{
+                                  left: `${dispX}%`,
+                                  top: `${pos.yPct}%`,
+                                  opacity: controlLayout.buttonOpacity,
+                                  transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                                }}
+                                className={`absolute cursor-grab active:cursor-grabbing ${
+                                  btn.id === 'STICK'
+                                    ? 'w-10 h-10 rounded-full flex items-center justify-center'
+                                    : 'px-2 py-1 rounded-lg'
+                                } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                              >
+                                {btn.label}
+                              </div>
+                            );
+                          })}
+                        </>
+                      ) : (
+                        <>
+                          {DEFENSE_BUTTON_META.map(btn => {
+                            if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
+                            const pos = activeDefenseMap[btn.id] || DEFAULT_DEFENSE_BUTTONS[btn.id];
+                            const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
+                            return (
+                              <div
+                                key={btn.id}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  e.currentTarget.setPointerCapture(e.pointerId);
+                                  setDraggingButton({ side: 'DEFENSE', id: btn.id });
+                                }}
+                                style={{
+                                  left: `${dispX}%`,
+                                  top: `${pos.yPct}%`,
+                                  opacity: controlLayout.buttonOpacity,
+                                  transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                                }}
+                                className={`absolute cursor-grab active:cursor-grabbing ${
+                                  btn.id === 'STICK'
+                                    ? 'w-10 h-10 rounded-full flex items-center justify-center'
+                                    : 'px-2 py-1 rounded-lg'
+                                } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                              >
+                                {btn.label}
+                              </div>
+                            );
+                          })}
+                        </>
+                      )
+                    )}
                   </div>
-                  <input
-                    type="range"
-                    min="60"
-                    max="140"
-                    step="5"
-                    value={settings.cpuDefenseOdds ?? 100}
-                    onChange={e => commitSettings({ ...settings, cpuDefenseOdds: Number(e.target.value) })}
-                    className="w-full h-2 accent-amber-500 cursor-pointer"
-                  />
-                </div>
 
-                <div>
-                  <div className="flex justify-between text-xs text-slate-300 mb-1">
-                    <span>CPU Offense Strength Odds</span>
-                    <span className="font-mono font-bold text-sky-300 tabular-nums">{settings.cpuOffenseOdds ?? 100}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="60"
-                    max="140"
-                    step="5"
-                    value={settings.cpuOffenseOdds ?? 100}
-                    onChange={e => commitSettings({ ...settings, cpuOffenseOdds: Number(e.target.value) })}
-                    className="w-full h-2 accent-sky-500 cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-xs text-slate-300 mb-1">
-                    <span>League Upset &amp; Sim Parity</span>
-                    <span className="font-mono font-bold text-emerald-300 tabular-nums">{settings.leagueParityOdds ?? 100}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="60"
-                    max="140"
-                    step="5"
-                    value={settings.leagueParityOdds ?? 100}
-                    onChange={e => commitSettings({ ...settings, leagueParityOdds: Number(e.target.value) })}
-                    className="w-full h-2 accent-emerald-500 cursor-pointer"
-                  />
+                  {controlLayout.mode === 'DOCK_OUTSIDE' && (
+                    <div
+                      className={`px-3 py-2 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2 ${
+                        controlLayout.leftHanded ? 'flex-row-reverse' : ''
+                      }`}
+                    >
+                      <div className="px-2.5 py-1 rounded bg-slate-900 border border-amber-400/70 text-amber-300 text-[10px] font-black font-athletic">
+                        {controlLayout.showThumbstick ? 'ANALOG STICK' : 'SWIPE MOVE'}
+                      </div>
+                      <div className="px-2.5 py-1 rounded bg-slate-900 border border-sky-400/70 text-sky-200 text-[10px] font-black font-athletic">
+                        {previewSide === 'OFFENSE'
+                          ? 'PASS [1][2][3] · PUMP · QB RUN · HURDLE · SLIDE'
+                          : 'SWITCH · PICK / LEAP · SHED · HIT-STICK'}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {/* Mobile Touch Controls Reference */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-400 space-y-1">
-          <div className="font-bold text-slate-200 uppercase font-pixel text-[9px] mb-1">MOBILE TOUCH CONTROLS</div>
-          <div><strong className="text-slate-300">Pull-Back Pass:</strong> Drag BACK anywhere to aim downfield &amp; lead receivers</div>
-          <div><strong className="text-slate-300">Run / Defend:</strong> Drag anywhere on turf with your thumb to steer</div>
-          <div><strong className="text-slate-300">Dive / Tackle:</strong> Swipe forward · <strong className="text-slate-300">Juke / Shed Block:</strong> Swipe up or down</div>
-        </div>
+            {/* Control Toggles */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Gamepad2 className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div>
+                    <div className="text-slate-200 font-bold">On-Screen Action Buttons</div>
+                    <div className="text-[11px] text-slate-400">Show quick pass, hurdle, slide &amp; defense buttons</div>
+                  </div>
+                </div>
+                {renderTogglePair(settings.onScreenControls, (val) =>
+                  commitSettings({ ...settings, onScreenControls: val })
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div>
+                  <div className="text-slate-200 font-bold">Virtual Analog Thumbstick</div>
+                  <div className="text-[11px] text-slate-400">Dedicated steering stick so your thumb never blocks players</div>
+                </div>
+                {renderTogglePair(controlLayout.showThumbstick, (val) =>
+                  updateControlLayout({ showThumbstick: val })
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Hand className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <div className="text-slate-200 font-bold">Left-Handed Flip</div>
+                    <div className="text-[11px] text-slate-400">Swap left steering/passing pad with right action pad</div>
+                  </div>
+                </div>
+                {renderTogglePair(controlLayout.leftHanded, (val) =>
+                  updateControlLayout({ leftHanded: val })
+                )}
+              </div>
+            </div>
+
+            {/* Button Scale & Opacity */}
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Button Size Scale</span>
+                  <span className="font-mono font-bold text-amber-300 tabular-nums">
+                    {Math.round(controlLayout.buttonScale * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.80"
+                  max="1.35"
+                  step="0.05"
+                  value={controlLayout.buttonScale}
+                  onChange={e => updateControlLayout({ buttonScale: Number(e.target.value) })}
+                  className="w-full h-2 accent-amber-500 cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs text-slate-300 mb-1">
+                  <span>Overlay Button Opacity</span>
+                  <span className="font-mono font-bold text-sky-300 tabular-nums">
+                    {Math.round(controlLayout.buttonOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.45"
+                  max="1.00"
+                  step="0.05"
+                  value={controlLayout.buttonOpacity}
+                  onChange={e => updateControlLayout({ buttonOpacity: Number(e.target.value) })}
+                  className="w-full h-2 accent-sky-500 cursor-pointer"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <button
           onClick={() => {
             audio.playSelect();
             onClose();
           }}
-          className="min-h-[48px] w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm font-athletic tracking-wide transition shadow-lg"
+          className="min-h-[48px] w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm font-athletic tracking-wide transition shadow-lg shrink-0"
         >
           DONE
         </button>
@@ -455,3 +786,4 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
+

@@ -3,9 +3,10 @@
   "short_name": "CRAZYFOOTBALL",
   "description": "CRAZYFOOTBALL — Build your team. Own the field. Become a legend.",
   "start_url": "/",
-  "display": "standalone",
-  "background_color": "#0b111e",
-  "theme_color": "#0b111e",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#050811",
+  "theme_color": "#050811",
   "orientation": "landscape-primary",
   "icons": [
     {

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Player, PlayerAttributes, Position, Team, MAX_ROSTER_SIZE } from '../types';
 import { ATTRIBUTE_META, calculateOverall, calculateQbMaxThrowYards } from '../data/teams';
 import { audio } from '../utils/audio';
-import { formatPlayerName } from '../utils/storage';
+import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import {
   ArrowLeft,
@@ -112,7 +112,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (crazers < cost) {
       audio.playError();
       setRosterNotice({
-        text: `Need ${cost} Crazers for Medical Rehab (you have ${crazers}).`,
+        text: `Need ${cost} Crazers for Medical Rehab (you have ${formatCrazers(crazers)}).`,
         type: 'error'
       });
       return;
@@ -293,7 +293,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (crazers < cost) {
       audio.playClick();
       setRosterNotice({
-        text: `Need ${cost} Crazers to level up ${label} (balance: ${crazers}).`,
+        text: `Need ${cost} Crazers to level up ${label} (balance: ${formatCrazers(crazers)}).`,
         type: 'error'
       });
       return;
@@ -380,7 +380,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (crazers < cost) {
       audio.playClick();
       setRosterNotice({
-        text: `Not enough Crazers! Need ${cost} Crazers (you have ${crazers}).`,
+        text: `Not enough Crazers! Need ${cost} Crazers (you have ${formatCrazers(crazers)}).`,
         type: 'error'
       });
       return;
@@ -556,6 +556,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     jerseyNumber={player.number}
                     teamColors={team.colors}
                     size={52}
+                    playerName={formatPlayerName(player)}
                   />
                   <div className="min-w-0">
                     <div className="font-bold text-white text-sm truncate group-hover:text-amber-300 transition">
@@ -676,7 +677,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 border-2 border-amber-500/50 text-xs whitespace-nowrap">
             <Zap className="w-4 h-4 text-amber-400" />
-            <span className="text-amber-200 font-bold font-mono tabular-nums">{crazers} CRAZERS</span>
+            <span className="text-amber-200 font-bold font-mono tabular-nums">{formatCrazers(crazers)} CRAZERS</span>
           </div>
 
           <div className="retro-card flex items-center gap-3 px-4 py-2 rounded-xl text-xs whitespace-nowrap">
@@ -871,6 +872,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                       jerseyNumber={player.number}
                       teamColors={team.colors}
                       size={54}
+                      playerName={formatPlayerName(player)}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-white text-sm truncate">
@@ -959,6 +961,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                         jerseyNumber={player.number}
                         teamColors={team.colors}
                         size={42}
+                        playerName={formatPlayerName(player)}
                       />
                       <div>
                         <div className="font-bold text-white text-sm">
@@ -1050,6 +1053,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   jerseyNumber={selectedPlayer.number}
                   teamColors={team.colors}
                   size={76}
+                  playerName={formatPlayerName(selectedPlayer)}
                 />
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1189,7 +1193,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     <span>CRAZERS ATTRIBUTE LEVEL-UPS</span>
                   </div>
                   <div className="text-[11px] text-slate-300 mt-0.5">
-                    Balance: <strong className="text-amber-300 font-mono tabular-nums">{crazers} Crazers</strong> · Tap any stat below for +3 LVL ({SINGLE_ATTR_COST}⚡)
+                    Balance: <strong className="text-amber-300 font-mono tabular-nums">{formatCrazers(crazers)} Crazers</strong> · Tap any stat below for +3 LVL ({SINGLE_ATTR_COST}⚡)
                   </div>
                 </div>
 

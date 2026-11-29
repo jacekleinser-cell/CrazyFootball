@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DraftProspect, generateDraftClass, convertProspectToPlayer } from '../franchise/draft';
 import { Team, Player, TeamStanding, MAX_ROSTER_SIZE } from '../types';
 import { audio } from '../utils/audio';
-import { formatPlayerName } from '../utils/storage';
+import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import confetti from 'canvas-confetti';
 import { ArrowLeft, Sparkles, FastForward, Play, CheckCircle2, Lock, Coins, Zap, Eye, TrendingUp } from 'lucide-react';
@@ -154,7 +154,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
     if (!onSpendCrazers(SCOUT_COST)) {
       audio.playError();
       setNotice({
-        text: `Need ${SCOUT_COST}⚡ Crazers to unlock full combine scouting report (You have ${crazers}⚡).`,
+        text: `Need ${SCOUT_COST}⚡ Crazers to unlock full combine scouting report (You have ${formatCrazers(crazers)}⚡).`,
         type: 'error'
       });
       return;
@@ -183,7 +183,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
     if (!onSpendCrazers(cost)) {
       audio.playError();
       setNotice({
-        text: `Need ${cost}⚡ Crazers to acquire Pick #${currentSlot.overallPick} from ${onClockTeam.abbreviation} (Balance: ${crazers}⚡).`,
+        text: `Need ${cost}⚡ Crazers to acquire Pick #${currentSlot.overallPick} from ${onClockTeam.abbreviation} (Balance: ${formatCrazers(crazers)}⚡).`,
         type: 'error'
       });
       return;
@@ -217,7 +217,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
     if (!onSpendCrazers(ROOKIE_BOOST_COST)) {
       audio.playError();
       setNotice({
-        text: `Need ${ROOKIE_BOOST_COST}⚡ Crazers for Rookie Pro Mini-Camp Boost (Balance: ${crazers}⚡).`,
+        text: `Need ${ROOKIE_BOOST_COST}⚡ Crazers for Rookie Pro Mini-Camp Boost (Balance: ${formatCrazers(crazers)}⚡).`,
         type: 'error'
       });
       return;
@@ -526,7 +526,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/45 text-amber-300 font-mono font-black text-xs flex items-center gap-1.5 tabular-nums">
             <Zap className="w-4 h-4 text-amber-400" />
-            <span>{crazers}⚡</span>
+            <span>{formatCrazers(crazers)}⚡</span>
           </div>
           {remainingUserSlots.length > 0 && (
             <button
@@ -707,7 +707,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
               return (
                 <div key={r.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <PlayerPortrait portrait={r.portrait} jerseyNumber={r.number} teamColors={team.colors} size={42} />
+                    <PlayerPortrait
+                      portrait={r.portrait}
+                      jerseyNumber={r.number}
+                      teamColors={team.colors}
+                      size={42}
+                      playerName={formatPlayerName(r)}
+                    />
                     <div className="min-w-0">
                       <div className="font-bold text-xs text-white truncate">{formatPlayerName(r)}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{r.position} · {r.overall} OVR</div>

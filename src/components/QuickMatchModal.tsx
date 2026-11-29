@@ -25,7 +25,7 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
   const [homeTeamId, setHomeTeamId] = useState(INITIAL_TEAMS[0].id);
   const [awayTeamId, setAwayTeamId] = useState(INITIAL_TEAMS[1].id);
   const [difficulty, setDifficulty] = useState<GameDifficulty>('Pro');
-  const [quarterLength, setQuarterLength] = useState(2);
+  const [quarterLength, setQuarterLength] = useState(5);
   const [weather, setWeather] = useState<WeatherType>('CLEAR');
 
   const homeTeam = INITIAL_TEAMS.find(t => t.id === homeTeamId) || INITIAL_TEAMS[0];

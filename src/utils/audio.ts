@@ -835,7 +835,7 @@ class SoundSystem {
     this.playWarmBass(130.81, now + 0.74, 0.65, 0.32);
   }
 
-  // Heavy Pigskin Kick Boot
+  // Heavy Pigskin Kick Boot with crisp leather transient
   public playFieldGoalKick() {
     this.initContext();
     if (!this.ctx || !this.sfxGain || this.sfxVol <= 0) return;
@@ -844,29 +844,46 @@ class SoundSystem {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(165, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
-    gain.gain.setValueAtTime(0.68, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.19);
+    gain.gain.setValueAtTime(0.74, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.21);
+    osc.stop(now + 0.22);
+
+    if (this.noiseBuffer) {
+      const snap = this.ctx.createBufferSource();
+      snap.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(980, now);
+      bp.Q.setValueAtTime(1.5, now);
+      const sGain = this.ctx.createGain();
+      sGain.gain.setValueAtTime(0.42, now);
+      sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      snap.connect(bp);
+      bp.connect(sGain);
+      sGain.connect(this.sfxGain);
+      snap.start(now);
+      snap.stop(now + 0.06);
+    }
 
     if (this.pinkNoiseBuffer) {
       const thump = this.ctx.createBufferSource();
       thump.buffer = this.pinkNoiseBuffer;
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(550, now);
+      lp.frequency.setValueAtTime(580, now);
       const tGain = this.ctx.createGain();
-      tGain.gain.setValueAtTime(0.35, now);
-      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      tGain.gain.setValueAtTime(0.38, now);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
       thump.connect(lp);
       lp.connect(tGain);
       tGain.connect(this.sfxGain);
       thump.start(now);
-      thump.stop(now + 0.09);
+      thump.stop(now + 0.1);
     }
   }
 

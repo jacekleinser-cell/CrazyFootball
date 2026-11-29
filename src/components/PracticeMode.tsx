@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Player, Team, PlayerAttributes } from '../types';
 import { calculateOverall } from '../data/teams';
 import { audio } from '../utils/audio';
-import { formatPlayerName } from '../utils/storage';
+import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
 import confetti from 'canvas-confetti';
 import {
@@ -724,7 +724,13 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <PlayerPortrait portrait={trainee.portrait} jerseyNumber={trainee.number} teamColors={team.colors} size={46} />
+              <PlayerPortrait
+                portrait={trainee.portrait}
+                jerseyNumber={trainee.number}
+                teamColors={team.colors}
+                size={46}
+                playerName={formatPlayerName(trainee)}
+              />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-white text-sm">
@@ -813,7 +819,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           <div>Attempts: <strong className="font-pixel text-sm text-slate-300 ml-1">{attempts}</strong></div>
           <div className="flex items-center gap-1 text-amber-300 font-bold font-mono">
             <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>{crazers} (+{sessionCrazers}) CRAZERS</span>
+            <span>{formatCrazers(crazers, slotId)} (+{sessionCrazers}) CRAZERS</span>
           </div>
         </div>
 
