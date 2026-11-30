@@ -24,7 +24,7 @@ const ACTIVE_SLOT_KEY = 'crazyfootball_active_slot';
 const LEGACY_PREFIX = 'gridiron_legends_slot_';
 const LEGACY_SETTINGS_KEY = 'gridiron_legends_settings';
 const DEFAULT_CRAZERS = 400;
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.2';
 export const UNLIMITED_CRAZERS_AMOUNT = 999999999;
 export const FIXED_LEAGUE_SALARY_CAP = 300;
 
@@ -81,7 +81,7 @@ export const DEFAULT_DEFENSE_BUTTONS: Record<DefenseButtonId, ControlClusterOffs
 };
 
 export const DEFAULT_CONTROL_LAYOUT: ControlLayoutConfig = {
-  mode: 'DOCK_OUTSIDE',
+  mode: 'OVERLAY_CORNERS',
   buttonScale: 1.0,
   buttonOpacity: 0.96,
   leftHanded: false,

@@ -479,6 +479,7 @@ export class FootballGameEngine {
     timer: number;
   } | null = null;
   private livePlayPenalty: PenaltyInfo | null = null;
+  private secondaryLivePenalty: PenaltyInfo | null = null;
   private pendingPlayOutcome: {
     result: 'TACKLE' | 'TOUCHDOWN' | 'INCOMPLETE' | 'INTERCEPTION' | 'FIRST_DOWN';
     yardsGained: number;
@@ -559,8 +560,9 @@ export class FootballGameEngine {
   public readonly YARD_PX = 28;
   public readonly FIELD_WIDTH_YARDS = 120;
   public readonly FIELD_HEIGHT_PX = 396;
-  public readonly FIELD_TOP = 50;
-  public readonly FIELD_BOTTOM = 346;
+  // Field band now spans nearly the full canvas height so the field fills the whole screen
+  public readonly FIELD_TOP = 16;
+  public readonly FIELD_BOTTOM = 380;
 
   private boundPointerDown: (e: PointerEvent) => void;
   private boundPointerMove: (e: PointerEvent) => void;
@@ -2523,6 +2525,56 @@ export class FootballGameEngine {
     return PLAYBOOK[Math.floor(Math.random() * PLAYBOOK.length)];
   }
 
+  // --- Coaching Utility Triggers: Skip Defense / Skip Offense / Simulate Play ---
+
+  public skipDefensePlay(): boolean {
+    if (this.state.phase !== 'PRE_PLAY') return false;
+    audio.playClick();
+    this.state.lastPlayResultText = 'DEFENSE SKIPPED · DEFENSIVE CALL RESET';
+    this.setupEntities();
+    this.emitState();
+    return true;
+  }
+
+  public skipOffensePlay(): boolean {
+    if (this.state.phase !== 'PRE_PLAY') return false;
+    if (this.state.selectedPlay.id === 'special-fg' || this.state.selectedPlay.id === 'special-punt') return false;
+    audio.playClick();
+    this.state.selectedPlay = this.selectFreshOffensivePlay();
+    this.setupEntities();
+    this.state.lastPlayResultText = 'PLAY SKIPPED · SNAP WITH FRESH LOOK';
+    this.emitState();
+    return true;
+  }
+
+  public simulatePlay(): boolean {
+    if (this.state.phase !== 'PRE_PLAY') return false;
+    const usable = PLAYBOOK.filter(p => p.id !== 'special-fg' && p.id !== 'special-punt');
+    const play = usable[Math.floor(Math.random() * usable.length)] || PLAYBOOK[0];
+    audio.playSelect();
+    this.state.selectedPlay = play;
+    this.setupEntities();
+    this.state.lastPlayResultText = `SIMULATED · ${play.name.toUpperCase()}`;
+    this.emitState();
+    this.startPlay();
+    return true;
+  }
+
+  // User-directed ball return: when defending, allow the user to field & return a punt / kickoff
+  public triggerUserKickReturn(): boolean {
+    if (this.state.phase !== 'PLAY_ACTIVE') return false;
+    if (this.isUserOffense()) return false;
+    const ball = this.ball;
+    if (!ball.isAirborne || ball.isFieldGoal) return false;
+    if (!ball.isPunt && !ball.isKickoff) return false;
+
+    const kind = ball.isPunt ? 'PUNT' : 'KICKOFF';
+    const returnStartYard = Math.max(2, Math.min(82, Math.round(20 + Math.random() * 25)));
+    audio.playCatch();
+    this.setupLiveReturn(kind, returnStartYard);
+    return true;
+  }
+
   public startPlay(fromPointerDrag = false) {
     if (this.state.phase !== 'PRE_PLAY') return;
     if (this.replayPlayback?.active) {
@@ -4371,6 +4423,10 @@ export class FootballGameEngine {
   }
 
   private checkClockEnd(): boolean {
+    // Never end a quarter mid-play — let the live action resolve first (clock expires into the whistle)
+    if (this.state.phase === 'PLAY_ACTIVE' || this.state.phase === 'TACKLE') {
+      return false;
+    }
     if (this.state.timeRemaining > 0) return false;
 
     if (this.state.quarter === 2) {
@@ -5253,6 +5309,29 @@ export class FootballGameEngine {
           def.vy *= Math.pow(0.84, dtScale);
         }
         def.isBlocked = false;
+
+        // AUTO-ENGAGE: idle user-controlled defenders automatically converge on the
+        // QB / ball carrier so defending never leaves the unit standing around or drifting away.
+        if (!activelySteering && !this.livePlayPenalty && !this.state.extraPointMode && this.state.phase === 'PLAY_ACTIVE') {
+          const qbNow = this.entities.find(e => e.role === 'QB');
+          const carrierNow = this.entities.find(e => e.hasBall);
+          const qbHasBallNow = Boolean(qbNow && qbNow.hasBall);
+          const engageX = this.ball.isAirborne ? this.ball.targetX : qbHasBallNow ? qbNow!.x : carrierNow?.x ?? def.x;
+          const engageY = this.ball.isAirborne ? this.ball.targetY : qbHasBallNow ? qbNow!.y : carrierNow?.y ?? def.y;
+          const engageDist = Math.hypot(engageX - def.x, engageY - def.y);
+          const isAttackerRole = ['LB', 'LE', 'DT1', 'DT2', 'RE'].includes(def.role);
+          const isBlitzRole = Boolean(def.isBlitzing);
+          const shouldEngage = (isAttackerRole || isBlitzRole || this.ball.isAirborne) && engageDist > 5;
+          if (shouldEngage && !def.isDiving && def.knockdownTimer === 0) {
+            const engageSpeed = Math.max(def.speed * 0.95, 2.1);
+            const steer = Math.min(1, 0.5 * dtScale);
+            def.vx += ((engageX - def.x) / engageDist) * engageSpeed * steer - def.vx;
+            def.vy += ((engageY - def.y) / engageDist) * engageSpeed * steer - def.vy;
+            def.facing = engageX >= def.x ? 1 : -1;
+            def.animFrame += 0.16 * dtScale;
+          }
+        }
+
         this.checkUserDefenderPenalties(def, qb, losX, isRunPlay, flightRatio);
         continue;
       }
@@ -6850,7 +6929,12 @@ export class FootballGameEngine {
     targetY: number,
     penalty: PenaltyInfo
   ) {
-    this.livePlayPenalty = penalty;
+    // Two penalties can legally land on the same play — queue the second one instead of overwriting the first
+    if (this.livePlayPenalty) {
+      this.secondaryLivePenalty = penalty;
+    } else {
+      this.livePlayPenalty = penalty;
+    }
     const offendedIsUser =
       (penalty.offendingSide === 'DEFENSE' && this.isUserOffense()) ||
       (penalty.offendingSide === 'OFFENSE' && !this.isUserOffense());
@@ -6920,8 +7004,8 @@ export class FootballGameEngine {
   }
 
   public resolvePenaltyDecision(accept: boolean) {
-    const pen = this.state.pendingPenalty;
-    const outcome = this.pendingPlayOutcome;
+    let pen = this.state.pendingPenalty;
+    let outcome = this.pendingPlayOutcome;
     if (!pen || !outcome) return;
 
     if (this.playTimeoutId) {
@@ -6933,6 +7017,21 @@ export class FootballGameEngine {
     this.state.activePenaltyText = null;
     this.pendingPlayOutcome = null;
     audio.playWhistle();
+
+    // Chain a second penalty flagged during the same play, right after the first resolves
+    if (this.secondaryLivePenalty) {
+      const nextPen = this.secondaryLivePenalty;
+      this.secondaryLivePenalty = null;
+      pen = nextPen;
+      outcome = {
+        ...outcome,
+        yardsGained: outcome.result === 'INCOMPLETE' ? 0 : outcome.yardsGained
+      };
+      this.state.pendingPenalty = pen;
+      this.pendingPlayOutcome = outcome;
+      this.state.lastPlayResultText = `PENALTY: ${pen.name.toUpperCase()} (${pen.offendingTeamAbbr})`;
+      this.emitState();
+    }
 
     if (!accept) {
       this.state.lastPlayResultText = `${pen.name.toUpperCase()} DECLINED`;
@@ -7366,14 +7465,14 @@ export class FootballGameEngine {
     ctx.fillRect(0, 0, totalW, top);
 
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 10, totalW, 9);
+    ctx.fillRect(0, Math.max(0, top - 16), totalW, 16);
     ctx.fillStyle = '#334155';
-    ctx.fillRect(0, 21, totalW, 8);
+    ctx.fillRect(0, Math.max(0, top - 8), totalW, 8);
 
     ctx.fillStyle = homeTeam.colors.primary;
-    ctx.fillRect(0, top - 9, totalW, 9);
+    ctx.fillRect(0, Math.max(0, top - 8), totalW, 8);
     ctx.fillStyle = homeTeam.colors.accent;
-    ctx.fillRect(0, top - 2, totalW, 2);
+    ctx.fillRect(0, Math.max(0, top - 2), totalW, 2);
 
     // 16-Bit Pixel LED Stadium Fascia Ribbon (Repeating Matchup / Hype Ticker)
     const ribbonText =
@@ -7416,7 +7515,7 @@ export class FootballGameEngine {
       for (let row = 0; row < 2; row++) {
         const seed = (fx * 13 + row * 7) % 17;
         const jump = Math.sin(this.crowdPulse + seed) > (1.0 - this.crowdExcitement * 0.85) ? 2.5 : 0;
-        const fy = 10 + row * 10 - jump;
+        const fy = top - 40 + row * 10 - jump;
         ctx.fillStyle = crowdColors[(fx / 12 + row) % crowdColors.length];
         ctx.fillRect(fx, fy, 7, 6);
         ctx.fillStyle = SKIN_PALETTE[seed % SKIN_PALETTE.length];

@@ -608,6 +608,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     (matchState.possession === 'HOME' && matchState.isUserHome) ||
     (matchState.possession === 'AWAY' && !matchState.isUserHome);
 
+  const canSkipOffense =
+    matchState.phase === 'PRE_PLAY' &&
+    isUserOffense &&
+    matchState.selectedPlay.id !== 'special-fg' &&
+    matchState.selectedPlay.id !== 'special-punt';
+  const canSkipDefense = matchState.phase === 'PRE_PLAY';
+
   const mins = Math.floor(matchState.timeRemaining / 60);
   const secs = matchState.timeRemaining % 60;
   const clockStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
@@ -900,140 +907,81 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   const renderPrePlayBarContent = () => (
     isUserOffense ? (
-      <div className="w-full flex flex-wrap items-center justify-between gap-2">
-        <div className="hidden sm:flex items-center gap-3 min-w-0">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-500/45 text-left">
-            <div className="text-[9px] text-amber-400 font-pixel">
-              {matchState.selectedPlay.type} · {matchState.offensiveAlignment || matchState.selectedPlay.formation}{matchState.playFlipped ? ' · FLIP' : ''}
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-white font-athletic mt-0.5 truncate">
-              {matchState.selectedPlay.name}
-            </div>
-          </div>
-          <div className="hidden md:block text-[11px] font-athletic text-sky-300 font-bold">
-            DEF: {defSchemeLabel}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-end">
+      <div className="w-full flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => { audio.playClick(); setShowPlaybook(!showPlaybook); }}
-            className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-100 border border-slate-600 retro-btn-dark whitespace-nowrap shrink-0"
+            className="h-8 px-2.5 rounded bg-slate-900 hover:bg-slate-800 text-[11px] font-bold text-amber-300 border border-amber-500/40 whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer"
           >
-            Playbook
+            <span>📖 {matchState.selectedPlay.name}</span>
           </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => { audio.playClick(); engineRef.current?.flipSelectedPlay(); }}
-            className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border retro-btn-dark whitespace-nowrap shrink-0 ${
+            className={`h-8 px-2 rounded text-[11px] font-bold border transition shrink-0 ${
               matchState.playFlipped
-                ? 'bg-sky-900/70 border-sky-400 text-sky-200'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                ? 'bg-sky-950 border-sky-400 text-sky-200'
+                : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
             }`}
-            title="Mirror Play Direction & Routes"
+            title="Flip Play"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span>Flip</span>
+            🔄 Flip
           </button>
           <button
             onClick={handleAudible}
-            className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 border border-amber-500/45 retro-btn-dark whitespace-nowrap shrink-0"
+            className="h-8 px-2 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold shrink-0"
+            title="Audible"
           >
-            Audible
+            ⚡ Audible
           </button>
-          {matchState.canShowReplay && (
-            <button
-              onClick={() => engineRef.current?.triggerManualReplay()}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/45 text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
-              title="Watch Instant Replay of Previous Play"
-            >
-              <Film className="w-3.5 h-3.5 shrink-0" />
-              <span>Replay</span>
-            </button>
-          )}
           {matchState.down === 4 && !matchState.extraPointMode && (
             <>
               <button
                 onClick={() => handleSpecialPlay('FG')}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white retro-btn-dark whitespace-nowrap shrink-0"
+                className="h-8 px-2 rounded bg-emerald-700 text-white text-[11px] font-bold shrink-0"
               >
                 FG
               </button>
               <button
                 onClick={() => handleSpecialPlay('PUNT')}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-xs font-bold text-white retro-btn-dark whitespace-nowrap shrink-0"
+                className="h-8 px-2 rounded bg-sky-700 text-white text-[11px] font-bold shrink-0"
               >
                 Punt
               </button>
             </>
           )}
-          {challengeablePlay && (matchState.userChallengesLeft ?? 2) > 0 && userTimeoutsLeft > 0 && (
-            <button
-              onClick={() => engineRef.current?.throwChallengeFlag()}
-              className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/75 text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
-              title={challengeablePlay.rulingOnField}
-            >
-              <Flag className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>Challenge ({matchState.userChallengesLeft ?? 2})</span>
-            </button>
-          )}
           <button
             onClick={handleSnap}
-            className="min-h-[46px] px-5 sm:px-7 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-primary whitespace-nowrap shrink-0"
+            className="h-8 px-4 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs font-athletic shadow shrink-0 cursor-pointer"
           >
-            SNAP BALL
+            SNAP 🏈
           </button>
         </div>
       </div>
     ) : (
-      <div className="w-full flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 flex items-center gap-2.5">
-          <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-sky-500/45">
-            <div className="text-[9px] text-sky-400 font-pixel">ON DEFENSE</div>
-            <div className="text-xs font-bold text-white font-athletic truncate">
-              {defSchemeLabel}
-            </div>
-          </div>
-          <div className="hidden md:block text-xs text-slate-300 truncate">
-            Audible scheme or press READY to snap
-          </div>
+      <div className="w-full flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] font-athletic text-sky-300 font-bold truncate">
+            🛡️ {defSchemeLabel}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => {
               audio.playClick();
               engineRef.current?.cycleUserDefensiveScheme();
             }}
-            className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-400/60 text-xs font-black font-athletic retro-btn-dark whitespace-nowrap shrink-0"
-            title="Switch Defensive Coverage / Blitz Scheme"
+            className="h-8 px-2.5 rounded bg-slate-900 border border-sky-500/50 text-sky-300 text-[11px] font-bold shrink-0"
           >
-            <Shield className="w-3.5 h-3.5 shrink-0" />
-            <span>DEF: {defSchemeShort}</span>
+            🔄 Scheme ({defSchemeShort})
           </button>
-          {matchState.canShowReplay && (
-            <button
-              onClick={() => engineRef.current?.triggerManualReplay()}
-              className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/45 text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
-              title="Watch Instant Replay of Previous Play"
-            >
-              <Film className="w-3.5 h-3.5 shrink-0" />
-              <span>Replay</span>
-            </button>
-          )}
-          {challengeablePlay && (matchState.userChallengesLeft ?? 2) > 0 && userTimeoutsLeft > 0 && (
-            <button
-              onClick={() => engineRef.current?.throwChallengeFlag()}
-              className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/75 text-xs font-bold retro-btn-dark whitespace-nowrap shrink-0"
-              title={challengeablePlay.rulingOnField}
-            >
-              <Flag className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>Challenge ({matchState.userChallengesLeft ?? 2})</span>
-            </button>
-          )}
           <button
             onClick={handleSnap}
-            className="min-h-[46px] px-5 sm:px-6 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm tracking-wider font-athletic retro-btn-dark shrink-0"
+            className="h-8 px-4 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs font-athletic shadow shrink-0 cursor-pointer"
           >
-            READY (SNAP)
+            READY 🏈
           </button>
         </div>
       </div>
@@ -1176,6 +1124,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </button>
         );
       }
+
+      {/* User ball-return trigger: defending team can field & return the punt / kickoff */}
+      {liveControls.isBallAirborne && !liveControls.isBlocked && (
+        <button
+          key="RETURN_KICK"
+          type="button"
+          style={wrapStyle({ xPct: 30, yPct: 62 })}
+          onPointerDown={e => {
+            e.stopPropagation();
+            engineRef.current?.triggerUserKickReturn();
+          }}
+          className="absolute z-20 pointer-events-auto min-h-[42px] px-3 py-1.5 rounded-xl border-2 bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300 font-athletic text-[11px] font-black shadow-lg transition active:scale-95 whitespace-nowrap"
+          title="Return the kicked ball (Punt / Kickoff)"
+        >
+          ↩ RETURN KICK
+        </button>
+      )}
     }
 
     return buttons;
@@ -1497,9 +1462,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* Overlay PRE_PLAY Bar (Only when mode != DOCK_OUTSIDE) */}
+        {/* Top Header PRE_PLAY Bar (Keeps field completely clear) */}
         {!isDockedOutside && matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && !matchState.replayState?.active && (
-          <div className="absolute bottom-3 sm:bottom-4 left-3 sm:left-5 right-3 sm:right-5 bg-slate-950/90 border border-slate-700 rounded-xl px-3 py-2 pointer-events-auto z-10">
+          <div className="absolute top-2 right-2 left-2 sm:left-auto sm:right-3 bg-slate-950/92 border border-slate-700 rounded-xl px-3 py-1.5 pointer-events-auto z-20 flex items-center gap-2">
             {renderPrePlayBarContent()}
           </div>
         )}
@@ -1763,6 +1728,33 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 <div><strong className="text-white">Hurdle / Pick Leap:</strong> Tap <span className="text-amber-300 font-bold">HURDLE / PICK</span> or <span className="text-amber-300 font-bold">Space</span></div>
                 <div><strong className="text-white">QB Slide / Dive / Hit:</strong> <span className="text-sky-300 font-bold">SLIDE / DIVE / HIT-STICK</span> or <span className="text-amber-300 font-bold">F</span></div>
                 <div><strong className="text-white">Juke / Block Shed:</strong> Swipe Up/Down or <span className="text-amber-300 font-bold">Q / E</span> · <strong className="text-white">Switch Def:</strong> <span className="text-amber-300 font-bold">Tab</span></div>
+              </div>
+
+              {/* Coaching Utility: Skip Offense / Skip Defense / Simulate */}
+              <div className="grid grid-cols-3 gap-2 w-full">
+                <button
+                  disabled={!canSkipOffense}
+                  onClick={() => { audio.playClick(); engineRef.current?.skipOffensePlay(); }}
+                  className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={canSkipOffense ? 'Skip the current offensive play and call a fresh one' : 'Available only on offense during pre-play'}
+                >
+                  SKIP OFFENSE
+                </button>
+                <button
+                  disabled={!canSkipDefense}
+                  onClick={() => { audio.playClick(); engineRef.current?.skipDefensePlay(); }}
+                  className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={canSkipDefense ? 'Skip the current defensive call / reset the defense' : 'Available only during pre-play'}
+                >
+                  SKIP DEFENSE
+                </button>
+                <button
+                  onClick={() => { audio.playClick(); engineRef.current?.simulatePlay(); }}
+                  className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800"
+                  title="Simulate the next play automatically"
+                >
+                  SIMULATE
+                </button>
               </div>
               <div className="flex flex-col gap-2.5 w-full">
                 <button
@@ -2079,56 +2071,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         )}
       </div>
 
-      {/* Dedicated Off-Field Control Deck (DOCK_OUTSIDE default keeps 100% of grass unobstructed) */}
-      {isDockedOutside && matchState.phase !== 'HALFTIME' && matchState.phase !== 'GAME_OVER' && matchState.phase !== 'ENDING_CELEBRATION' && (
-        <div
-          className="w-full shrink-0 bg-slate-950 border-t-2 border-slate-800 px-3 sm:px-5 py-2 z-20"
-          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
-        >
-          {matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && !matchState.replayState?.active ? (
-            renderPrePlayBarContent()
-          ) : matchState.phase === 'KICK_METER' ? (
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-xs font-athletic text-slate-300">
-                Tap button or spacebar to lock kick power &amp; aim
-              </div>
-              <button
-                type="button"
-                onPointerDown={e => {
-                  e.stopPropagation();
-                  handleSnap();
-                }}
-                className="min-h-[48px] px-6 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm font-athletic retro-btn-primary whitespace-nowrap"
-              >
-                LOCK KICK
-              </button>
-            </div>
-          ) : matchState.phase === 'PLAY_ACTIVE' && showOnScreenControls && !matchState.replayState?.active ? (
-            <div
-              className={`w-full flex items-center justify-between gap-2 ${
-                resolvedLayout.leftHanded ? 'flex-row-reverse' : ''
-              }`}
-              style={{
-                opacity: resolvedLayout.buttonOpacity,
-                transform: `scale(${Math.min(1.12, Math.max(0.85, resolvedLayout.buttonScale))})`,
-                transformOrigin: 'center center'
-              }}
-            >
-              {renderLeftActionCluster(true)}
-              {renderRightActionCluster(true)}
-            </div>
-          ) : (
-            <div className="min-h-[46px] flex items-center justify-between gap-3 text-xs font-athletic">
-              <span className="text-amber-300 font-bold truncate">
-                {matchState.lastPlayResultText || `${matchState.down}${downSuffix} & ${matchState.distance} · ${yardStr}`}
-              </span>
-              <span className="text-slate-400 font-semibold hidden sm:inline whitespace-nowrap">
-                {isUserOffense ? `Play: ${matchState.selectedPlay.name}` : `Defense: ${defSchemeLabel}`}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+
     </div>
   );
 };

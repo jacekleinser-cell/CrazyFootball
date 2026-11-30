@@ -704,7 +704,7 @@ export default function App() {
             >
               <CrazyLogo size={26} />
               <span>CRAZYFOOTBALL</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-pixel">v1.0.0</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-pixel">v1.0.2</span>
             </button>
             {careerData && currentView !== 'MAIN_MENU' && (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300">
@@ -945,6 +945,7 @@ export default function App() {
 
         {currentView === 'LIVE_GAME' && activeMatch && (() => {
           const riv = describeMatchupRivalry(activeMatch.homeTeam, activeMatch.awayTeam);
+          const isCrazyBowlChampionship = Boolean(activeMatch.scheduleMatchRef && activeMatch.scheduleMatchRef.week === 22);
           return (
             <GameCanvas
               homeTeam={activeMatch.homeTeam}
@@ -956,8 +957,8 @@ export default function App() {
               weather={activeMatch.weather}
               ballStyle={activeMatch.ballStyle}
               gameplan={activeMatch.gameplan}
-              isRivalryGame={riv.isRivalry}
-              rivalryTrophy={riv.trophyName}
+              isRivalryGame={riv.isRivalry || isCrazyBowlChampionship}
+              rivalryTrophy={riv.trophyName || (isCrazyBowlChampionship ? 'GRAND CRAZY BOWL' : undefined)}
               odds={{
                 cpuDefenseOdds: settings.cpuDefenseOdds,
                 cpuOffenseOdds: settings.cpuOffenseOdds
