@@ -1030,25 +1030,26 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           { id: 'TRAJ', label: liveControls.passTrajectory || 'AUTO', onClick: () => engineRef.current?.cyclePassTrajectory(), cls: 'bg-slate-900/95 hover:bg-slate-700 border-cyan-400 text-cyan-300', title: 'Cycle Pass Trajectory' },
           { id: 'HURDLE', label: 'HURDLE', onClick: () => engineRef.current?.triggerJump(), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Hurdle / Jump' }
         ];
-        for (const s of specs) {
-          if (s.show === false) continue;
-          const pos = getBtnPos(offMap[s.id] || DEFAULT_OFFENSE_BUTTONS[s.id]);
-          buttons.push(
-            <button
-              key={s.id}
-              type="button"
-              style={wrapStyle(pos)}
-              onPointerDown={e => {
-                e.stopPropagation();
-                s.onClick();
-              }}
-              className={`absolute z-20 pointer-events-auto min-h-[42px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
-              title={s.title}
-            >
-              {s.label}
-            </button>
-          );
-        }
+        return [
+          ...buttons,
+          <div className="absolute z-20 pointer-events-auto flex flex-wrap items-center justify-center gap-3" style={{ left: '50%', top: '38%', transform: 'translate(-50%, -50%)' }}>
+            {specs.filter(s => s.show !== false).map(s => (
+              <button
+                key={s.id}
+                type="button"
+                style={{ position: 'relative' }}
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  s.onClick();
+                }}
+                className={`min-h-[42px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
+                title={s.title}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        ];
       } else {
         const specs: { id: OffenseButtonId; label: string; onClick: () => void; cls: string; title: string }[] = [
           { id: 'JUKE_UP', label: 'JUKE ▲', onClick: () => engineRef.current?.triggerJuke(-1), cls: 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Juke Up' },
@@ -1064,24 +1065,26 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             title: liveControls.canSlide ? 'QB Slide' : 'Dive Forward'
           }
         ];
-        for (const s of specs) {
-          const pos = getBtnPos(offMap[s.id] || DEFAULT_OFFENSE_BUTTONS[s.id]);
-          buttons.push(
-            <button
-              key={s.id}
-              type="button"
-              style={wrapStyle(pos)}
-              onPointerDown={e => {
-                e.stopPropagation();
-                s.onClick();
-              }}
-              className={`absolute z-20 pointer-events-auto min-h-[44px] min-w-[74px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
-              title={s.title}
-            >
-              {s.label}
-            </button>
-          );
-        }
+        return [
+          ...buttons,
+          <div className="absolute z-20 pointer-events-auto grid grid-cols-2 gap-1.5" style={{ left: '50%', top: '86%', transform: 'translate(-50%, -50%)' }}>
+            {specs.map(s => (
+              <button
+                key={s.id}
+                type="button"
+                style={{ position: 'relative' }}
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  s.onClick();
+                }}
+                className={`min-h-[44px] min-w-[74px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
+                title={s.title}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        ];
       }
     } else {
       const specs: { id: DefenseButtonId; label: string; onClick: () => void; cls: string; title: string }[] = [
@@ -1106,41 +1109,45 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         },
         { id: 'HIT', label: 'HIT-STICK', onClick: () => engineRef.current?.triggerDive(), cls: 'bg-rose-600 hover:bg-rose-500 border-rose-300 text-white', title: 'Hit-Stick Tackle' }
       ];
-      for (const s of specs) {
-        const pos = getBtnPos(defMap[s.id] || DEFAULT_DEFENSE_BUTTONS[s.id]);
-        buttons.push(
+      const defKids: React.ReactNode[] = specs.map(s => (
+        <button
+          key={s.id}
+          type="button"
+          style={{ position: 'relative' }}
+          onPointerDown={e => {
+            e.stopPropagation();
+            s.onClick();
+          }}
+          className={`min-h-[44px] min-w-[76px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
+          title={s.title}
+        >
+          {s.label}
+        </button>
+      ));
+
+      if (liveControls.isBallAirborne && !liveControls.isBlocked) {
+        defKids.push(
           <button
-            key={s.id}
+            key="RETURN_KICK"
             type="button"
-            style={wrapStyle(pos)}
             onPointerDown={e => {
               e.stopPropagation();
-              s.onClick();
+              engineRef.current?.triggerUserKickReturn();
             }}
-            className={`absolute z-20 pointer-events-auto min-h-[44px] min-w-[76px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${s.cls}`}
-            title={s.title}
+            className="min-h-[42px] px-3 py-1.5 rounded-xl border-2 bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300 font-athletic text-[11px] font-black shadow-lg transition active:scale-95 whitespace-nowrap"
+            title="Return the kicked ball (Punt / Kickoff)"
           >
-            {s.label}
+            ↩ RETURN KICK
           </button>
         );
       }
 
-      {/* User ball-return trigger: defending team can field & return the punt / kickoff */}
-      {liveControls.isBallAirborne && !liveControls.isBlocked && (
-        <button
-          key="RETURN_KICK"
-          type="button"
-          style={wrapStyle({ xPct: 30, yPct: 62 })}
-          onPointerDown={e => {
-            e.stopPropagation();
-            engineRef.current?.triggerUserKickReturn();
-          }}
-          className="absolute z-20 pointer-events-auto min-h-[42px] px-3 py-1.5 rounded-xl border-2 bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300 font-athletic text-[11px] font-black shadow-lg transition active:scale-95 whitespace-nowrap"
-          title="Return the kicked ball (Punt / Kickoff)"
-        >
-          ↩ RETURN KICK
-        </button>
-      )}
+      return [
+        ...buttons,
+        <div className="absolute z-20 pointer-events-auto flex flex-wrap items-center justify-center gap-2.5" style={{ left: '50%', top: '56%', transform: 'translate(-50%, -50%)' }}>
+          {defKids}
+        </div>
+      ];
     }
 
     return buttons;
