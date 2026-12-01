@@ -30,6 +30,7 @@ interface RosterViewProps {
   crazers: number;
   onSpendCrazers: (cost: number) => boolean;
   onUpdateTeam: (updatedTeam: Team) => void;
+  onOpenContracts?: () => void;
   onBack: () => void;
 }
 
@@ -73,6 +74,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   crazers,
   onSpendCrazers,
   onUpdateTeam,
+  onOpenContracts,
   onBack
 }) => {
   const [viewMode, setViewMode] = useState<'LINEUP' | 'BENCH' | 'ROSTER'>('LINEUP');
@@ -692,6 +694,15 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 ${capSpace.toFixed(1)}M
               </strong>
             </div>
+            {onOpenContracts && (
+              <button
+                type="button"
+                onClick={() => { audio.playClick(); onOpenContracts(); }}
+                className="ml-1 px-2 py-0.5 rounded bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/40 text-[10px] font-bold cursor-pointer transition"
+              >
+                Contracts &amp; Extensions
+              </button>
+            )}
           </div>
         </div>
       </div>

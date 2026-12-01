@@ -144,7 +144,7 @@ export interface Player {
   isBenched?: boolean;
 }
 
-export const MAX_ROSTER_SIZE = 24;
+export const MAX_ROSTER_SIZE = 30;
 
 export interface TeamColors {
   primary: string;
@@ -221,6 +221,27 @@ export interface Team {
   draftPicks: DraftPick[];
 }
 
+export interface MatchBoxScore {
+  homeScore: number;
+  awayScore: number;
+  homeTotalYards: number;
+  awayTotalYards: number;
+  homePassYards: number;
+  awayPassYards: number;
+  homeRushYards: number;
+  awayRushYards: number;
+  homeTurnovers: number;
+  awayTurnovers: number;
+  homePasser?: { name: string; number: number; comp: number; att: number; yards: number; tds: number; ints: number };
+  awayPasser?: { name: string; number: number; comp: number; att: number; yards: number; tds: number; ints: number };
+  homeRusher?: { name: string; number: number; carries: number; yards: number; tds: number };
+  awayRusher?: { name: string; number: number; carries: number; yards: number; tds: number };
+  homeReceiver?: { name: string; number: number; receptions: number; yards: number; tds: number };
+  awayReceiver?: { name: string; number: number; receptions: number; yards: number; tds: number };
+  homeDefender?: { name: string; number: number; tackles: number; sacks: number; ints: number };
+  awayDefender?: { name: string; number: number; tackles: number; sacks: number; ints: number };
+}
+
 export interface GameScheduleMatch {
   id: string;
   week: number;
@@ -231,6 +252,7 @@ export interface GameScheduleMatch {
   awayScore?: number;
   isPlayoff?: boolean;
   playoffRound?: 'WILD_CARD' | 'DIVISIONAL' | 'CONFERENCE' | 'CRAZY_BOWL';
+  boxScore?: MatchBoxScore;
 }
 
 export interface TeamStanding {
@@ -419,6 +441,90 @@ export interface GameSettings {
   controlLayout?: ControlLayoutConfig;
 }
 
+export interface SavedMatchSnapshot {
+  quarter: number;
+  timeRemaining: number;
+  playClock: number;
+  homeScore: number;
+  awayScore: number;
+  homeTimeouts: number;
+  awayTimeouts: number;
+  homePlayTimeouts?: number;
+  awayPlayTimeouts?: number;
+  userChallengesLeft?: number;
+  cpuChallengesLeft?: number;
+  possession: 'HOME' | 'AWAY';
+  down: number;
+  distance: number;
+  lineOfScrimmage: number;
+  firstDownLine: number;
+  extraPointMode?: 'PAT' | 'TWO_PT' | null;
+  weather: WeatherType;
+  ballStyle?: BallStyle;
+  gameplan?: GameplanType;
+  teamStats?: {
+    userYards: number;
+    cpuYards: number;
+    userFirstDowns: number;
+    cpuFirstDowns: number;
+    userTurnovers: number;
+    cpuTurnovers: number;
+  };
+  homeTeamRoster?: Player[];
+  awayTeamRoster?: Player[];
+  driveYards?: number;
+  currentDrivePlays?: number;
+  lastPlayResultText?: string;
+}
+
+export interface RetiredPlayerSummary {
+  playerId: string;
+  playerName: string;
+  position: Position;
+  teamId: string;
+  teamAbbr: string;
+  age: number;
+  experience: number;
+  overall: number;
+  hofInducted: boolean;
+  careerLine: string;
+}
+
+export interface OffseasonRosterMove {
+  playerName: string;
+  position: Position;
+  action: 'RE-SIGNED' | 'SIGNED_FA' | 'DEPARTED_FA';
+  salary: number;
+  years: number;
+  overall: number;
+}
+
+export interface OffseasonReport {
+  seasonEnded: number;
+  nextSeason: number;
+  userRetirements: RetiredPlayerSummary[];
+  notableLeagueRetirements: RetiredPlayerSummary[];
+  totalLeagueRetirements: number;
+  hofInductees: {
+    playerName: string;
+    position: Position;
+    teamAbbr: string;
+    championships: number;
+    mvps: number;
+    overallPeak: number;
+    highlight: string;
+  }[];
+  userContractMoves: OffseasonRosterMove[];
+  userTopProgressions: {
+    playerName: string;
+    position: Position;
+    oldOverall: number;
+    newOverall: number;
+    delta: number;
+    age: number;
+  }[];
+}
+
 export interface CareerSaveData {
   version: number;
   slotId: number;
@@ -442,6 +548,7 @@ export interface CareerSaveData {
   history: ChampionshipHistory[];
   awards: LeagueAward[];
   hallOfFame?: HallOfFameEntry[];
+  offseasonReport?: OffseasonReport;
   rivalries?: Record<string, RivalryRecord>;
   inProgressMatch?: {
     matchId: string;
@@ -449,11 +556,28 @@ export interface CareerSaveData {
     homeTeamId: string;
     awayTeamId: string;
     isPlayoff?: boolean;
+    weather?: WeatherType;
+    ballStyle?: BallStyle;
+    gameplan?: GameplanType;
+    liveState?: SavedMatchSnapshot;
   };
+  weeklyStarterUpdates?: {
+    id: string;
+    week: number;
+    teamId: string;
+    teamAbbr: string;
+    position: Position;
+    playerInName: string;
+    playerInNumber: number;
+    playerInOverall: number;
+    playerOutName?: string;
+    reason: string;
+    headline: string;
+  }[];
   recentNews?: {
     id: string;
     week: number;
-    category: 'INJURY' | 'RECOVERY' | 'UPSET' | 'MILESTONE';
+    category: 'INJURY' | 'RECOVERY' | 'UPSET' | 'MILESTONE' | 'STARTER';
     text: string;
   }[];
   settings: GameSettings;

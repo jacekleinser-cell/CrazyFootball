@@ -70,9 +70,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSettings({ ...currentSettings });
   }, [currentSettings]);
 
+  const rawLayoutMode = settings.controlLayout?.mode;
   const controlLayout: ControlLayoutConfig = {
     ...DEFAULT_CONTROL_LAYOUT,
     ...(settings.controlLayout || {}),
+    mode: !rawLayoutMode || rawLayoutMode === 'DOCK_OUTSIDE' ? 'OVERLAY_CORNERS' : rawLayoutMode,
     leftCluster: {
       ...DEFAULT_CONTROL_LAYOUT.leftCluster,
       ...(settings.controlLayout?.leftCluster || {})
@@ -238,7 +240,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-black font-athletic text-white">SETTINGS</h2>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.0</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.7</span>
               </div>
               <div className="text-[11px] text-slate-400">Changes apply &amp; save instantly</div>
             </div>
@@ -506,9 +508,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {([
-                  { id: 'DOCK_OUTSIDE', label: 'Outside Field', sub: 'Clear Turf' },
                   { id: 'ERGONOMIC_SPLIT', label: 'Ergonomic Split', sub: 'Thumb Reach' },
                   { id: 'OVERLAY_CORNERS', label: 'Overlay Corners', sub: 'Arcade Edges' },
                   { id: 'CUSTOM', label: 'Custom Drag', sub: 'Every Button' }
@@ -573,9 +574,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span className="flex items-center gap-1">
                     <Move className="w-3.5 h-3.5 text-amber-400" />
                     <span>
-                      {controlLayout.mode === 'DOCK_OUTSIDE'
-                        ? 'Turf stays clear — switch layout above or drag any button below'
-                        : `Drag any ${previewSide === 'OFFENSE' ? 'Offense' : 'Defense'} button directly where you want it`}
+                      {`Drag any ${previewSide === 'OFFENSE' ? 'Offense' : 'Defense'} button directly where you want it`}
                     </span>
                   </span>
                 </div>
@@ -600,95 +599,74 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="absolute inset-y-0 right-0 w-3 bg-rose-900/70 border-l border-white/30" />
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <span className="text-[10px] font-pixel text-white/30 tracking-widest">
-                        {controlLayout.mode === 'DOCK_OUTSIDE'
-                          ? 'CLEAR TURF VIEW'
-                          : `DRAG ${previewSide} BUTTONS ANYWHERE`}
+                        {`DRAG ${previewSide} BUTTONS ANYWHERE`}
                       </span>
                     </div>
 
-                    {controlLayout.mode !== 'DOCK_OUTSIDE' && (
-                      previewSide === 'OFFENSE' ? (
-                        <>
-                          {OFFENSE_BUTTON_META.map(btn => {
-                            if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
-                            const pos = activeOffenseMap[btn.id] || DEFAULT_OFFENSE_BUTTONS[btn.id];
-                            const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
-                            return (
-                              <div
-                                key={btn.id}
-                                onPointerDown={(e) => {
-                                  e.stopPropagation();
-                                  e.currentTarget.setPointerCapture(e.pointerId);
-                                  setDraggingButton({ side: 'OFFENSE', id: btn.id });
-                                }}
-                                style={{
-                                  left: `${dispX}%`,
-                                  top: `${pos.yPct}%`,
-                                  opacity: controlLayout.buttonOpacity,
-                                  transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
-                                }}
-                                className={`absolute cursor-grab active:cursor-grabbing ${
-                                  btn.id === 'STICK'
-                                    ? 'w-10 h-10 rounded-full flex items-center justify-center'
-                                    : 'px-2 py-1 rounded-lg'
-                                } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
-                              >
-                                {btn.label}
-                              </div>
-                            );
-                          })}
-                        </>
-                      ) : (
-                        <>
-                          {DEFENSE_BUTTON_META.map(btn => {
-                            if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
-                            const pos = activeDefenseMap[btn.id] || DEFAULT_DEFENSE_BUTTONS[btn.id];
-                            const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
-                            return (
-                              <div
-                                key={btn.id}
-                                onPointerDown={(e) => {
-                                  e.stopPropagation();
-                                  e.currentTarget.setPointerCapture(e.pointerId);
-                                  setDraggingButton({ side: 'DEFENSE', id: btn.id });
-                                }}
-                                style={{
-                                  left: `${dispX}%`,
-                                  top: `${pos.yPct}%`,
-                                  opacity: controlLayout.buttonOpacity,
-                                  transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
-                                }}
-                                className={`absolute cursor-grab active:cursor-grabbing ${
-                                  btn.id === 'STICK'
-                                    ? 'w-10 h-10 rounded-full flex items-center justify-center'
-                                    : 'px-2 py-1 rounded-lg'
-                                } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
-                              >
-                                {btn.label}
-                              </div>
-                            );
-                          })}
-                        </>
-                      )
+                    {previewSide === 'OFFENSE' ? (
+                      <>
+                        {OFFENSE_BUTTON_META.map(btn => {
+                          if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
+                          const pos = activeOffenseMap[btn.id] || DEFAULT_OFFENSE_BUTTONS[btn.id];
+                          const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
+                          return (
+                            <div
+                              key={btn.id}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                                setDraggingButton({ side: 'OFFENSE', id: btn.id });
+                              }}
+                              style={{
+                                left: `${dispX}%`,
+                                top: `${pos.yPct}%`,
+                                opacity: controlLayout.buttonOpacity,
+                                transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                              }}
+                              className={`absolute cursor-grab active:cursor-grabbing ${
+                                btn.id === 'STICK'
+                                  ? 'w-10 h-10 rounded-full flex items-center justify-center'
+                                  : 'px-2 py-1 rounded-lg'
+                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                            >
+                              {btn.label}
+                            </div>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      <>
+                        {DEFENSE_BUTTON_META.map(btn => {
+                          if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
+                          const pos = activeDefenseMap[btn.id] || DEFAULT_DEFENSE_BUTTONS[btn.id];
+                          const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
+                          return (
+                            <div
+                              key={btn.id}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                                setDraggingButton({ side: 'DEFENSE', id: btn.id });
+                              }}
+                              style={{
+                                left: `${dispX}%`,
+                                top: `${pos.yPct}%`,
+                                opacity: controlLayout.buttonOpacity,
+                                transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                              }}
+                              className={`absolute cursor-grab active:cursor-grabbing ${
+                                btn.id === 'STICK'
+                                  ? 'w-10 h-10 rounded-full flex items-center justify-center'
+                                  : 'px-2 py-1 rounded-lg'
+                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                            >
+                              {btn.label}
+                            </div>
+                          );
+                        })}
+                      </>
                     )}
                   </div>
-
-                  {controlLayout.mode === 'DOCK_OUTSIDE' && (
-                    <div
-                      className={`px-3 py-2 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2 ${
-                        controlLayout.leftHanded ? 'flex-row-reverse' : ''
-                      }`}
-                    >
-                      <div className="px-2.5 py-1 rounded bg-slate-900 border border-amber-400/70 text-amber-300 text-[10px] font-black font-athletic">
-                        {controlLayout.showThumbstick ? 'ANALOG STICK' : 'SWIPE MOVE'}
-                      </div>
-                      <div className="px-2.5 py-1 rounded bg-slate-900 border border-sky-400/70 text-sky-200 text-[10px] font-black font-athletic">
-                        {previewSide === 'OFFENSE'
-                          ? 'PASS [1][2][3] · PUMP · QB RUN · HURDLE · SLIDE'
-                          : 'SWITCH · PICK / LEAP · SHED · HIT-STICK'}
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

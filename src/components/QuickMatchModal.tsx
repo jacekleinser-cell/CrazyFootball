@@ -209,7 +209,7 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
           onClick={handleStart}
           className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm tracking-wider font-athletic shadow-xl transition"
         >
-          NEXT: UNIFORMS &amp; BALL SETUP
+          NEXT: BALL &amp; STRATEGY SETUP
         </button>
       </div>
     </div>

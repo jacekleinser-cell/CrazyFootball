@@ -265,8 +265,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
   };
 
   const getPickCrazersValue = (round: number) => {
-    const table: Record<number, number> = { 1: 120, 2: 85, 3: 60, 4: 45, 5: 35, 6: 25, 7: 20 };
-    return table[round] ?? 20;
+    const table: Record<number, number> = { 1: 30, 2: 20, 3: 14, 4: 10, 5: 7, 6: 5, 7: 3 };
+    return table[round] ?? 3;
   };
 
   const remainingUserSlots = useMemo(() => {
@@ -412,7 +412,30 @@ export const DraftView: React.FC<DraftViewProps> = ({
         continue;
       }
 
-      const chosen = slot.teamId === team.id
+      const isUserPick = slot.teamId === team.id;
+      if (isUserPick && draftingTeam.roster.length >= MAX_ROSTER_SIZE) {
+        const crazersValue = getPickCrazersValue(slot.round);
+        const pickIdx = draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
+        if (pickIdx >= 0) draftingTeam.draftPicks.splice(pickIdx, 1);
+        onAddCrazers?.(crazersValue, `Exchanged Pick #${slot.overallPick} (Roster Full)`);
+        newLogs.unshift({
+          overallPick: slot.overallPick,
+          round: slot.round,
+          pickInRound: slot.pickInRound,
+          teamId: draftingTeam.id,
+          teamAbbr: draftingTeam.abbreviation,
+          playerName: `Exchanged for ${crazersValue} Crazers`,
+          position: 'CRAZERS',
+          college: 'Full Roster Cap Exchange',
+          overall: crazersValue,
+          isUser: true
+        });
+        workingIdx++;
+        if (!stopAtUser) break;
+        continue;
+      }
+
+      const chosen = isUserPick
         ? workingPool[0]
         : chooseCpuProspect(draftingTeam, workingPool);
 
@@ -421,10 +444,27 @@ export const DraftView: React.FC<DraftViewProps> = ({
         isBenched: true
       };
       draftingTeam.roster = [...draftingTeam.roster, rookie];
+      if (!isUserPick && draftingTeam.roster.length > MAX_ROSTER_SIZE) {
+        const cutCandidate = [...draftingTeam.roster]
+          .filter(pl => {
+            if (pl.id === rookie.id) return false;
+            const samePosCount = draftingTeam.roster.filter(x => x.position === pl.position).length;
+            if (['QB', 'K', 'P'].includes(pl.position) && samePosCount <= 1) return false;
+            return true;
+          })
+          .sort((a, b) => {
+            if (Boolean(a.isBenched) !== Boolean(b.isBenched)) return a.isBenched ? -1 : 1;
+            return a.overall - b.overall;
+          })[0];
+        if (cutCandidate) {
+          draftingTeam.roster = draftingTeam.roster.filter(pl => pl.id !== cutCandidate.id);
+        }
+      }
+
       const pickIdx = draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
       if (pickIdx >= 0) draftingTeam.draftPicks.splice(pickIdx, 1);
 
-      if (slot.teamId === team.id) {
+      if (isUserPick) {
         setUserDraftedRookies(prev => [rookie, ...prev]);
       }
 
@@ -438,7 +478,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
         position: chosen.position,
         college: chosen.college,
         overall: rookie.overall,
-        isUser: slot.teamId === team.id
+        isUser: isUserPick
       });
 
       workingPool = workingPool.filter(p => p.id !== chosen.id);
@@ -457,16 +497,17 @@ export const DraftView: React.FC<DraftViewProps> = ({
     audio.playSelect();
     const isStarter = starterIds.includes(rookie.id);
     if (isStarter) {
-      // Move after existing same-position players
+      const updatedRookie: Player = { ...rookie, isBenched: true };
       const samePos = team.roster.filter(p => p.position === rookie.position && p.id !== rookie.id);
       const others = team.roster.filter(p => p.position !== rookie.position && p.id !== rookie.id);
       onUpdateTeams(
-        allTeams.map(t => (t.id === team.id ? { ...t, roster: [...samePos, rookie, ...others] } : t))
+        allTeams.map(t => (t.id === team.id ? { ...t, roster: [...samePos, updatedRookie, ...others] } : t))
       );
       setStarterIds(prev => prev.filter(id => id !== rookie.id));
     } else {
-      // Put rookie at index 0 so engine picks them as starter immediately!
-      const nextRoster = [rookie, ...team.roster.filter(p => p.id !== rookie.id)];
+      // Promote rookie to active starter (isBenched: false) and place at front of position group
+      const updatedRookie: Player = { ...rookie, isBenched: false };
+      const nextRoster = [updatedRookie, ...team.roster.filter(p => p.id !== rookie.id)];
       onUpdateTeams(
         allTeams.map(t => (t.id === team.id ? { ...t, roster: nextRoster } : t))
       );

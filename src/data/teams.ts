@@ -172,13 +172,15 @@ export function generatePlayer(
     firstName?: string;
     number?: number;
     skinTone?: number;
+    age?: number;
+    isBenched?: boolean;
     attributeOverrides?: Partial<PlayerAttributes>;
   }
 ): Player {
   const { firstName: randFirst, lastName: randomLast } = getRandomName();
   const firstName = overrides?.firstName || randFirst;
   const lastName = customLastName || randomLast;
-  const age = 21 + Math.floor(Math.random() * 11);
+  const age = overrides?.age ?? (21 + Math.floor(Math.random() * 11));
   const exp = Math.max(0, age - 22);
 
   const clamp = (val: number) => Math.min(99, Math.max(45, Math.round(val)));
@@ -211,9 +213,9 @@ export function generatePlayer(
     bodyType = Math.random() > 0.5 ? 'POWER_BUILD' : 'AGILE';
     height = `5'${9 + Math.floor(Math.random() * 3)}"`;
     weight = 205 + Math.floor(Math.random() * 25);
-    attr.speed = rand(targetRating + 3);
-    attr.carrying = rand(targetRating + 1);
-    attr.agility = rand(targetRating + 2);
+    attr.speed = rand(targetRating + 7, 8);
+    attr.carrying = rand(targetRating + 2);
+    attr.agility = rand(targetRating + 5, 9);
     attr.vision = rand(targetRating);
     attr.catching = rand(targetRating - 4);
     attr.routeRunning = rand(targetRating - 5);
@@ -324,6 +326,7 @@ export function generatePlayer(
     personality: personalities[Math.floor(Math.random() * personalities.length)],
     upgradesUsed: 0,
     maxUpgrades: 5,
+    isBenched: overrides?.isBenched ?? false,
     equipment: {
       helmetStripe: Math.random() > 0.4,
       visor: Math.random() > 0.65,
@@ -366,12 +369,14 @@ export function generateTeamRoster(teamId: string, teamTier: number): Player[] {
         firstName: seed.firstName,
         number: seed.number,
         skinTone: seed.skinTone,
+        age: seed.age,
+        isBenched: seed.isBenched,
         attributeOverrides: seed.attributeOverrides
       });
     });
-    return balanceRosterSalaries(rawRoster, 255);
+    return balanceRosterSalaries(rawRoster, 280);
   }
-  return balanceRosterSalaries(generateStandardRoster(teamTier), 255);
+  return balanceRosterSalaries(generateStandardRoster(teamTier), 280);
 }
 
 export function generateStandardRoster(teamTier: number): Player[] {
@@ -536,8 +541,8 @@ const NFL_TEAM_CONFIGS: SeedTeamConfig[] = [
     id: 'kc', city: 'Kansas City', name: 'Chiefs', abbreviation: 'KC', conference: 'AFC', division: 'WEST',
     stadiumName: 'GEHA Field at Arrowhead',
     colors: { primary: '#E31837', secondary: '#FFB81C', accent: '#FFFFFF', helmet: '#E31837', jersey: '#E31837', pants: '#FFFFFF', socks: '#E31837', text: '#FFFFFF' },
-    logoIcon: 'crown', fanApproval: 96, budget: 62, tier: 90,
-    hcName: 'Andy Reid', hcPerk: 'Master Tactician: +5 4th Quarter Offense', ocName: 'Matt Nagy', dcName: 'Steve Spagnuolo', stName: 'Dave Toub',
+    logoIcon: 'crown', fanApproval: 92, budget: 55, tier: 87,
+    hcName: 'Andy Reid', hcPerk: 'Tactical Edge: +3 4th Quarter Offense', ocName: 'Matt Nagy', dcName: 'Steve Spagnuolo', stName: 'Dave Toub',
     stadiumType: 'CHAMPIONSHIP_COLISEUM'
   },
   {
@@ -668,8 +673,8 @@ const NFL_TEAM_CONFIGS: SeedTeamConfig[] = [
     id: 'la', city: 'Los Angeles', name: 'Rams', abbreviation: 'LA', conference: 'NFC', division: 'WEST',
     stadiumName: 'SoFi Stadium',
     colors: { primary: '#003594', secondary: '#FFA300', accent: '#FFFFFF', helmet: '#003594', jersey: '#003594', pants: '#FFA300', socks: '#003594', text: '#FFFFFF' },
-    logoIcon: 'ram', fanApproval: 98, budget: 68, tier: 96,
-    hcName: 'Sean McVay', hcPerk: 'Play-Action Genius: +8 Passing & Big Plays', ocName: 'Mike LaFleur', dcName: 'Chris Shula', stName: 'Chase Blackburn',
+    logoIcon: 'ram', fanApproval: 90, budget: 54, tier: 86,
+    hcName: 'Sean McVay', hcPerk: 'Play-Action Genius: +4 Passing & Big Plays', ocName: 'Mike LaFleur', dcName: 'Chris Shula', stName: 'Chase Blackburn',
     stadiumType: 'MODERN_DOME'
   },
   {

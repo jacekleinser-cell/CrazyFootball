@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import zlib from 'node:zlib';
 
 const rootDir = process.cwd();
 const args = process.argv.slice(2);
@@ -177,9 +178,160 @@ function patchAndroidFullscreen() {
   }
 }
 
+function upscalePng2x(pngBuf) {
+  try {
+    // Parse IHDR and IDAT from uncompressed-filter-0 RGBA PNG
+    let offset = 8;
+    let width = 0, height = 0, colorType = 0;
+    const idatParts = [];
+    while (offset < pngBuf.length) {
+      const len = pngBuf.readUInt32BE(offset);
+      const type = pngBuf.subarray(offset + 4, offset + 8).toString('ascii');
+      const data = pngBuf.subarray(offset + 8, offset + 8 + len);
+      if (type === 'IHDR') {
+        width = data.readUInt32BE(0);
+        height = data.readUInt32BE(4);
+        colorType = data[9];
+      } else if (type === 'IDAT') {
+        idatParts.push(data);
+      } else if (type === 'IEND') {
+        break;
+      }
+      offset += 12 + len;
+    }
+    if (!width || !height || colorType !== 6) return pngBuf;
+
+    const raw = zlib.inflateSync(Buffer.concat(idatParts));
+    const srcStride = width * 4;
+    const w2 = width * 2;
+    const h2 = height * 2;
+    const dstStride = w2 * 4;
+    const outRaw = Buffer.alloc((dstStride + 1) * h2);
+
+    for (let y = 0; y < h2; y++) {
+      const sy = y >> 1;
+      const srcRowOff = sy * (srcStride + 1);
+      if (raw[srcRowOff] !== 0) return pngBuf;
+      const dstRowOff = y * (dstStride + 1);
+      outRaw[dstRowOff] = 0;
+      for (let x = 0; x < w2; x++) {
+        const sx = x >> 1;
+        const sp = srcRowOff + 1 + sx * 4;
+        const dp = dstRowOff + 1 + x * 4;
+        outRaw[dp] = raw[sp];
+        outRaw[dp + 1] = raw[sp + 1];
+        outRaw[dp + 2] = raw[sp + 2];
+        outRaw[dp + 3] = raw[sp + 3];
+      }
+    }
+
+    const crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      crcTable[n] = c >>> 0;
+    }
+    const crc32 = (b) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const makeChunk = (t, d) => {
+      const tb = Buffer.from(t, 'ascii');
+      const lb = Buffer.alloc(4);
+      lb.writeUInt32BE(d.length, 0);
+      const cb = Buffer.alloc(4);
+      cb.writeUInt32BE(crc32(Buffer.concat([tb, d])), 0);
+      return Buffer.concat([lb, tb, d, cb]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(w2, 0);
+    ihdr.writeUInt32BE(h2, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 6;
+    const compressed = zlib.deflateSync(outRaw, { level: 6 });
+    return Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      makeChunk('IHDR', ihdr),
+      makeChunk('IDAT', compressed),
+      makeChunk('IEND', Buffer.alloc(0))
+    ]);
+  } catch {
+    return pngBuf;
+  }
+}
+
+function patchAndroidAppIcons() {
+  const icon512 = path.join(rootDir, 'public', 'icon-512.png');
+  const icon192 = path.join(rootDir, 'public', 'icon-192.png');
+  const resDir = path.join(rootDir, 'android', 'app', 'src', 'main', 'res');
+  if (!fs.existsSync(icon512) || !fs.existsSync(resDir) || dryRun) return;
+
+  const mipmapDirs = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+  let copied = 0;
+  for (const dirName of mipmapDirs) {
+    const targetDir = path.join(resDir, dirName);
+    if (!fs.existsSync(targetDir)) continue;
+    const srcIcon = (dirName === 'mipmap-mdpi' || dirName === 'mipmap-hdpi') && fs.existsSync(icon192)
+      ? icon192
+      : icon512;
+    for (const fileName of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+      fs.copyFileSync(srcIcon, path.join(targetDir, fileName));
+      copied++;
+    }
+  }
+  const bgPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
+  if (fs.existsSync(bgPath)) {
+    fs.writeFileSync(
+      bgPath,
+      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#050811</color>\n</resources>\n`,
+      'utf8'
+    );
+  }
+  if (copied > 0) {
+    console.log(` - Patched Android launcher icons (${copied} PNG assets) with CRAZYFOOTBALL shield crest`);
+  }
+}
+
+function patchIosAppIcons() {
+  const icon512Path = path.join(rootDir, 'public', 'icon-512.png');
+  const appIconDir = path.join(rootDir, 'ios', 'App', 'App', 'Assets.xcassets', 'AppIcon.appiconset');
+  if (!fs.existsSync(icon512Path) || !fs.existsSync(appIconDir) || dryRun) return;
+
+  const png512 = fs.readFileSync(icon512Path);
+  const png1024 = upscalePng2x(png512);
+  const targetIcon = path.join(appIconDir, 'AppIcon-512@2x.png');
+  fs.writeFileSync(targetIcon, png1024);
+
+  const contentsPath = path.join(appIconDir, 'Contents.json');
+  fs.writeFileSync(
+    contentsPath,
+    JSON.stringify(
+      {
+        images: [
+          {
+            filename: 'AppIcon-512@2x.png',
+            idiom: 'universal',
+            platform: 'ios',
+            size: '1024x1024'
+          }
+        ],
+        info: {
+          author: 'xcode',
+          version: 1
+        }
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+  console.log(' - Patched iOS AppIcon.appiconset (1024x1024) with CRAZYFOOTBALL shield crest');
+}
+
 function main() {
   console.log('==============================================');
-  console.log(' CRAZYFOOTBALL — Node.js Mobile Sync Utility');
+  console.log(' CRAZYFOOTBALL v1.0.6 — Mobile Sync Utility');
   console.log('==============================================');
   console.log(`Target platform(s): ${platform}`);
 
@@ -207,6 +359,7 @@ function main() {
     }
     run('npx cap sync android');
     patchAndroidFullscreen();
+    patchAndroidAppIcons();
   }
 
   if (wantIos) {
@@ -215,6 +368,7 @@ function main() {
     }
     run('npx cap sync ios');
     patchIosFullscreen();
+    patchIosAppIcons();
   }
 
   console.log('\nMobile project sync complete.');

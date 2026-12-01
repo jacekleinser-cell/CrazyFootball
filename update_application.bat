@@ -102,7 +102,7 @@ echo   SUCCESS! GitHub Actions is now building your APK ^& IPA!
 echo ============================================================
 echo  1. Open your GitHub repository: !ORIGIN_URL!
 echo  2. Click the "Releases" section on the right side.
-echo  3. Under v1.0.0, download your raw mobile files directly (NO .ZIP!):
+echo  3. Under v1.0.6, download your raw mobile files directly (NO .ZIP!):
 echo       - CRAZYFOOTBALL-Android.apk (direct Android APK)
 echo       - CRAZYFOOTBALL-iOS.ipa     (direct iOS IPA)
 echo ============================================================

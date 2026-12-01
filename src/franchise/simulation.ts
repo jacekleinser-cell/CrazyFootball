@@ -1,12 +1,26 @@
-import { Team, GameScheduleMatch, TeamStanding, RivalryRecord } from '../types';
+import { Team, GameScheduleMatch, TeamStanding, RivalryRecord, MatchBoxScore, Position, Player } from '../types';
 import { recordRivalryMatchResult } from '../data/rivalries';
 import { formatPlayerName } from '../utils/storage';
 
 export interface SimNewsEvent {
   id: string;
   week: number;
-  category: 'INJURY' | 'RECOVERY' | 'UPSET' | 'MILESTONE';
+  category: 'INJURY' | 'RECOVERY' | 'UPSET' | 'MILESTONE' | 'STARTER';
   text: string;
+}
+
+export interface StarterUpdateEvent {
+  id: string;
+  week: number;
+  teamId: string;
+  teamAbbr: string;
+  position: Position;
+  playerInName: string;
+  playerInNumber: number;
+  playerInOverall: number;
+  playerOutName?: string;
+  reason: string;
+  headline: string;
 }
 
 export function calculateTeamRating(team: Team): { overall: number; offense: number; defense: number } {
@@ -49,7 +63,7 @@ export function simulateGame(
   awayTeam: Team,
   isPlayoff = false,
   odds?: LeagueOddsConfig
-): { homeScore: number; awayScore: number } {
+): { homeScore: number; awayScore: number; boxScore?: MatchBoxScore } {
   const homeRatings = calculateTeamRating(homeTeam);
   const awayRatings = calculateTeamRating(awayTeam);
 
@@ -69,27 +83,39 @@ export function simulateGame(
   const awayNet = (awayRatings.offense + awayOffMod) - (homeRatings.defense + homeDefMod);
 
   // League parity controls upset variance (higher parity = wider swings / upsets)
-  const spread = 14 * Math.max(0.55, Math.min(1.6, parityOdds));
-  const ratingScale = 0.6 / Math.max(0.7, parityOdds * 0.95);
-  const homeBase = 21 + homeNet * ratingScale + (Math.random() * spread - spread / 2);
-  const awayBase = 20 + awayNet * ratingScale + (Math.random() * spread - spread / 2);
+  // Team quality genuinely matters: offensive edge adds authentic scoring separation
+  const spread = (isPlayoff ? 16 : 14) * Math.max(0.6, Math.min(1.5, parityOdds));
+  const ratingScale = 0.68 / Math.max(0.7, parityOdds * 0.95);
 
-  // Quantize into realistic football scores (multiples of 3 and 7)
+  // Authentic NFL baseline scoring: ~26-28 points average per team with high-scoring ceilings (35-48 pts)
+  const homeBase = 26 + homeNet * ratingScale + (Math.random() * spread - spread / 2);
+  const awayBase = 24 + awayNet * ratingScale + (Math.random() * spread - spread / 2);
+
+  // Quantize into authentic football scores (combinations of 7-pt TDs and 3-pt FGs)
   const quantizeScore = (score: number) => {
-    let s = Math.max(0, Math.round(score));
-    // football score quantization bias
+    let s = Math.max(7, Math.round(score));
     const tds = Math.floor(s / 7);
-    const remainder = s % 7;
-    const fgs = remainder >= 3 ? 1 : 0;
-    return Math.max(3, tds * 7 + fgs * 3);
+    const rem = s % 7;
+    let fgs = 0;
+    if (rem >= 4) {
+      fgs = 2; // e.g., 3 TD + 2 FG = 27
+    } else if (rem >= 2) {
+      fgs = 1; // e.g., 3 TD + 1 FG = 24
+    }
+    let res = Math.max(7, tds * 7 + fgs * 3);
+    // Rare missed PAT or 2-point conversion
+    if (tds >= 3 && Math.random() < 0.12) {
+      res += Math.random() < 0.4 ? 1 : -1;
+    }
+    return Math.max(7, res);
   };
 
   let homeScore = quantizeScore(homeBase);
   let awayScore = quantizeScore(awayBase);
 
-  // Resolve ties if playoff or rare regular season OT
+  // Resolve ties if playoff or regular season OT
   if (homeScore === awayScore) {
-    if (isPlayoff || Math.random() > 0.15) {
+    if (isPlayoff || Math.random() > 0.12) {
       if (Math.random() > 0.48) {
         homeScore += Math.random() > 0.4 ? 6 : 3;
       } else {
@@ -98,9 +124,66 @@ export function simulateGame(
     }
   }
 
-  // Distribute realistic game stats to healthy players
-  distributeStats(homeTeam, homeScore, awayScore, 1);
-  distributeStats(awayTeam, awayScore, homeScore, 1);
+  // Distribute realistic game stats to healthy players and collect box score
+  const homeStats = distributeStats(homeTeam, homeScore, awayScore, 1);
+  const awayStats = distributeStats(awayTeam, awayScore, homeScore, 1);
+
+  const boxScore: MatchBoxScore = {
+    homeScore,
+    awayScore,
+    homeTotalYards: homeStats.totalYards,
+    awayTotalYards: awayStats.totalYards,
+    homePassYards: homeStats.passYards,
+    awayPassYards: awayStats.passYards,
+    homeRushYards: homeStats.rushYards,
+    awayRushYards: awayStats.rushYards,
+    homeTurnovers: homeStats.turnovers,
+    awayTurnovers: awayStats.turnovers,
+    homePasser: homeStats.passer,
+    awayPasser: awayStats.passer,
+    homeRusher: homeStats.rusher,
+    awayRusher: awayStats.rusher,
+    homeReceiver: homeStats.receiver,
+    awayReceiver: awayStats.receiver,
+    homeDefender: homeStats.defender,
+    awayDefender: awayStats.defender
+  };
+
+  return { homeScore, awayScore, boxScore };
+}
+
+export function simulateRemainingFromSnapshot(
+  homeTeam: Team,
+  awayTeam: Team,
+  snapshot: import('../types').SavedMatchSnapshot,
+  quarterLengthMin = 5,
+  isPlayoff = false,
+  odds?: LeagueOddsConfig
+): { homeScore: number; awayScore: number } {
+  const fullSim = simulateGame(homeTeam, awayTeam, isPlayoff, odds);
+  const qLenSec = Math.max(60, quarterLengthMin * 60);
+  const totalSec = qLenSec * 4;
+  const remSec = Math.max(0, (4 - Math.min(4, Math.max(1, snapshot.quarter || 1))) * qLenSec + Math.max(0, snapshot.timeRemaining || 0));
+  const fraction = Math.min(1, Math.max(0.05, remSec / totalSec));
+
+  const quantizeDelta = (raw: number) => {
+    if (raw <= 1) return 0;
+    const tds = Math.floor(raw / 7);
+    const rem = raw - tds * 7;
+    const fgs = rem >= 2.5 ? 1 : 0;
+    return Math.max(0, tds * 7 + fgs * 3);
+  };
+
+  let homeScore = (snapshot.homeScore || 0) + quantizeDelta(fullSim.homeScore * fraction);
+  let awayScore = (snapshot.awayScore || 0) + quantizeDelta(fullSim.awayScore * fraction);
+
+  if (homeScore === awayScore && (isPlayoff || remSec > 0)) {
+    if (Math.random() > 0.48) {
+      homeScore += Math.random() > 0.35 ? 6 : 3;
+    } else {
+      awayScore += Math.random() > 0.35 ? 6 : 3;
+    }
+  }
 
   return { homeScore, awayScore };
 }
@@ -365,13 +448,24 @@ export function computeSeasonAwards(
   return awards;
 }
 
+export interface TeamGameStatsSummary {
+  totalYards: number;
+  passYards: number;
+  rushYards: number;
+  turnovers: number;
+  passer?: { name: string; number: number; comp: number; att: number; yards: number; tds: number; ints: number };
+  rusher?: { name: string; number: number; carries: number; yards: number; tds: number };
+  receiver?: { name: string; number: number; receptions: number; yards: number; tds: number };
+  defender?: { name: string; number: number; tackles: number; sacks: number; ints: number };
+}
+
 function distributeStats(
   team: Team,
   score: number,
   opponentScore: number,
   week = 1,
   newsFeed?: SimNewsEvent[]
-) {
+): TeamGameStatsSummary {
   const pickHealthy = (posList: string[], count = 1) => {
     const active = team.roster.filter(p => posList.includes(p.position) && !p.injuryStatus && !p.isBenched);
     const reserve = team.roster.filter(p => posList.includes(p.position) && !p.injuryStatus && p.isBenched);
@@ -399,7 +493,7 @@ function distributeStats(
   const totalTds = Math.max(0, Math.floor(score / 7));
   const fgs = Math.max(0, Math.floor((score - totalTds * 7) / 3));
 
-  const passTdRatio = 0.56 + Math.random() * 0.24;
+  const passTdRatio = 0.58 + Math.random() * 0.22;
   const passTds = qb ? Math.min(totalTds, Math.max(0, Math.round(totalTds * passTdRatio))) : 0;
   const rushTds = Math.max(0, totalTds - passTds);
 
@@ -414,19 +508,21 @@ function distributeStats(
   let totalPassYards = 0;
   let totalCompletions = 0;
   let totalAttempts = 0;
+  let qbInts = 0;
 
   if (qb) {
-    const att = Math.round(24 + Math.random() * 14 + (opponentScore > score ? 6 : 0));
-    const compPct = Math.max(0.52, Math.min(0.74, 0.56 + ((qb.attributes.throwAccuracy ?? qb.overall) - 70) * 0.004));
-    const comp = Math.max(10, Math.min(att - 2, Math.round(att * compPct)));
-    const ypa = 6.2 + ((qb.attributes.throwPower ?? qb.overall) - 70) * 0.06 + (Math.random() * 1.8 - 0.7);
-    const yards = Math.max(95, Math.round(comp * (ypa / Math.max(0.54, compPct))));
-    const ints = Math.random() < (opponentScore > score + 7 ? 0.62 : 0.34) ? (Math.random() < 0.22 ? 2 : 1) : 0;
+    const att = Math.round(26 + Math.random() * 16 + (opponentScore > score ? 6 : 0));
+    const compPct = Math.max(0.54, Math.min(0.76, 0.58 + ((qb.attributes.throwAccuracy ?? qb.overall) - 70) * 0.004));
+    const comp = Math.max(12, Math.min(att - 2, Math.round(att * compPct)));
+    const ypa = 6.6 + ((qb.attributes.throwPower ?? qb.overall) - 70) * 0.065 + (Math.random() * 1.8 - 0.7);
+    const yards = Math.max(120, Math.round(comp * (ypa / Math.max(0.55, compPct))));
+    const ints = Math.random() < (opponentScore > score + 7 ? 0.55 : 0.30) ? (Math.random() < 0.2 ? 2 : 1) : 0;
     const sacksTaken = Math.floor(Math.random() * 4);
 
     totalPassYards = yards;
     totalCompletions = comp;
     totalAttempts = att;
+    qbInts = ints;
 
     qb.seasonStats.games += 1;
     qb.seasonStats.passYards += yards;
@@ -447,7 +543,7 @@ function distributeStats(
     // Occasional QB scramble yardage
     if ((qb.attributes.mobility ?? 70) >= 75) {
       const qbRuns = 2 + Math.floor(Math.random() * 4);
-      const qbRushYds = Math.round(qbRuns * (3.5 + Math.random() * 4));
+      const qbRushYds = Math.round(qbRuns * (3.8 + Math.random() * 4));
       qb.seasonStats.rushCarries += qbRuns;
       qb.seasonStats.rushYards += qbRushYds;
       qb.careerStats.rushCarries += qbRuns;
@@ -456,15 +552,17 @@ function distributeStats(
   }
 
   // Distribute Receptions, Receiving Yards, Targets, Drops, & Receiving TDs cleanly
+  let topReceiverInfo: { name: string; number: number; receptions: number; yards: number; tds: number } | undefined;
   if (receiverPool.length > 0) {
     const weights = receiverPool.map((rec, idx) =>
-      Math.max(1, (rec.overall - 50) * (idx === 0 ? 1.35 : idx === 1 ? 1.05 : idx === 2 ? 0.85 : 0.45))
+      Math.max(1, (rec.overall - 50) * (idx === 0 ? 1.4 : idx === 1 ? 1.05 : idx === 2 ? 0.85 : 0.45))
     );
     const weightSum = weights.reduce((a, b) => a + b, 0);
 
     let remainingPassTds = passTds;
     let remainingRec = Math.max(receiverPool.length, totalCompletions);
     let remainingYds = Math.max(40, totalPassYards);
+    let bestRecYards = -1;
 
     receiverPool.forEach((rec, idx) => {
       if (rec !== rb1) {
@@ -503,15 +601,29 @@ function distributeStats(
       rec.careerStats.recTds += recTd;
       rec.careerStats.targets += targets;
       rec.careerStats.drops += drop;
+
+      if (recYds > bestRecYards) {
+        bestRecYards = recYds;
+        topReceiverInfo = {
+          name: formatPlayerName(rec),
+          number: rec.number,
+          receptions: catches,
+          yards: recYds,
+          tds: recTd
+        };
+      }
     });
   }
 
   // RB1 + RB2 Rushing Stats
+  let rb1Carries = 0;
+  let rb1Yds = 0;
+  let rb1Fum = 0;
   if (rb1) {
-    const rb1Carries = Math.round(13 + Math.random() * 9 + (score > opponentScore ? 4 : 0));
-    const ypc1 = 3.6 + (rb1.overall - 70) * 0.055 + (Math.random() * 1.4 - 0.4);
-    const rb1Yds = Math.max(24, Math.round(rb1Carries * ypc1));
-    const rb1Fum = Math.random() < 0.07 ? 1 : 0;
+    rb1Carries = Math.round(14 + Math.random() * 10 + (score > opponentScore ? 5 : 0));
+    const ypc1 = 3.8 + (rb1.overall - 70) * 0.055 + (Math.random() * 1.4 - 0.4);
+    rb1Yds = Math.max(28, Math.round(rb1Carries * ypc1));
+    rb1Fum = Math.random() < 0.05 ? 1 : 0;
 
     rb1.seasonStats.games += 1;
     rb1.seasonStats.rushCarries += rb1Carries;
@@ -525,9 +637,10 @@ function distributeStats(
     rb1.careerStats.rushTds += rushTds;
     rb1.careerStats.fumbles += rb1Fum;
   }
+  let rb2Yds = 0;
   if (rb2) {
     const rb2Carries = Math.round(4 + Math.random() * 5);
-    const rb2Yds = Math.max(8, Math.round(rb2Carries * (3.4 + (rb2.overall - 68) * 0.04)));
+    rb2Yds = Math.max(10, Math.round(rb2Carries * (3.6 + (rb2.overall - 68) * 0.04)));
     rb2.seasonStats.games += 1;
     rb2.seasonStats.rushCarries += rb2Carries;
     rb2.seasonStats.rushYards += rb2Yds;
@@ -538,7 +651,7 @@ function distributeStats(
 
   // Kicker & Punter stats (keep season & career in strict parity)
   if (k) {
-    const missedFg = Math.random() > 0.78 ? 1 : 0;
+    const missedFg = Math.random() > 0.82 ? 1 : 0;
     const fgAtt = fgs + missedFg;
     k.seasonStats.games += 1;
     k.careerStats.games += 1;
@@ -552,8 +665,8 @@ function distributeStats(
       punter.seasonStats.games += 1;
       punter.careerStats.games += 1;
     }
-    const punts = Math.max(1, Math.round(3 + (21 - Math.min(21, score)) / 6 + Math.random() * 2));
-    const puntYards = Math.round(punts * (40 + ((punter.attributes.kickPower ?? 75) - 70) * 0.25 + Math.random() * 5));
+    const punts = Math.max(1, Math.round(2 + (24 - Math.min(24, score)) / 6 + Math.random() * 2));
+    const puntYards = Math.round(punts * (42 + ((punter.attributes.kickPower ?? 75) - 70) * 0.25 + Math.random() * 5));
     punter.seasonStats.punts += punts;
     punter.seasonStats.puntYards += puntYards;
     punter.careerStats.punts += punts;
@@ -561,6 +674,9 @@ function distributeStats(
   }
 
   // Defense stats across DL, LB, DB
+  let topDefenderInfo: { name: string; number: number; tackles: number; sacks: number; ints: number } | undefined;
+  let bestDefScore = -1;
+
   defenders.forEach(def => {
     def.seasonStats.games += 1;
     def.careerStats.games += 1;
@@ -592,6 +708,18 @@ function distributeStats(
     def.careerStats.interceptions += int;
     def.careerStats.forcedFumbles += ff;
     def.careerStats.defensiveTds += defTd;
+
+    const defScore = tackles * 1 + sack * 3 + int * 4;
+    if (defScore > bestDefScore) {
+      bestDefScore = defScore;
+      topDefenderInfo = {
+        name: formatPlayerName(def),
+        number: def.number,
+        tackles,
+        sacks: sack,
+        ints: int
+      };
+    }
   });
 
   // Recover existing injuries first (accelerated by Medical & Rehab Center level)
@@ -625,6 +753,35 @@ function distributeStats(
       });
     }
   }
+
+  const totalRushYards = rb1Yds + rb2Yds;
+  const turnovers = qbInts + rb1Fum;
+  const totalYards = totalPassYards + totalRushYards;
+
+  return {
+    totalYards,
+    passYards: totalPassYards,
+    rushYards: totalRushYards,
+    turnovers,
+    passer: qb ? {
+      name: formatPlayerName(qb),
+      number: qb.number,
+      comp: totalCompletions,
+      att: totalAttempts,
+      yards: totalPassYards,
+      tds: passTds,
+      ints: qbInts
+    } : undefined,
+    rusher: rb1 ? {
+      name: formatPlayerName(rb1),
+      number: rb1.number,
+      carries: rb1Carries,
+      yards: rb1Yds,
+      tds: rushTds
+    } : undefined,
+    receiver: topReceiverInfo,
+    defender: topDefenderInfo
+  };
 }
 
 export function recoverTeamInjuries(
@@ -716,6 +873,123 @@ export function updateStandingsWithMatch(
   }
 }
 
+export function updateWeeklyStarters(
+  teams: Team[],
+  week: number,
+  newsFeed?: SimNewsEvent[]
+): StarterUpdateEvent[] {
+  const updates: StarterUpdateEvent[] = [];
+  const keyPositions: Position[] = ['QB', 'RB', 'WR', 'DE', 'LB', 'CB'];
+
+  for (const team of teams) {
+    for (const pos of keyPositions) {
+      const posPlayers = team.roster.filter(p => p.position === pos);
+      if (posPlayers.length < 2) continue;
+
+      // 1. If an active starter is injured: bench them and promote best healthy backup
+      const activeStarters = posPlayers.filter(p => !p.isBenched);
+      const injuredStarter = activeStarters.find(p => Boolean(p.injuryStatus));
+      if (injuredStarter) {
+        injuredStarter.isBenched = true;
+        const healthyBackups = posPlayers.filter(p => !p.injuryStatus && p.id !== injuredStarter.id).sort((a, b) => b.overall - a.overall);
+        if (healthyBackups.length > 0) {
+          const newStarter = healthyBackups[0];
+          newStarter.isBenched = false;
+          const ev: StarterUpdateEvent = {
+            id: `start-inj-${week}-${team.id}-${pos}`,
+            week,
+            teamId: team.id,
+            teamAbbr: team.abbreviation,
+            position: pos,
+            playerInName: formatPlayerName(newStarter),
+            playerInNumber: newStarter.number,
+            playerInOverall: newStarter.overall,
+            playerOutName: formatPlayerName(injuredStarter),
+            reason: `Injured starter (${injuredStarter.injuryStatus?.type})`,
+            headline: `${team.abbreviation} named ${formatPlayerName(newStarter)} (#${newStarter.number}, ${newStarter.overall} OVR) starting ${pos} while ${formatPlayerName(injuredStarter)} recovers.`
+          };
+          updates.push(ev);
+          newsFeed?.push({
+            id: ev.id,
+            week,
+            category: 'STARTER',
+            text: ev.headline
+          });
+        }
+      }
+
+      // 2. If a recovered star is benched behind a lower-rated replacement: reinstate star
+      const healthyBenched = posPlayers.filter(p => p.isBenched && !p.injuryStatus).sort((a, b) => b.overall - a.overall);
+      const healthyActive = posPlayers.filter(p => !p.isBenched && !p.injuryStatus).sort((a, b) => a.overall - b.overall);
+      if (healthyBenched.length > 0 && healthyActive.length > 0) {
+        const topBenched = healthyBenched[0];
+        const lowestActive = healthyActive[0];
+        if (topBenched.overall >= lowestActive.overall + 3) {
+          topBenched.isBenched = false;
+          lowestActive.isBenched = true;
+          const ev: StarterUpdateEvent = {
+            id: `start-rec-${week}-${team.id}-${pos}`,
+            week,
+            teamId: team.id,
+            teamAbbr: team.abbreviation,
+            position: pos,
+            playerInName: formatPlayerName(topBenched),
+            playerInNumber: topBenched.number,
+            playerInOverall: topBenched.overall,
+            playerOutName: formatPlayerName(lowestActive),
+            reason: 'Returned to lineup / Depth chart promotion',
+            headline: `${team.abbreviation} promoted ${formatPlayerName(topBenched)} (#${topBenched.number}, ${topBenched.overall} OVR) to starting ${pos} over ${formatPlayerName(lowestActive)}.`
+          };
+          updates.push(ev);
+          newsFeed?.push({
+            id: ev.id,
+            week,
+            category: 'STARTER',
+            text: ev.headline
+          });
+        }
+      }
+    }
+
+    // 3. Dynamic weekly starter adjustments for the Rams and notable quarterback situations across the NFL
+    if (team.abbreviation === 'LAR' || ['PIT', 'CLE', 'CAR', 'NE', 'LV'].includes(team.abbreviation)) {
+      if (Math.random() < 0.15) {
+        const qbs = team.roster.filter(p => p.position === 'QB' && !p.injuryStatus);
+        if (qbs.length >= 2) {
+          const starter = qbs.find(p => !p.isBenched) || qbs[0];
+          const backup = qbs.find(p => p.id !== starter.id);
+          if (backup && Math.abs(starter.overall - backup.overall) <= 7) {
+            starter.isBenched = true;
+            backup.isBenched = false;
+            const ev: StarterUpdateEvent = {
+              id: `start-rot-${week}-${team.id}-QB`,
+              week,
+              teamId: team.id,
+              teamAbbr: team.abbreviation,
+              position: 'QB',
+              playerInName: formatPlayerName(backup),
+              playerInNumber: backup.number,
+              playerInOverall: backup.overall,
+              playerOutName: formatPlayerName(starter),
+              reason: 'Weekly tactical QB adjustment',
+              headline: `${team.abbreviation} QB UPDATE: Coach named ${formatPlayerName(backup)} (#${backup.number}, ${backup.overall} OVR) starting quarterback for Week ${week}!`
+            };
+            updates.push(ev);
+            newsFeed?.push({
+              id: ev.id,
+              week,
+              category: 'STARTER',
+              text: ev.headline
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return updates;
+}
+
 export function simulateWeek(
   week: number,
   schedule: GameScheduleMatch[],
@@ -724,10 +998,17 @@ export function simulateWeek(
   skipUserTeamId?: string,
   odds?: LeagueOddsConfig,
   rivalries?: Record<string, RivalryRecord>,
-  newsOut?: SimNewsEvent[]
+  newsOut?: SimNewsEvent[],
+  starterUpdatesOut?: StarterUpdateEvent[]
 ): SimNewsEvent[] {
   const teamMap = new Map(teams.map(t => [t.id, t]));
   const events: SimNewsEvent[] = newsOut || [];
+
+  // Evaluate and update dynamic weekly starters across all teams (Rams, QBs, injury replacements)
+  const starterMoves = updateWeeklyStarters(teams, week, events);
+  if (starterUpdatesOut) {
+    starterUpdatesOut.push(...starterMoves);
+  }
 
   for (const match of schedule) {
     if (match.week === week && !match.isPlayed) {
@@ -742,6 +1023,12 @@ export function simulateWeek(
         const homeRatingBefore = calculateTeamRating(home).overall;
         const awayRatingBefore = calculateTeamRating(away).overall;
         const result = simulateGame(home, away, !!match.isPlayoff, odds);
+
+        match.homeScore = result.homeScore;
+        match.awayScore = result.awayScore;
+        match.boxScore = result.boxScore;
+        match.isPlayed = true;
+
         // Also run week-tagged injury check on news feed
         if (Math.abs(result.homeScore - result.awayScore) >= 10) {
           if (awayRatingBefore + 5 <= homeRatingBefore && result.awayScore > result.homeScore) {
@@ -782,10 +1069,6 @@ export function simulateWeek(
             }
           }
         }
-
-        match.homeScore = result.homeScore;
-        match.awayScore = result.awayScore;
-        match.isPlayed = true;
 
         if (!match.isPlayoff) {
           updateStandingsWithMatch(match, result.homeScore, result.awayScore, standings, teams);

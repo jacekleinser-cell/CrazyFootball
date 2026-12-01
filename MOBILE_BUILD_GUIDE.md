@@ -14,7 +14,7 @@ You can package **CRAZYFOOTBALL** into both an Android `.apk` and an iOS `.ipa` 
 GitHub Actions artifacts by default wrap downloads in a `.zip` archive. To get the **pure, uncompressed `.apk` and `.ipa` files directly**:
 
 1. In your GitHub repository, look at the right sidebar (or Releases tab) and click **Releases**.
-2. Under **`v1.0.0`** (or latest release), click directly on:
+2. Under **`v1.0.6`** (or latest release), click directly on:
    - **`CRAZYFOOTBALL-Android.apk`** — downloads the standalone `.apk` directly (no extraction needed).
    - **`CRAZYFOOTBALL-iOS.ipa`** — downloads the standalone `.ipa` directly (no extraction needed).
 

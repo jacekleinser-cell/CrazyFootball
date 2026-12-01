@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Player, Team, PlayerAttributes } from '../types';
-import { calculateOverall } from '../data/teams';
+import { calculateOverall, ATTRIBUTE_META } from '../data/teams';
 import { audio } from '../utils/audio';
 import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { PlayerPortrait } from './PlayerPortrait';
@@ -83,6 +83,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   const onEarnCrazersRef = useRef(onEarnCrazers);
   onEarnCrazersRef.current = onEarnCrazers;
+  const agilityStreakRef = useRef(0);
 
   // Realistic Skill XP & Weekly Fatigue progression
   const awardPlayerAttributeBoost = useCallback((attrKey: keyof PlayerAttributes, attrLabel: string) => {
@@ -98,11 +99,23 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       return;
     }
 
-    // Choose position-realistic attribute (cross-training awards stamina/speed conditioning instead of out-of-position traits)
-    const targetAttr: keyof PlayerAttributes = isExactPositionFit ? attrKey : 'stamina';
-    const targetLabel = isExactPositionFit ? attrLabel : 'Conditioning (Stamina)';
+    // Choose position-realistic attribute; if already 99, auto-fall back to another <99 attribute for that position
+    let targetAttr: keyof PlayerAttributes = isExactPositionFit ? attrKey : 'stamina';
+    let targetLabel = isExactPositionFit ? attrLabel : 'Conditioning (Stamina)';
 
-    const currentVal = trainee.attributes[targetAttr] || 70;
+    if ((trainee.attributes[targetAttr] ?? 70) >= 99) {
+      const fallbackMeta = ATTRIBUTE_META.find(
+        m => (m.positions === 'ALL' || m.positions.includes(trainee.position)) && (trainee.attributes[m.key] ?? 70) < 99
+      );
+      if (!fallbackMeta) {
+        setFeedback(`${formatPlayerName(trainee)} has already maxed out every rating at 99! Select another teammate to train.`);
+        return;
+      }
+      targetAttr = fallbackMeta.key;
+      targetLabel = fallbackMeta.label;
+    }
+
+    const currentVal = trainee.attributes[targetAttr] ?? 70;
     const baseXpGain = isExactPositionFit ? 44 + trainingFacilityLevel * 5 : 24 + trainingFacilityLevel * 3;
     const prevXp = activeWeekState.playerXp[trainee.id] || 0;
     const combinedXp = prevXp + baseXpGain;
@@ -431,8 +444,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               audio.playCatch();
               audio.playFirstDown();
               setScore(s => s + t.pts);
-              setSessionCrazers(c => c + 15);
-              onEarnCrazersRef.current?.(15, 'Passing Drill Bullseye');
+              setSessionCrazers(c => c + 2);
+              onEarnCrazersRef.current?.(2, 'Passing Drill Bullseye');
               passingHitsRef.current += 1;
               hit = true;
 
@@ -442,7 +455,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   passingHitsRef.current % 4 === 0 ? 'Throw Accuracy' : 'Throw Power'
                 );
               }
-              setFeedback(`BULLSEYE! +${t.pts} PTS · +15 CRAZERS!`);
+              setFeedback(`BULLSEYE! +${t.pts} PTS · +2 CRAZERS!`);
               break;
             }
           }
@@ -484,22 +497,22 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           if (lane === coneLane) {
             audio.playTackle();
             setFeedback('CONE HIT! Stay light on your feet.');
+            agilityStreakRef.current = 0;
             setAgilityStreak(0);
           } else {
             audio.playJuke();
             setScore(s => s + 80);
-            setAgilityStreak(st => {
-              const next = st + 1;
-              if (next % 4 === 0) {
-                setSessionCrazers(c => c + 25);
-                onEarnCrazersRef.current?.(25, 'Agility Ladder Cleared');
-                awardPlayerAttributeBoost('agility', 'Agility');
-                setFeedback('PERFECT LADDER SEQUENCE! +25 CRAZERS & STAT UP!');
-              } else {
-                setFeedback(`CLEARED CONE! Streak: ${next}`);
-              }
-              return next;
-            });
+            const nextStreak = agilityStreakRef.current + 1;
+            agilityStreakRef.current = nextStreak;
+            setAgilityStreak(nextStreak);
+            if (nextStreak % 4 === 0) {
+              setSessionCrazers(c => c + 4);
+              onEarnCrazersRef.current?.(4, 'Agility Ladder Cleared');
+              awardPlayerAttributeBoost('agility', 'Agility');
+              setFeedback('PERFECT LADDER SEQUENCE! +4 CRAZERS & STAT UP!');
+            } else {
+              setFeedback(`CLEARED CONE! Streak: ${nextStreak}`);
+            }
           }
           setConeLane(Math.floor(Math.random() * 3));
           return 0;
@@ -544,10 +557,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       setTackleStatus('FORM_TACKLE');
       audio.playWhistle();
       setScore(s => s + 250);
-      setSessionCrazers(c => c + 20);
-      onEarnCrazersRef.current?.(20, 'Oklahoma Dominant Tackle');
+      setSessionCrazers(c => c + 3);
+      onEarnCrazersRef.current?.(3, 'Oklahoma Dominant Tackle');
       awardPlayerAttributeBoost('strength', 'Strength & Tackling');
-      setFeedback('DOMINANT SHED & FORM TACKLE! +250 PTS · +20 CRAZERS!');
+      setFeedback('DOMINANT SHED & FORM TACKLE! +250 PTS · +3 CRAZERS!');
     } else {
       setTackleStatus('MISSED');
       audio.playWhistle();
@@ -592,10 +605,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     if (accuracy < 0.14) {
       audio.playFieldGoalGood();
       setScore(s => s + 300);
-      setSessionCrazers(c => c + 20);
-      onEarnCrazersRef.current?.(20, `${kickDist}-yd Practice Field Goal`);
+      setSessionCrazers(c => c + 3);
+      onEarnCrazersRef.current?.(3, `${kickDist}-yd Practice Field Goal`);
       awardPlayerAttributeBoost('kickPower', 'Kick Power & Accuracy');
-      setFeedback(`KICK IS GOOD FROM ${kickDist} YARDS! +300 PTS · +20 CRAZERS!`);
+      setFeedback(`KICK IS GOOD FROM ${kickDist} YARDS! +300 PTS · +3 CRAZERS!`);
       setKickDist(d => Math.min(60, d + 5));
     } else {
       audio.playWhistle();

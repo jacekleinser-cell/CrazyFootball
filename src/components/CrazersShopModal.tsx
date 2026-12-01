@@ -493,7 +493,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }
     audio.playSelect();
     setNotice({
-      text: `Equipped Game-Day Swag Uniform Kit across ${userTeam.name} (+8% Fan Approval & live field gear)!`,
+      text: `Equipped Game-Day Swag Gear Kit across ${userTeam.name} (+8% Fan Approval & live field gear)!`,
       type: 'success'
     });
   };
@@ -965,7 +965,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
                 <div>
                   <div className="flex items-center gap-2 text-pink-400 font-athletic font-black text-base">
                     <Sparkles className="w-4 h-4" />
-                    <span>TEAM SWAG UNIFORM KIT</span>
+                    <span>TEAM SWAG GEAR KIT</span>
                   </div>
                   <p className="text-xs text-slate-400 mt-1">
                     Outfit the entire squad with helmet stripes, pro gloves &amp; high socks (+8% Fan Approval).

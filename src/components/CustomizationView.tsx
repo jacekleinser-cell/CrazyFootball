@@ -25,7 +25,7 @@ export const CustomizationView: React.FC<CustomizationViewProps> = ({
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Render Live Uniform Preview Sprite
+  // Render Live Team Preview Sprite
   useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
@@ -137,10 +137,10 @@ export const CustomizationView: React.FC<CustomizationViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <Palette className="w-5 h-5 text-indigo-400" />
-              <h1 className="text-2xl font-black font-athletic text-white">FRANCHISE &amp; UNIFORM STUDIO</h1>
+              <h1 className="text-2xl font-black font-athletic text-white">FRANCHISE &amp; TEAM STUDIO</h1>
             </div>
             <div className="text-xs text-slate-400">
-              Customize franchise branding, uniform colors, and stadium identity
+              Customize franchise branding, team colors, and stadium identity
             </div>
           </div>
         </div>
@@ -164,7 +164,7 @@ export const CustomizationView: React.FC<CustomizationViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Live Sprite Canvas Preview */}
         <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center justify-center text-center">
-          <div className="text-[10px] text-amber-400 font-pixel uppercase mb-3">LIVE UNIFORM PREVIEW</div>
+          <div className="text-[10px] text-amber-400 font-pixel uppercase mb-3">LIVE TEAM PREVIEW</div>
           <canvas
             ref={previewCanvasRef}
             width={240}
@@ -270,7 +270,7 @@ export const CustomizationView: React.FC<CustomizationViewProps> = ({
 
           {/* Color Selectors */}
           <div className="pt-3 border-t border-slate-800">
-            <div className="text-[10px] text-amber-400 font-pixel uppercase mb-3">UNIFORM COLOR PALETTE</div>
+            <div className="text-[10px] text-amber-400 font-pixel uppercase mb-3">TEAM COLOR PALETTE</div>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Helmet Color</label>

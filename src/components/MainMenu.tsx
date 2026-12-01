@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerSaveData, GameSettings } from '../types';
 import { audio } from '../utils/audio';
-import { listSaveSlots, getSettings, saveSettings, redeemSecretCode, formatCrazers } from '../utils/storage';
+import { listSaveSlots, getSettings, saveSettings, redeemSecretCode, formatCrazers, SavedQuickMatch } from '../utils/storage';
 import { CrazyLogo } from './CrazyLogo';
 import {
   Play,
@@ -17,18 +17,32 @@ import {
   KeyRound,
   X,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  FastForward
 } from 'lucide-react';
 
 interface MainMenuProps {
   crazers: number;
   settings?: GameSettings;
   activeCareer?: CareerSaveData | null;
+  savedQuickMatch?: SavedQuickMatch | null;
+  lastSimulatedQuickResult?: {
+    awayAbbr: string;
+    homeAbbr: string;
+    awayScore: number;
+    homeScore: number;
+    userWon: boolean;
+  } | null;
   refreshKey?: number;
   onContinueCareer: () => void;
+  onSimulateCareerMatch?: () => void;
   onNewCareer: () => void;
   onOpenSaveSlots: () => void;
   onQuickMatch: () => void;
+  onResumeQuickMatch?: () => void;
+  onSimulateQuickMatch?: () => void;
+  onDiscardQuickMatch?: () => void;
+  onDismissSimulatedQuickResult?: () => void;
   onOpenGuide: () => void;
   onSettings: () => void;
   onUpdateSettings?: (updated: GameSettings) => void;
@@ -39,11 +53,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   crazers,
   settings,
   activeCareer,
+  savedQuickMatch,
+  lastSimulatedQuickResult,
   refreshKey = 0,
   onContinueCareer,
+  onSimulateCareerMatch,
   onNewCareer,
   onOpenSaveSlots,
   onQuickMatch,
+  onResumeQuickMatch,
+  onSimulateQuickMatch,
+  onDiscardQuickMatch,
+  onDismissSimulatedQuickResult,
   onOpenGuide,
   onSettings,
   onUpdateSettings,
@@ -618,7 +639,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] sm:text-xs font-pixel px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/60 text-amber-300 font-bold tracking-widest shadow">
-              VERSION 1.0.2
+              VERSION 1.0.7
             </span>
           </div>
         </div>
@@ -666,17 +687,32 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={() => {
-                  audio.playSelect();
-                  onContinueCareer();
-                }}
-                className="w-full sm:w-auto min-h-[46px] flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm tracking-wider font-athletic transition shadow-lg"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>CONTINUE SLOT #{activeCareer.slotId}</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                {activeCareer.inProgressMatch && onSimulateCareerMatch && (
+                  <button
+                    onClick={() => {
+                      audio.playSelect();
+                      onSimulateCareerMatch();
+                    }}
+                    className="flex-1 sm:flex-initial min-h-[46px] flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs tracking-wider font-athletic transition shadow-lg"
+                    title="Simulate the started career game to final"
+                  >
+                    <FastForward className="w-4 h-4" />
+                    <span>SIM GAME</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    audio.playSelect();
+                    onContinueCareer();
+                  }}
+                  className="flex-1 sm:flex-initial min-h-[46px] flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm tracking-wider font-athletic transition shadow-lg"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>CONTINUE SLOT #{activeCareer.slotId}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -695,6 +731,74 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <Trophy className="w-4 h-4" />
               <span>START NEW CAREER</span>
             </button>
+          </div>
+        )}
+
+        {/* Saved In-Progress Quick Match Card */}
+        {savedQuickMatch && (
+          <div className="w-full rounded-2xl bg-sky-950/60 border-2 border-sky-400/60 p-3.5 sm:p-4 mb-4 shadow-xl backdrop-blur-md">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-pixel text-sky-300 uppercase">QUICK MATCH IN PROGRESS</span>
+                  <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-mono text-[10px] font-bold">
+                    Q{savedQuickMatch.liveState.quarter} · {Math.floor(savedQuickMatch.liveState.timeRemaining / 60)}:{String(Math.floor(savedQuickMatch.liveState.timeRemaining % 60)).padStart(2, '0')}
+                  </span>
+                </div>
+                <div className="text-sm sm:text-base font-black font-athletic text-white mt-0.5">
+                  {savedQuickMatch.awayTeam.abbreviation} {savedQuickMatch.liveState.awayScore} — {savedQuickMatch.homeTeam.abbreviation} {savedQuickMatch.liveState.homeScore}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {onResumeQuickMatch && (
+                  <button
+                    onClick={() => { audio.playSelect(); onResumeQuickMatch(); }}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs font-athletic flex items-center gap-1.5 shadow transition"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>RESUME</span>
+                  </button>
+                )}
+                {onSimulateQuickMatch && (
+                  <button
+                    onClick={() => { audio.playSelect(); onSimulateQuickMatch(); }}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs font-athletic flex items-center gap-1.5 shadow transition"
+                  >
+                    <FastForward className="w-3.5 h-3.5" />
+                    <span>SIMULATE FINAL</span>
+                  </button>
+                )}
+                {onDiscardQuickMatch && (
+                  <button
+                    onClick={() => { audio.playClick(); onDiscardQuickMatch(); }}
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-rose-950 border border-slate-700 text-slate-300 hover:text-rose-300 font-bold text-xs font-athletic transition"
+                  >
+                    DISCARD
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Simulated Quick Match Final Banner */}
+        {lastSimulatedQuickResult && (
+          <div className="w-full rounded-2xl bg-emerald-950/60 border border-emerald-400/50 px-4 py-3 mb-4 flex items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm font-athletic font-bold text-white">
+              <span className="text-emerald-300 uppercase font-pixel text-[10px] mr-2">SIM FINAL</span>
+              {lastSimulatedQuickResult.awayAbbr} {lastSimulatedQuickResult.awayScore} — {lastSimulatedQuickResult.homeAbbr} {lastSimulatedQuickResult.homeScore}
+              <span className={`ml-2 text-xs font-mono ${lastSimulatedQuickResult.userWon ? 'text-emerald-300' : 'text-rose-300'}`}>
+                ({lastSimulatedQuickResult.userWon ? 'WIN' : 'LOSS'})
+              </span>
+            </div>
+            {onDismissSimulatedQuickResult && (
+              <button
+                onClick={onDismissSimulatedQuickResult}
+                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
 

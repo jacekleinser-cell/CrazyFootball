@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { BallStyle, GameplanType, PreGameConfig, RivalryRecord, Team, TeamStanding, UniformStyle, WeatherType } from '../types';
-import { resolveUniformColors } from '../data/teams';
+import { BallStyle, GameplanType, PreGameConfig, RivalryRecord, Team, TeamStanding, WeatherType } from '../types';
 import { describeMatchupRivalry } from '../data/rivalries';
 import { calculateTeamRating } from '../franchise/simulation';
 import { audio } from '../utils/audio';
@@ -37,13 +36,6 @@ const BALL_OPTIONS: {
   { id: 'SNOW_GRIP', name: 'Arctic Pro', desc: 'Tactical white winter grip', body: '#e2e8f0', stroke: '#0f172a', laces: '#ea580c', stripe: '#0284c7' }
 ];
 
-const UNIFORM_OPTIONS: { id: UniformStyle; label: string }[] = [
-  { id: 'PRIMARY', label: 'Home Primary' },
-  { id: 'AWAY_WHITE', label: 'Road Whites' },
-  { id: 'ALTERNATE', label: 'Alternate' },
-  { id: 'COLOR_RUSH', label: 'Color Rush' }
-];
-
 const WEATHER_OPTIONS: { id: WeatherType; label: string }[] = [
   { id: 'CLEAR', label: 'Sunny Clear' },
   { id: 'CLOUDY', label: 'Overcast' },
@@ -53,31 +45,6 @@ const WEATHER_OPTIONS: { id: WeatherType; label: string }[] = [
   { id: 'WINDY', label: 'Gale Winds' },
   { id: 'SNOW', label: 'Snow Bowl' }
 ];
-
-const UniformSwatch: React.FC<{ team: Team; variant: UniformStyle }> = ({ team, variant }) => {
-  const c = resolveUniformColors(team, variant);
-  return (
-    <div className="flex items-center gap-1.5 shrink-0">
-      <span
-        className="w-4 h-4 rounded-full border border-slate-950 shadow-sm"
-        style={{ backgroundColor: c.helmet }}
-        title="Helmet"
-      />
-      <span
-        className="w-5 h-5 rounded border border-slate-950 shadow-sm flex items-center justify-center text-[8px] font-black font-athletic"
-        style={{ backgroundColor: c.jersey, color: c.text }}
-        title="Jersey"
-      >
-        88
-      </span>
-      <span
-        className="w-3.5 h-4 rounded-sm border border-slate-950 shadow-sm"
-        style={{ backgroundColor: c.pants }}
-        title="Pants"
-      />
-    </div>
-  );
-};
 
 const GAMEPLAN_OPTIONS: { id: GameplanType; label: string; desc: string }[] = [
   { id: 'BALANCED', label: 'Balanced Pro', desc: 'Standard execution' },
@@ -103,8 +70,6 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
 }) => {
   const isUserHome = homeTeam.id === userTeamId;
   const [ballStyle, setBallStyle] = useState<BallStyle>('CLASSIC');
-  const [awayUniform, setAwayUniform] = useState<UniformStyle>('AWAY_WHITE');
-  const [homeUniform, setHomeUniform] = useState<UniformStyle>('PRIMARY');
   const [weather, setWeather] = useState<WeatherType>(initialWeather);
   const [gameplan, setGameplan] = useState<GameplanType>('BALANCED');
 
@@ -129,7 +94,7 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
             <div>
               <div className="text-[10px] font-pixel text-amber-400 uppercase">{matchLabel}</div>
               <h2 className="text-xl sm:text-2xl font-black font-athletic text-white">
-                GAMEDAY GEAR, UNIFORMS &amp; SCOUTING
+                GAMEDAY BALL, STRATEGY &amp; SCOUTING
               </h2>
             </div>
           </div>
@@ -286,63 +251,6 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
           </div>
         </div>
 
-        {/* Uniforms Selection */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Away Uniforms */}
-          <div className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
-            <div className="text-[10px] font-pixel text-slate-400 uppercase">
-              {awayTeam.abbreviation} UNIFORM (AWAY)
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {UNIFORM_OPTIONS.map(u => {
-                const active = awayUniform === u.id;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => { audio.playClick(); setAwayUniform(u.id); }}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
-                      active
-                        ? 'border-sky-400 bg-sky-500/15 text-white'
-                        : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="text-xs font-bold font-athletic truncate">{u.label}</span>
-                    <UniformSwatch team={awayTeam} variant={u.id} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Home Uniforms */}
-          <div className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
-            <div className="text-[10px] font-pixel text-amber-400 uppercase">
-              {homeTeam.abbreviation} UNIFORM (HOME)
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {UNIFORM_OPTIONS.map(u => {
-                const active = homeUniform === u.id;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => { audio.playClick(); setHomeUniform(u.id); }}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
-                      active
-                        ? 'border-amber-400 bg-amber-500/15 text-white'
-                        : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="text-xs font-bold font-athletic truncate">{u.label}</span>
-                    <UniformSwatch team={homeTeam} variant={u.id} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
         {/* Coach Gameday Strategy */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-[10px] font-pixel text-emerald-400 uppercase">
@@ -408,7 +316,7 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
             type="button"
             onClick={() => {
               audio.playSelect();
-              onConfirmKickoff({ ballStyle, homeUniform, awayUniform, weather, gameplan });
+              onConfirmKickoff({ ballStyle, homeUniform: 'PRIMARY', awayUniform: 'AWAY_WHITE', weather, gameplan });
             }}
             className="min-h-[48px] px-8 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm tracking-wider font-athletic flex items-center gap-2 shadow-xl transition"
           >

@@ -6,7 +6,12 @@ import {
   GameSettings,
   GameDifficulty,
   OffenseButtonId,
-  TeamColors
+  SavedMatchSnapshot,
+  Team,
+  TeamColors,
+  WeatherType,
+  BallStyle,
+  GameplanType
 } from '../types';
 import { INITIAL_TEAMS } from '../data/teams';
 import { INITIAL_HALL_OF_FAME } from '../data/hallOfFame';
@@ -21,33 +26,34 @@ const SLOT_CRAZERS_PREFIX = 'crazyfootball_crazers_slot_';
 const SLOT_UNLIMITED_PREFIX = 'crazyfootball_unlimited_slot_';
 const MAGIC_CODE_SLOT_PREFIX = 'crazyfootball_magic_v2_slot_';
 const ACTIVE_SLOT_KEY = 'crazyfootball_active_slot';
+const QUICK_MATCH_SAVE_KEY = 'crazyfootball_quick_match_v1';
 const LEGACY_PREFIX = 'gridiron_legends_slot_';
 const LEGACY_SETTINGS_KEY = 'gridiron_legends_settings';
-const DEFAULT_CRAZERS = 400;
-export const APP_VERSION = '1.0.2';
+const DEFAULT_CRAZERS = 100;
+export const APP_VERSION = '1.0.7';
 export const UNLIMITED_CRAZERS_AMOUNT = 999999999;
 export const FIXED_LEAGUE_SALARY_CAP = 300;
 
 export const OVERLAY_OFFENSE_BUTTONS: Record<OffenseButtonId, ControlClusterOffset> = {
-  STICK: { xPct: 12, yPct: 78 },
-  WR1: { xPct: 70, yPct: 68 },
-  WR2: { xPct: 81, yPct: 68 },
-  TE: { xPct: 92, yPct: 68 },
-  PUMP: { xPct: 64, yPct: 86 },
-  QBRUN: { xPct: 74, yPct: 86 },
-  TRAJ: { xPct: 84, yPct: 86 },
-  HURDLE: { xPct: 93, yPct: 86 },
-  JUKE_UP: { xPct: 78, yPct: 71 },
-  JUKE_DN: { xPct: 78, yPct: 87 },
-  SLIDE: { xPct: 91, yPct: 87 }
+  STICK: { xPct: 11, yPct: 76 },
+  WR1: { xPct: 68, yPct: 64 },
+  WR2: { xPct: 80, yPct: 64 },
+  TE: { xPct: 91, yPct: 64 },
+  PUMP: { xPct: 62, yPct: 85 },
+  QBRUN: { xPct: 72, yPct: 85 },
+  TRAJ: { xPct: 82, yPct: 85 },
+  HURDLE: { xPct: 92, yPct: 85 },
+  JUKE_UP: { xPct: 77, yPct: 68 },
+  JUKE_DN: { xPct: 77, yPct: 86 },
+  SLIDE: { xPct: 91, yPct: 86 }
 };
 
 export const OVERLAY_DEFENSE_BUTTONS: Record<DefenseButtonId, ControlClusterOffset> = {
-  STICK: { xPct: 12, yPct: 78 },
-  SWITCH: { xPct: 77, yPct: 71 },
-  PICK: { xPct: 90, yPct: 71 },
-  SHED: { xPct: 77, yPct: 87 },
-  HIT: { xPct: 90, yPct: 87 }
+  STICK: { xPct: 11, yPct: 76 },
+  SWITCH: { xPct: 76, yPct: 68 },
+  PICK: { xPct: 90, yPct: 68 },
+  SHED: { xPct: 76, yPct: 86 },
+  HIT: { xPct: 90, yPct: 86 }
 };
 
 export const ERGONOMIC_OFFENSE_BUTTONS: Record<OffenseButtonId, ControlClusterOffset> = {
@@ -352,12 +358,15 @@ export function getSettings(): GameSettings {
     }
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<GameSettings>;
+      const rawMode = parsed.controlLayout?.mode;
+      const normalizedMode = !rawMode || rawMode === 'DOCK_OUTSIDE' ? 'OVERLAY_CORNERS' : rawMode;
       return {
         ...DEFAULT_SETTINGS,
         ...parsed,
         controlLayout: {
           ...DEFAULT_CONTROL_LAYOUT,
           ...(parsed.controlLayout || {}),
+          mode: normalizedMode,
           leftCluster: {
             ...DEFAULT_CONTROL_LAYOUT.leftCluster,
             ...(parsed.controlLayout?.leftCluster || {})
@@ -1081,4 +1090,47 @@ export function formatMoney(amount: number): string {
   const abs = Math.abs(amount).toFixed(1);
   return isNeg ? `-$${abs}M` : `$${abs}M`;
 }
+
+export interface SavedQuickMatch {
+  homeTeam: Team;
+  awayTeam: Team;
+  userTeamId: string;
+  isUserHome: boolean;
+  weather: WeatherType;
+  ballStyle: BallStyle;
+  gameplan: GameplanType;
+  quarterLength?: number;
+  difficulty?: GameDifficulty;
+  liveState: SavedMatchSnapshot;
+  updatedAt: string;
+}
+
+export function saveQuickMatchProgress(data: SavedQuickMatch): void {
+  try {
+    localStorage.setItem(QUICK_MATCH_SAVE_KEY, JSON.stringify(data));
+  } catch (err) {
+    console.warn('Could not save quick match progress:', err);
+  }
+}
+
+export function loadQuickMatchProgress(): SavedQuickMatch | null {
+  try {
+    const raw = localStorage.getItem(QUICK_MATCH_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedQuickMatch;
+    if (!parsed?.homeTeam || !parsed?.awayTeam || !parsed?.liveState) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearQuickMatchProgress(): void {
+  try {
+    localStorage.removeItem(QUICK_MATCH_SAVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 
