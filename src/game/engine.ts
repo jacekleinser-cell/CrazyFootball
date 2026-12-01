@@ -223,6 +223,7 @@ export interface MatchState {
   gameSpeed?: number;
   showPassGuide?: boolean;
   alternateFieldSides?: boolean;
+  simulatingGame?: boolean;
   isReturnPlay?: boolean;
   returnType?: 'PUNT' | 'KICKOFF';
   playFlipped?: boolean;
@@ -659,9 +660,6 @@ export class FootballGameEngine {
       return false;
     }
     const isHome = this.state.isUserHome;
-    const timeoutsLeft = isHome ? this.state.homeTimeouts : this.state.awayTimeouts;
-    if (timeoutsLeft <= 0) return false;
-
     const userTeam = isHome ? this.state.homeTeam : this.state.awayTeam;
     const outPlayer = userTeam.roster.find(p => p.id === outPlayerId);
     const inPlayer = userTeam.roster.find(p => p.id === inPlayerId);
@@ -670,10 +668,8 @@ export class FootballGameEngine {
     outPlayer.isBenched = true;
     inPlayer.isBenched = false;
 
-    if (isHome) this.state.homeTimeouts = timeoutsLeft - 1;
-    else this.state.awayTimeouts = timeoutsLeft - 1;
-
-    this.state.lastPlayResultText = `SUB: #${inPlayer.number} ${formatPlayerName(inPlayer).toUpperCase()} IN (-1 TIMEOUT)`;
+    // Substitutions are free — no timeout cost
+    this.state.lastPlayResultText = `SUB: #${inPlayer.number} ${formatPlayerName(inPlayer).toUpperCase()} IN`;
     if (this.state.phase === 'PRE_PLAY') {
       this.setupEntities();
     }
@@ -2560,6 +2556,46 @@ export class FootballGameEngine {
     return true;
   }
 
+  // Simulate the whole remaining game automatically (fast-forward to final whistle).
+  // Advances plays rapidly until the clock expires in Q4/OT and the game ends.
+  public simulateWholeGame(): boolean {
+    if (this.state.phase !== 'PRE_PLAY' && this.state.phase !== 'PLAY_ACTIVE') return false;
+    if (this.state.simulatingGame) return false;
+    this.state.simulatingGame = true;
+    this.state.lastPlayResultText = 'SIMULATING WHOLE GAME...';
+    this.emitState();
+    // Kick off the rapid-play loop
+    this.scheduleNext(() => this.tickSimulatedPlay(), 250);
+    return true;
+  }
+
+  private tickSimulatedPlay(): void {
+    if (!this.state.simulatingGame) return;
+    // If game already over, stop
+    if (this.state.phase === 'GAME_OVER' || this.state.phase === 'ENDING_CELEBRATION') {
+      this.state.simulatingGame = false;
+      this.emitState();
+      return;
+    }
+    // If we're in pre-play and able to snap, call a random play and start it
+    if (this.state.phase === 'PRE_PLAY') {
+      // If user is on defense, pick cpu play; if on offense, random play too (full sim)
+      if (!this.isUserOffense()) {
+        this.state.selectedPlay = this.pickCpuPlay();
+      } else {
+        const usable = PLAYBOOK.filter(p => p.id !== 'special-fg' && p.id !== 'special-punt');
+        this.state.selectedPlay = usable[Math.floor(Math.random() * usable.length)] || PLAYBOOK[0];
+      }
+      this.setupEntities();
+      this.startPlay();
+      // Next tick shortly
+      this.scheduleNext(() => this.tickSimulatedPlay(), 400);
+      return;
+    }
+    // If play is active or in a terminal phase, let it resolve; check again soon
+    this.scheduleNext(() => this.tickSimulatedPlay(), 500);
+  }
+
   // User-directed ball return: when defending, allow the user to field & return a punt / kickoff
   public triggerUserKickReturn(): boolean {
     if (this.state.phase !== 'PLAY_ACTIVE') return false;
@@ -2620,11 +2656,11 @@ export class FootballGameEngine {
         : 75;
       const momVal = this.state.momentum?.value ?? 0;
       const rattledOffense = this.isUserOffense() ? momVal <= -25 : momVal >= 25;
-      const baseFs = rattledOffense || (this.state.down >= 3 && this.state.lineOfScrimmage > 10) ? 0.068 : 0.036;
-      const olAwrMod = avgOlAwr < 74 ? 0.022 : avgOlAwr >= 85 ? -0.01 : 0;
-      const falseStartProb = Math.max(0.015, baseFs + olAwrMod - offHcBonus * 0.008);
-      const baseOffside = this.entities.some(e => e.team === 'DEFENSE' && e.isBlitzing) ? 0.072 : 0.038;
-      const offsideProb = Math.max(0.015, baseOffside - defHcBonus * 0.008);
+      const baseFs = rattledOffense || (this.state.down >= 3 && this.state.lineOfScrimmage > 10) ? 0.025 : 0.012;
+      const olAwrMod = avgOlAwr < 74 ? 0.01 : avgOlAwr >= 85 ? -0.008 : 0;
+      const falseStartProb = Math.max(0.008, baseFs + olAwrMod - offHcBonus * 0.006);
+      const baseOffside = this.entities.some(e => e.team === 'DEFENSE' && e.isBlitzing) ? 0.025 : 0.014;
+      const offsideProb = Math.max(0.008, baseOffside - defHcBonus * 0.006);
 
       if (Math.random() < falseStartProb) {
         const offAbbr = offTeam.abbreviation;
@@ -2649,6 +2685,19 @@ export class FootballGameEngine {
           offendingTeamAbbr: defAbbr,
           yards: 5,
           description: `${defAbbr} crossed the neutral zone at the snap. Free play for the offense!`
+        });
+      } else if (Math.random() < 0.01) {
+        // Illegal Motion: offensive player moving illegally at the snap
+        const offAbbr = offTeam.abbreviation;
+        const lj = this.referees.find(r => r.role === 'LINE_JUDGE') || this.referees[0];
+        const losX = (10 + this.state.lineOfScrimmage) * this.YARD_PX;
+        this.throwPenaltyFlag(lj?.x ?? losX, lj?.y ?? 140, losX + 12, 230, {
+          id: `pen-im-${Date.now()}`,
+          name: 'Illegal Motion',
+          offendingSide: 'OFFENSE',
+          offendingTeamAbbr: offAbbr,
+          yards: 5,
+          description: `${offAbbr} illegal motion at the snap. 5-yard penalty, replay down.`
         });
       }
     }
@@ -4423,8 +4472,9 @@ export class FootballGameEngine {
   }
 
   private checkClockEnd(): boolean {
-    // Never end a quarter mid-play — let the live action resolve first (clock expires into the whistle)
-    if (this.state.phase === 'PLAY_ACTIVE' || this.state.phase === 'TACKLE') {
+    // Clock has run out — end the quarter/game once the live play has resolved.
+    // Never end mid-snap (PLAY_ACTIVE); let the whistle blow first.
+    if (this.state.phase === 'PLAY_ACTIVE') {
       return false;
     }
     if (this.state.timeRemaining > 0) return false;
@@ -5182,7 +5232,7 @@ export class FootballGameEngine {
                 const blkAttrCheck = isRunPlay
                   ? (blk.playerRef?.attributes.runBlock || 76)
                   : (blk.playerRef?.attributes.passBlock || 76);
-                const holdOdds = Math.max(0.05, 0.11 + Math.max(0, (rushAttr - blkAttrCheck) * 0.0035));
+                const holdOdds = Math.max(0.03, 0.04 + Math.max(0, (rushAttr - blkAttrCheck) * 0.002));
                 if (Math.random() < holdOdds) {
                   const offAbbr = this.getOffenseTeam().abbreviation;
                   const ump = this.referees.find(r => r.role === 'UMPIRE') || this.referees[0];
@@ -5399,7 +5449,7 @@ export class FootballGameEngine {
             const shedProb = Math.max(0.14, Math.min(0.48, (0.21 + (rushStat - blkStat) * 0.006) * profile.passRushFactor));
             if (Math.random() < shedProb) {
               const offHcBonus = this.getCoachBonus(this.getOffenseTeam(), 'HEAD_COACH');
-              const holdOdds = Math.max(0.05, 0.115 + Math.max(0, (rushStat - blkStat) * 0.003) - offHcBonus * 0.015);
+              const holdOdds = Math.max(0.03, 0.045 + Math.max(0, (rushStat - blkStat) * 0.002) - offHcBonus * 0.01);
               if (!this.holdingCheckedThisPlay && !this.livePlayPenalty && Math.random() < holdOdds) {
                 this.holdingCheckedThisPlay = true;
                 const offAbbr = this.getOffenseTeam().abbreviation;
@@ -5448,7 +5498,7 @@ export class FootballGameEngine {
             !qb.hasBall &&
             dist < 19 &&
             !this.livePlayPenalty &&
-            (def.isDiving || Math.random() < 0.48)
+            (def.isDiving || Math.random() < 0.05)
           ) {
             const defAbbr = this.getDefenseTeam().abbreviation;
             const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
@@ -5645,7 +5695,7 @@ export class FootballGameEngine {
           const dist = Math.hypot(dx, dy);
           const rrStat = entity.playerRef?.attributes.routeRunning ?? 76;
           const agiStat = entity.playerRef?.attributes.agility ?? 78;
-          const routeSpeedBoost = 0.88 + Math.max(0, (rrStat - 60) / 39) * 0.16;
+          const routeSpeedBoost = 0.88 + Math.max(0, (rrStat - 60) / 39) * 0.12;
 
           if (dist > 8) {
             const grip = this.getEnv().turfGrip;
@@ -5715,7 +5765,7 @@ export class FootballGameEngine {
               steerY = nearestThreat.y > entity.y ? -1.8 : 1.8;
             }
           }
-          entity.vx += (entity.speed * 0.94 - entity.vx) * Math.min(1, 0.28 * dtScale);
+          entity.vx += (entity.speed * 0.86 - entity.vx) * Math.min(1, 0.28 * dtScale);
           entity.vy += (steerY - entity.vy) * Math.min(1, 0.22 * dtScale);
           entity.facing = 1;
           entity.animFrame += 0.17 * dtScale;
@@ -5932,7 +5982,7 @@ export class FootballGameEngine {
             return;
           }
 
-          const facemaskProb = def.isDiving ? 0.085 : defTackleStat < 78 ? 0.022 : 0.01;
+          const facemaskProb = def.isDiving ? 0.03 : defTackleStat < 78 ? 0.012 : 0.005;
           if (!this.livePlayPenalty && Math.random() < facemaskProb) {
             const defAbbr = this.getDefenseTeam().abbreviation;
             const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
@@ -6298,6 +6348,37 @@ export class FootballGameEngine {
       if (d < minDefDist) {
         minDefDist = d;
         closestDefender = def;
+      }
+    }
+
+    // Defensive Pass Interference: defender makes contact with an eligible receiver while the ball is in the air
+    const intendedRec = targetRef;
+    if (
+      intendedRec &&
+      closestDefender &&
+      closestDefender !== intendedRec &&
+      !this.livePlayPenalty
+    ) {
+      const recDefDist = Math.hypot(intendedRec.x - closestDefender.x, intendedRec.y - closestDefender.y);
+      const defToBall = Math.hypot(closestDefender.x - this.ball.targetX, closestDefender.y - this.ball.targetY);
+      const recToBall = Math.hypot(intendedRec.x - this.ball.targetX, intendedRec.y - this.ball.targetY);
+      // Contact with receiver, and defender not making a clean play on the ball itself
+      if (recDefDist < 24 && defToBall > recToBall + 14 && Math.random() < 0.5) {
+        const defAbbr = this.getDefenseTeam().abbreviation;
+        const headRef = this.referees.find(r => r.role === 'REFEREE') || this.referees[0];
+        this.throwPenaltyFlag(headRef?.x ?? intendedRec.x - 30, headRef?.y ?? intendedRec.y, intendedRec.x, intendedRec.y, {
+          id: `pen-dpi-${Date.now()}`,
+          name: 'Defensive Pass Interference',
+          offendingSide: 'DEFENSE',
+          offendingTeamAbbr: defAbbr,
+          yards: 15,
+          autoFirstDown: true,
+          spotYardsFromLos: 15,
+          description: `${defAbbr} #${closestDefender.jerseyNumber} interfered with #${intendedRec.jerseyNumber} downfield. 15-yard penalty & automatic first down.`
+        });
+        this.ball.isAirborne = false;
+        this.ball.intendedReceiver = null;
+        return;
       }
     }
 
@@ -8150,6 +8231,21 @@ export class FootballGameEngine {
         ctx.fillRect(x - 13, y - torsoH - 26 - zOffset, 26, 4.5);
         ctx.fillStyle = entity.stamina > 55 ? '#4ade80' : entity.stamina > 25 ? '#facc15' : '#f43f5e';
         ctx.fillRect(x - 12, y - torsoH - 25 - zOffset, Math.round(24 * (Math.max(0, entity.stamina) / 100)), 2.5);
+      }
+
+      // Quarterback throw indicator — keeps the QB clearly visible while winding up to throw
+      if (entity.role === 'QB' && entity.throwAnimTimer > 0) {
+        const thProg = Math.min(1, (18 - entity.throwAnimTimer) / 18);
+        const pulse = Math.sin(thProg * Math.PI) * 0.6 + 0.4;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.5 + pulse * 0.5})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 10, shoulderW * 0.95, 9, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 9px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('QB', x, y - torsoH - 30 - zOffset);
       }
     }
 

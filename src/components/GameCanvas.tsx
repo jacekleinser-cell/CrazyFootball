@@ -613,7 +613,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     isUserOffense &&
     matchState.selectedPlay.id !== 'special-fg' &&
     matchState.selectedPlay.id !== 'special-punt';
-  const canSkipDefense = matchState.phase === 'PRE_PLAY';
+  // Skip Defense only lights up when the user is actually on defense
+  const canSkipDefense = matchState.phase === 'PRE_PLAY' && !isUserOffense;
 
   const mins = Math.floor(matchState.timeRemaining / 60);
   const secs = matchState.timeRemaining % 60;
@@ -936,6 +937,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           >
             ⚡ Audible
           </button>
+          <button
+            onClick={() => { audio.playClick(); setShowSubModal(true); }}
+            className="h-8 px-2 rounded bg-emerald-900 hover:bg-emerald-800 text-emerald-200 border border-emerald-500/40 text-[11px] font-bold shrink-0"
+            title="Substitute Player (Free)"
+          >
+            🔄 SUB
+          </button>
           {matchState.down === 4 && !matchState.extraPointMode && (
             <>
               <button
@@ -976,6 +984,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             className="h-8 px-2.5 rounded bg-slate-900 border border-sky-500/50 text-sky-300 text-[11px] font-bold shrink-0"
           >
             🔄 Scheme ({defSchemeShort})
+          </button>
+          <button
+            onClick={() => { audio.playClick(); setShowSubModal(true); }}
+            className="h-8 px-2 rounded bg-emerald-900 hover:bg-emerald-800 text-emerald-200 border border-emerald-500/40 text-[11px] font-bold shrink-0"
+            title="Substitute Player (Free)"
+          >
+            🔄 SUB
           </button>
           <button
             onClick={handleSnap}
@@ -1737,13 +1752,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 <div><strong className="text-white">Juke / Block Shed:</strong> Swipe Up/Down or <span className="text-amber-300 font-bold">Q / E</span> · <strong className="text-white">Switch Def:</strong> <span className="text-amber-300 font-bold">Tab</span></div>
               </div>
 
-              {/* Coaching Utility: Skip Offense / Skip Defense / Simulate */}
+              {/* Coaching Utility: Skip Offense / Skip Defense / Simulate Whole Game */}
               <div className="grid grid-cols-3 gap-2 w-full">
                 <button
                   disabled={!canSkipOffense}
                   onClick={() => { audio.playClick(); engineRef.current?.skipOffensePlay(); }}
                   className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={canSkipOffense ? 'Skip the current offensive play and call a fresh one' : 'Available only on offense during pre-play'}
+                  title={canSkipOffense ? 'Skip the current offensive play and call a fresh one (your offense)' : 'Available only when you are on offense during pre-play'}
                 >
                   SKIP OFFENSE
                 </button>
@@ -1751,16 +1766,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   disabled={!canSkipDefense}
                   onClick={() => { audio.playClick(); engineRef.current?.skipDefensePlay(); }}
                   className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={canSkipDefense ? 'Skip the current defensive call / reset the defense' : 'Available only during pre-play'}
+                  title={canSkipDefense ? 'Skip the current defensive call (your defense)' : 'Available only when you are on defense during pre-play'}
                 >
                   SKIP DEFENSE
                 </button>
                 <button
-                  onClick={() => { audio.playClick(); engineRef.current?.simulatePlay(); }}
+                  onClick={() => { audio.playClick(); engineRef.current?.simulateWholeGame(); }}
                   className="min-h-[44px] py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] hover:bg-slate-800"
-                  title="Simulate the next play automatically"
+                  title="Simulate the rest of the whole game to the final whistle"
                 >
-                  SIMULATE
+                  SIMULATE GAME
                 </button>
               </div>
               <div className="flex flex-col gap-2.5 w-full">
@@ -1885,7 +1900,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
                 {userTimeoutsLeft <= 0 ? (
                   <div className="p-4 rounded-xl bg-rose-950/50 border border-rose-500/50 text-xs text-rose-200 text-center font-bold">
-                    No timeouts left — player substitutions require 1 timeout.
+                    Substitutions are free — no timeout needed.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1915,7 +1930,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="text-[10px] font-pixel text-emerald-400">2. SELECT BENCH SUB IN (-1 TO)</div>
+                      <div className="text-[10px] font-pixel text-emerald-400">2. SELECT BENCH SUB IN</div>
                       <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
                         {sortedBench.length === 0 ? (
                           <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-400">
@@ -2000,15 +2015,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               </div>
 
               {matchLeaders.length > 0 && (
-                <div className="retro-card p-3 rounded-xl mb-3 w-full text-left space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[9px] font-pixel text-amber-400">
+                <div className="retro-card p-3 rounded-xl mb-3 w-full text-left space-y-1.5 ring-1 ring-amber-500/40 bg-gradient-to-b from-slate-900 to-[#0b1220] border border-amber-600/50 shadow-[0_0_20px_rgba(251,191,36,0.15)]">
+                  <div className="flex items-center gap-1.5 text-[9px] font-pixel text-amber-400 mb-1">
                     <Award className="w-3.5 h-3.5" />
-                    <span>MATCH MVP &amp; TOP PERFORMERS</span>
+                    <span className="font-black uppercase tracking-wider">GAME MVP &amp; TOP PERFORMERS</span>
                   </div>
                   {matchLeaders.map((leader, idx) => (
                     <div key={leader.playerId} className="flex items-center justify-between text-xs tabular-nums">
                       <span className={idx === 0 ? 'text-amber-300 font-black' : 'text-slate-200 font-semibold'}>
-                        {idx === 0 ? 'MVP · ' : ''}#{leader.jerseyNumber} {leader.name} ({leader.position})
+                        {idx === 0 ? '🏆 MVP · ' : ''}#{leader.jerseyNumber} {leader.name} ({leader.position})
                       </span>
                       <span className="font-mono text-[11px] text-slate-300">{leader.statLine}</span>
                     </div>
