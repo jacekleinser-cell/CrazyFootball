@@ -133,8 +133,91 @@ export const RosterView: React.FC<RosterViewProps> = ({
     });
   };
 
-  // Resolves starter slots strictly preferring healthy, non-benched players
-  const resolveSlotPlayer = (slot: LineupSlot, usedIds: Set<string>): Player | undefined => {
+  // Position starter caps matching OFFENSE_SLOTS, DEFENSE_SLOTS, and SPECIAL_SLOTS
+  const OL_GROUP: Position[] = ['LT', 'LG', 'C', 'RG', 'RT', 'OL'];
+  const getStarterGroupForPos = (pos: Position): { positions: Position[]; cap: number } => {
+    if (pos === 'OL') return { positions: OL_GROUP, cap: 5 };
+    if (OL_GROUP.includes(pos)) return { positions: [pos], cap: 1 };
+    switch (pos) {
+      case 'QB': return { positions: ['QB'], cap: 1 };
+      case 'RB': return { positions: ['RB'], cap: 1 };
+      case 'WR': return { positions: ['WR'], cap: 2 };
+      case 'TE': return { positions: ['TE'], cap: 1 };
+      case 'DE': return { positions: ['DE'], cap: 2 };
+      case 'DT': return { positions: ['DT'], cap: 1 };
+      case 'LB': return { positions: ['LB'], cap: 2 };
+      case 'CB': return { positions: ['CB'], cap: 2 };
+      case 'S': return { positions: ['S'], cap: 1 };
+      case 'K': return { positions: ['K'], cap: 1 };
+      case 'P': return { positions: ['P'], cap: 1 };
+      default: return { positions: [pos], cap: 1 };
+    }
+  };
+
+  // Enforces position starter caps whenever a player is activated or promoted, moving excess starters to bench
+  const enforceStarterCapsForPlayer = (
+    rosterList: Player[],
+    promotedId: string,
+    pos: Position
+  ): { roster: Player[]; displacedNames: string[] } => {
+    const displacedIds = new Set<string>();
+    const displacedNames: string[] = [];
+
+    const enforceGroup = (positions: Position[], cap: number) => {
+      const activeInGroup = rosterList.filter(p => !p.isBenched && positions.includes(p.position));
+      if (activeInGroup.length <= cap) return;
+      // Keep promoted player first, then healthy non-injured players, bench excess
+      const prioritized = [
+        ...activeInGroup.filter(p => p.id === promotedId),
+        ...activeInGroup.filter(p => p.id !== promotedId && !p.injuryStatus),
+        ...activeInGroup.filter(p => p.id !== promotedId && Boolean(p.injuryStatus))
+      ];
+      for (let i = cap; i < prioritized.length; i++) {
+        const drop = prioritized[i];
+        if (!displacedIds.has(drop.id)) {
+          displacedIds.add(drop.id);
+          displacedNames.push(formatPlayerName(drop));
+        }
+      }
+    };
+
+    const primaryGroup = getStarterGroupForPos(pos);
+    enforceGroup(primaryGroup.positions, primaryGroup.cap);
+    if (OL_GROUP.includes(pos)) {
+      enforceGroup(OL_GROUP, 5);
+    }
+
+    if (displacedIds.size === 0) {
+      return { roster: rosterList, displacedNames: [] };
+    }
+
+    return {
+      roster: rosterList.map(p => (displacedIds.has(p.id) ? { ...p, isBenched: true } : p)),
+      displacedNames
+    };
+  };
+
+  const activatePlayerAsStarter = (
+    rosterList: Player[],
+    target: Player
+  ): { roster: Player[]; activated: Player; displacedNames: string[] } => {
+    const activated: Player = { ...target, isBenched: false };
+    const rest = rosterList.filter(p => p.id !== target.id);
+    const sameGroupPositions = target.position === 'OL' ? OL_GROUP : [target.position];
+    const insertIdx = rest.findIndex(p => sameGroupPositions.includes(p.position));
+    const ordered =
+      insertIdx >= 0
+        ? [...rest.slice(0, insertIdx), activated, ...rest.slice(insertIdx)]
+        : [activated, ...rest];
+    const enforced = enforceStarterCapsForPlayer(ordered, activated.id, activated.position);
+    return { roster: enforced.roster, activated, displacedNames: enforced.displacedNames };
+  };
+
+  // Resolves starter slots from active (!isBenched) players, with emergency sub only if an active starter is injured
+  const resolveSlotPlayer = (
+    slot: LineupSlot,
+    usedIds: Set<string>
+  ): { player?: Player; isEmergencySub: boolean } => {
     for (const pos of slot.positions) {
       const candidates = team.roster.filter(
         p => p.position === pos && !p.isBenched && !p.injuryStatus && !usedIds.has(p.id)
@@ -142,38 +225,40 @@ export const RosterView: React.FC<RosterViewProps> = ({
       if (candidates.length > 0) {
         const picked = candidates[0];
         usedIds.add(picked.id);
-        return picked;
+        return { player: picked, isEmergencySub: false };
       }
     }
-    // Healthy bench fallback if active starter is injured
-    for (const pos of slot.positions) {
-      const candidates = team.roster.filter(
-        p => p.position === pos && !p.injuryStatus && !usedIds.has(p.id)
-      );
-      if (candidates.length > 0) {
-        const picked = candidates[0];
-        usedIds.add(picked.id);
-        return picked;
+    // Only pull a healthy bench reserve into a lineup slot if an active starter at this position is injured
+    const hasInjuredActiveStarter = slot.positions.some(pos =>
+      team.roster.some(p => p.position === pos && !p.isBenched && Boolean(p.injuryStatus) && !usedIds.has(p.id))
+    );
+    if (hasInjuredActiveStarter) {
+      for (const pos of slot.positions) {
+        const benchCandidates = team.roster.filter(
+          p => p.position === pos && !p.injuryStatus && !usedIds.has(p.id)
+        );
+        if (benchCandidates.length > 0) {
+          const picked = benchCandidates[0];
+          usedIds.add(picked.id);
+          return { player: picked, isEmergencySub: true };
+        }
+      }
+      for (const pos of slot.positions) {
+        const injuredStarter = team.roster.find(
+          p => p.position === pos && !p.isBenched && !usedIds.has(p.id)
+        );
+        if (injuredStarter) {
+          usedIds.add(injuredStarter.id);
+          return { player: injuredStarter, isEmergencySub: false };
+        }
       }
     }
-    // Last resort fallback if every player at position is injured
-    for (const pos of slot.positions) {
-      const candidates = team.roster.filter(p => p.position === pos && !usedIds.has(p.id));
-      if (candidates.length > 0) {
-        const picked = candidates[0];
-        usedIds.add(picked.id);
-        return picked;
-      }
-    }
-    return undefined;
+    return { player: undefined, isEmergencySub: false };
   };
 
-  const isStarter = (player: Player) => !player.isBenched;
-
-  // Toggle Bench status: Bench active player or activate bench player as starter
+  // Toggle Bench status: Bench active player or activate bench player (auto-benching displaced starter at full cap)
   const handleToggleBench = (player: Player) => {
     if (!player.isBenched) {
-      // Must maintain minimum active players
       if (activeStarters.length <= 11) {
         audio.playClick();
         setRosterNotice({
@@ -194,29 +279,22 @@ export const RosterView: React.FC<RosterViewProps> = ({
       });
     } else {
       audio.playSelect();
-      // Unbench: mark active and promote to front of same position
-      const unbenched: Player = { ...player, isBenched: false };
-      const others = team.roster.filter(p => p.id !== player.id);
-      // Place right before other same-position players so they start
-      const firstSamePosIdx = others.findIndex(p => p.position === player.position);
-      let updated: Player[];
-      if (firstSamePosIdx >= 0) {
-        updated = [...others.slice(0, firstSamePosIdx), unbenched, ...others.slice(firstSamePosIdx)];
-      } else {
-        updated = [unbenched, ...others];
-      }
+      const { roster: updated, activated, displacedNames } = activatePlayerAsStarter(team.roster, player);
       onUpdateTeam({ ...team, roster: updated });
       if (selectedPlayer?.id === player.id) {
-        setSelectedPlayer(unbenched);
+        setSelectedPlayer(activated);
       }
+      const displacedNote = displacedNames.length > 0
+        ? ` (${displacedNames.join(', ')} moved to the Bench)`
+        : '';
       setRosterNotice({
-        text: `${formatPlayerName(player)} activated into the Starting Lineup!`,
+        text: `${formatPlayerName(player)} activated as starting ${player.position}!${displacedNote}`,
         type: 'success'
       });
     }
   };
 
-  // Swap Spots between two players (starters, benched, or depth ordering)
+  // Swap Spots between two players while enforcing position starter caps
   const handleSwapPlayers = (p1: Player, p2: Player) => {
     if (p1.id === p2.id) {
       setSwapSourcePlayer(null);
@@ -227,39 +305,47 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (idx1 < 0 || idx2 < 0) return;
 
     audio.playSelect();
-    const updated = [...team.roster];
-    // If one was benched and one was active starter, swap their bench flags so lineup positions update cleanly
+    let updated = [...team.roster];
     const swappedP1: Player = { ...p1, isBenched: p2.isBenched };
     const swappedP2: Player = { ...p2, isBenched: p1.isBenched };
     updated[idx1] = swappedP2;
     updated[idx2] = swappedP1;
 
+    const displacedAll: string[] = [];
+    if (!swappedP1.isBenched) {
+      const res1 = enforceStarterCapsForPlayer(updated, swappedP1.id, swappedP1.position);
+      updated = res1.roster;
+      displacedAll.push(...res1.displacedNames);
+    }
+    if (!swappedP2.isBenched) {
+      const res2 = enforceStarterCapsForPlayer(updated, swappedP2.id, swappedP2.position);
+      updated = res2.roster;
+      displacedAll.push(...res2.displacedNames);
+    }
+
     onUpdateTeam({ ...team, roster: updated });
     setSwapSourcePlayer(null);
-    if (selectedPlayer?.id === p1.id) setSelectedPlayer(swappedP1);
-    if (selectedPlayer?.id === p2.id) setSelectedPlayer(swappedP2);
+    const latestP1 = updated.find(p => p.id === p1.id) || swappedP1;
+    const latestP2 = updated.find(p => p.id === p2.id) || swappedP2;
+    if (selectedPlayer?.id === p1.id) setSelectedPlayer(latestP1);
+    if (selectedPlayer?.id === p2.id) setSelectedPlayer(latestP2);
+    const note = displacedAll.length > 0 ? ` (${displacedAll.join(', ')} moved to Bench)` : '';
     setRosterNotice({
-      text: `Swapped #${p1.number} ${formatPlayerName(p1)} with #${p2.number} ${formatPlayerName(p2)}!`,
+      text: `Swapped #${p1.number} ${formatPlayerName(p1)} with #${p2.number} ${formatPlayerName(p2)}!${note}`,
       type: 'success'
     });
   };
 
   const handlePromoteToStarter = (player: Player) => {
-    const firstIdx = team.roster.findIndex(p => p.position === player.position);
-    const curIdx = team.roster.findIndex(p => p.id === player.id);
-    if (firstIdx < 0 || curIdx < 0 || firstIdx === curIdx) return;
-
-    const updated = [...team.roster];
-    const target = { ...updated[curIdx], isBenched: false };
-    const displaced = updated[firstIdx];
-    updated[firstIdx] = target;
-    updated[curIdx] = displaced;
-
-    onUpdateTeam({ ...team, roster: updated });
     audio.playSelect();
-    if (selectedPlayer?.id === player.id) setSelectedPlayer(target);
+    const { roster: updated, activated, displacedNames } = activatePlayerAsStarter(team.roster, player);
+    onUpdateTeam({ ...team, roster: updated });
+    if (selectedPlayer?.id === player.id) setSelectedPlayer(activated);
+    const displacedNote = displacedNames.length > 0
+      ? ` (${displacedNames.join(', ')} moved to the Bench)`
+      : '';
     setRosterNotice({
-      text: `${formatPlayerName(player)} set as starting ${player.position}1!`,
+      text: `${formatPlayerName(player)} set as starting ${player.position}1!${displacedNote}`,
       type: 'success'
     });
   };
@@ -512,10 +598,14 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const renderLineupSection = (title: string, slots: LineupSlot[], accentClass: string) => {
     const usedIds = new Set<string>();
-    const resolved = slots.map(slot => ({
-      slot,
-      player: resolveSlotPlayer(slot, usedIds)
-    }));
+    const resolved = slots.map(slot => {
+      const res = resolveSlotPlayer(slot, usedIds);
+      return {
+        slot,
+        player: res.player,
+        isEmergencySub: res.isEmergencySub
+      };
+    });
 
     return (
       <div className="space-y-2.5">
@@ -527,7 +617,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {resolved.map(({ slot, player }) =>
+          {resolved.map(({ slot, player, isEmergencySub }) =>
             player ? (
               <button
                 key={`${slot.label}-${player.id}`}
@@ -541,6 +631,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-pixel text-[9px] text-amber-400 whitespace-nowrap">
                       {slot.label}
                     </span>
+                    {isEmergencySub && (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-300 font-mono text-[9px] font-bold">
+                        INJ SUB
+                      </span>
+                    )}
                     {player.injuryStatus && (
                       <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-300 font-mono text-[9px] font-bold">
                         INJ {player.injuryStatus.weeksRemaining}W
@@ -581,13 +676,18 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 </div>
               </button>
             ) : (
-              <div
+              <button
+                type="button"
                 key={slot.label}
-                className="p-3 rounded-xl bg-slate-900/40 border-2 border-dashed border-slate-800 flex flex-col items-center justify-center text-center min-h-[104px]"
+                onClick={() => {
+                  audio.playClick();
+                  setViewMode('BENCH');
+                }}
+                className="p-3 rounded-xl bg-slate-900/40 hover:bg-slate-900/80 border-2 border-dashed border-slate-800 hover:border-amber-500/50 flex flex-col items-center justify-center text-center min-h-[104px] transition"
               >
-                <span className="font-pixel text-[9px] text-slate-500 mb-1">{slot.label}</span>
-                <span className="text-xs text-slate-600">Open Spot</span>
-              </div>
+                <span className="font-pixel text-[9px] text-slate-400 mb-1">{slot.label}</span>
+                <span className="text-xs text-amber-300/90 font-semibold">Open Spot · Tap Bench</span>
+              </button>
             )
           )}
         </div>
@@ -1030,6 +1130,23 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   </td>
                   <td className="py-3 px-4 text-center">
                     <div className="flex items-center justify-center gap-1.5">
+                      {player.isBenched ? (
+                        <button
+                          onClick={() => handlePromoteToStarter(player)}
+                          className="px-2 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold"
+                          title="Start player (moves displaced starter to bench)"
+                        >
+                          START
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleBench(player)}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold"
+                          title="Move to Bench"
+                        >
+                          BENCH
+                        </button>
+                      )}
                       <button
                         onClick={() => setSwapSourcePlayer(player)}
                         className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-bold"
@@ -1129,8 +1246,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
               </div>
             )}
 
-            {/* Quick Lineup Actions: Bench / Unbench & Swap Spots */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Quick Lineup Actions: Bench / Unbench, Set #1 Starter & Swap Spots */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 onClick={() => handleToggleBench(selectedPlayer)}
                 className={`min-h-[44px] py-2.5 rounded-xl border-2 font-bold text-xs font-athletic flex items-center justify-center gap-2 transition ${
@@ -1140,23 +1257,33 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 }`}
               >
                 <Coffee className="w-4 h-4" />
-                <span>{selectedPlayer.isBenched ? 'MOVE TO STARTING LINEUP' : 'MOVE TO THE BENCH'}</span>
+                <span>{selectedPlayer.isBenched ? 'START (BENCH OLD STARTER)' : 'MOVE TO THE BENCH'}</span>
               </button>
 
-              <button
-                onClick={() => {
-                  setSwapSourcePlayer(selectedPlayer);
-                  setSelectedPlayer(null);
-                  setRosterNotice({
-                    text: `Swap mode activated for #${selectedPlayer.number} ${formatPlayerName(selectedPlayer)}. Tap any other player to swap!`,
-                    type: 'success'
-                  });
-                }}
-                className="min-h-[44px] py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border-2 border-sky-500/40 text-sky-300 font-bold text-xs font-athletic flex items-center justify-center gap-2 transition"
-              >
-                <ArrowRightLeft className="w-4 h-4" />
-                <span>SWAP SPOTS WITH ANOTHER PLAYER</span>
-              </button>
+              {!selectedPlayer.isBenched && team.roster.findIndex(p => p.position === selectedPlayer.position && !p.isBenched) !== team.roster.findIndex(p => p.id === selectedPlayer.id) ? (
+                <button
+                  onClick={() => handlePromoteToStarter(selectedPlayer)}
+                  className="min-h-[44px] py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border-2 border-amber-500/40 text-amber-300 font-bold text-xs font-athletic flex items-center justify-center gap-2 transition"
+                >
+                  <ArrowUpDown className="w-4 h-4" />
+                  <span>PROMOTE TO {selectedPlayer.position}1</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setSwapSourcePlayer(selectedPlayer);
+                    setSelectedPlayer(null);
+                    setRosterNotice({
+                      text: `Swap mode activated for #${selectedPlayer.number} ${formatPlayerName(selectedPlayer)}. Tap any other player to swap!`,
+                      type: 'success'
+                    });
+                  }}
+                  className="min-h-[44px] py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border-2 border-sky-500/40 text-sky-300 font-bold text-xs font-athletic flex items-center justify-center gap-2 transition"
+                >
+                  <ArrowRightLeft className="w-4 h-4" />
+                  <span>SWAP SPOTS WITH ANOTHER PLAYER</span>
+                </button>
+              )}
             </div>
 
             {/* Ratings Overview */}

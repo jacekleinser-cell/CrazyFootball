@@ -32,6 +32,7 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-user-drag: none;
+    -webkit-user-modify: read-only;
   }
 
   /* Prevent mobile Safari & Android WebView from auto-zooming on input focus */

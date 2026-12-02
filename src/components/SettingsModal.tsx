@@ -39,6 +39,7 @@ const OFFENSE_BUTTON_META: { id: OffenseButtonId; label: string; colorClass: str
   { id: 'HURDLE', label: 'HURDLE', colorClass: 'border-amber-300 text-amber-200' },
   { id: 'JUKE_UP', label: 'JUKE ▲', colorClass: 'border-sky-400 text-sky-200' },
   { id: 'JUKE_DN', label: 'JUKE ▼', colorClass: 'border-sky-400 text-sky-200' },
+  { id: 'STIFF_ARM', label: 'STIFF ARM', colorClass: 'border-orange-400 text-orange-200' },
   { id: 'SLIDE', label: 'SLIDE', colorClass: 'border-emerald-400 text-emerald-200' }
 ];
 
@@ -240,7 +241,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-black font-athletic text-white">SETTINGS</h2>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.7</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.9</span>
               </div>
               <div className="text-[11px] text-slate-400">Changes apply &amp; save instantly</div>
             </div>

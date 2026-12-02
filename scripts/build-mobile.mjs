@@ -73,6 +73,22 @@ function patchIosFullscreen() {
     fs.writeFileSync(plistPath, content, 'utf8');
     console.log(' - Patched iOS Info.plist to hide status bar / top clock in IPA builds');
   }
+
+  // Disable iOS Shake-to-Undo ("Undo Typing" / "Cancel what you just typed") natively in AppDelegate
+  const appDelegatePath = path.join(rootDir, 'ios', 'App', 'App', 'AppDelegate.swift');
+  if (fs.existsSync(appDelegatePath)) {
+    let swift = fs.readFileSync(appDelegatePath, 'utf8');
+    if (!swift.includes('applicationSupportsShakeToEdit')) {
+      const injected = swift.replace(
+        /(func\s+application\([^\)]*didFinishLaunchingWithOptions[^\)]*\)\s*->\s*Bool\s*\{)/,
+        `$1\n        application.applicationSupportsShakeToEdit = false`
+      );
+      if (injected !== swift && !dryRun) {
+        fs.writeFileSync(appDelegatePath, injected, 'utf8');
+        console.log(' - Patched iOS AppDelegate.swift to disable native Shake-to-Undo popup');
+      }
+    }
+  }
 }
 
 function patchAndroidFullscreen() {
@@ -180,7 +196,7 @@ function patchAndroidFullscreen() {
 
 function upscalePng2x(pngBuf) {
   try {
-    // Parse IHDR and IDAT from uncompressed-filter-0 RGBA PNG
+    // Parse IHDR and IDAT from RGBA PNG (filter types 0..4 supported)
     let offset = 8;
     let width = 0, height = 0, colorType = 0;
     const idatParts = [];
@@ -202,26 +218,56 @@ function upscalePng2x(pngBuf) {
     if (!width || !height || colorType !== 6) return pngBuf;
 
     const raw = zlib.inflateSync(Buffer.concat(idatParts));
-    const srcStride = width * 4;
+    const bpp = 4;
+    const srcStride = width * bpp;
+    const decoded = Buffer.alloc(height * srcStride);
+    const paeth = (a, b, c) => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      if (pa <= pb && pa <= pc) return a;
+      if (pb <= pc) return b;
+      return c;
+    };
+
+    for (let y = 0; y < height; y++) {
+      const filterType = raw[y * (srcStride + 1)];
+      const rowIn = y * (srcStride + 1) + 1;
+      const rowOut = y * srcStride;
+      for (let x = 0; x < srcStride; x++) {
+        const filt = raw[rowIn + x];
+        const a = x >= bpp ? decoded[rowOut + x - bpp] : 0;
+        const b = y > 0 ? decoded[(y - 1) * srcStride + x] : 0;
+        const c = (x >= bpp && y > 0) ? decoded[(y - 1) * srcStride + x - bpp] : 0;
+        let val = filt;
+        if (filterType === 1) val = filt + a;
+        else if (filterType === 2) val = filt + b;
+        else if (filterType === 3) val = filt + ((a + b) >> 1);
+        else if (filterType === 4) val = filt + paeth(a, b, c);
+        else if (filterType !== 0) return pngBuf;
+        decoded[rowOut + x] = val & 0xff;
+      }
+    }
+
     const w2 = width * 2;
     const h2 = height * 2;
-    const dstStride = w2 * 4;
+    const dstStride = w2 * bpp;
     const outRaw = Buffer.alloc((dstStride + 1) * h2);
 
     for (let y = 0; y < h2; y++) {
       const sy = y >> 1;
-      const srcRowOff = sy * (srcStride + 1);
-      if (raw[srcRowOff] !== 0) return pngBuf;
+      const srcRowOff = sy * srcStride;
       const dstRowOff = y * (dstStride + 1);
       outRaw[dstRowOff] = 0;
       for (let x = 0; x < w2; x++) {
         const sx = x >> 1;
-        const sp = srcRowOff + 1 + sx * 4;
-        const dp = dstRowOff + 1 + x * 4;
-        outRaw[dp] = raw[sp];
-        outRaw[dp + 1] = raw[sp + 1];
-        outRaw[dp + 2] = raw[sp + 2];
-        outRaw[dp + 3] = raw[sp + 3];
+        const sp = srcRowOff + sx * bpp;
+        const dp = dstRowOff + 1 + x * bpp;
+        outRaw[dp] = decoded[sp];
+        outRaw[dp + 1] = decoded[sp + 1];
+        outRaw[dp + 2] = decoded[sp + 2];
+        outRaw[dp + 3] = decoded[sp + 3];
       }
     }
 
@@ -280,16 +326,43 @@ function patchAndroidAppIcons() {
       copied++;
     }
   }
-  const bgPath = path.join(resDir, 'values', 'ic_launcher_background.xml');
-  if (fs.existsSync(bgPath)) {
-    fs.writeFileSync(
-      bgPath,
-      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#050811</color>\n</resources>\n`,
-      'utf8'
-    );
+
+  // Ensure drawable*/ic_launcher_foreground.png & adaptive icon XMLs never fall back to Capacitor vector
+  for (const entry of fs.readdirSync(resDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith('drawable')) {
+      const subDir = path.join(resDir, entry.name);
+      const fgXml = path.join(subDir, 'ic_launcher_foreground.xml');
+      if (fs.existsSync(fgXml)) fs.unlinkSync(fgXml);
+      const fgPng = path.join(subDir, 'ic_launcher_foreground.png');
+      if (fs.existsSync(fgPng) || entry.name === 'drawable') {
+        fs.copyFileSync(icon512, fgPng);
+        copied++;
+      }
+      const splashPng = path.join(subDir, 'splash.png');
+      if (fs.existsSync(splashPng)) {
+        fs.copyFileSync(icon512, splashPng);
+        copied++;
+      }
+    }
   }
+
+  const anyDpiDir = path.join(resDir, 'mipmap-anydpi-v26');
+  fs.mkdirSync(anyDpiDir, { recursive: true });
+  const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n`;
+  fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher.xml'), adaptiveXml, 'utf8');
+  fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher_round.xml'), adaptiveXml, 'utf8');
+
+  const valuesDir = path.join(resDir, 'values');
+  fs.mkdirSync(valuesDir, { recursive: true });
+  const bgPath = path.join(valuesDir, 'ic_launcher_background.xml');
+  fs.writeFileSync(
+    bgPath,
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#050811</color>\n</resources>\n`,
+    'utf8'
+  );
   if (copied > 0) {
-    console.log(` - Patched Android launcher icons (${copied} PNG assets) with CRAZYFOOTBALL shield crest`);
+    console.log(` - Patched Android launcher, adaptive XML & splash icons (${copied} assets) with CRAZYFOOTBALL crest`);
   }
 }
 
@@ -326,12 +399,35 @@ function patchIosAppIcons() {
     ),
     'utf8'
   );
-  console.log(' - Patched iOS AppIcon.appiconset (1024x1024) with CRAZYFOOTBALL shield crest');
+
+  // Overwrite Splash.imageset PNGs so exiting / task-switching / launching never shows the default Capacitor splash logo
+  const splashDir = path.join(rootDir, 'ios', 'App', 'App', 'Assets.xcassets', 'Splash.imageset');
+  if (fs.existsSync(splashDir)) {
+    for (const fileName of fs.readdirSync(splashDir)) {
+      if (fileName.toLowerCase().endsWith('.png')) {
+        fs.writeFileSync(path.join(splashDir, fileName), png1024);
+      }
+    }
+  }
+
+  // Match LaunchScreen.storyboard background to CRAZYFOOTBALL dark stadium obsidian (#050811)
+  const storyboardPath = path.join(rootDir, 'ios', 'App', 'App', 'Base.lproj', 'LaunchScreen.storyboard');
+  if (fs.existsSync(storyboardPath)) {
+    let sb = fs.readFileSync(storyboardPath, 'utf8');
+    sb = sb.replace(/systemBackgroundColor/g, 'customColorSpace');
+    sb = sb.replace(
+      /<color\s+key="backgroundColor"[^>]*\/>/g,
+      '<color key="backgroundColor" red="0.02" green="0.031" blue="0.067" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>'
+    );
+    fs.writeFileSync(storyboardPath, sb, 'utf8');
+  }
+
+  console.log(' - Patched iOS AppIcon (1024x1024), Splash.imageset & LaunchScreen with CRAZYFOOTBALL crest');
 }
 
 function main() {
   console.log('==============================================');
-  console.log(' CRAZYFOOTBALL v1.0.6 — Mobile Sync Utility');
+  console.log(' CRAZYFOOTBALL v1.0.9 — Mobile Sync Utility');
   console.log('==============================================');
   console.log(`Target platform(s): ${platform}`);
 

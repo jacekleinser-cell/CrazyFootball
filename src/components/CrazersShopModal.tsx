@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { CareerSaveData, Player, Position, Team } from '../types';
+import { CareerSaveData, Player, Position, Team, MAX_ROSTER_SIZE } from '../types';
 import { calculateOverall, calculateQbMaxThrowYards, generatePlayer } from '../data/teams';
-import { formatPlayerName, formatMoney, formatCrazers } from '../utils/storage';
+import { formatPlayerName, formatMoney, formatCrazers, MAX_EXPANDED_SALARY_CAP } from '../utils/storage';
 import { audio } from '../utils/audio';
 import {
   Zap,
@@ -34,8 +34,6 @@ interface CrazersShopModalProps {
 }
 
 type ShopCategory = 'ALL' | 'PLAYERS' | 'UPGRADES' | 'FRANCHISE' | 'GEAR';
-
-const MAX_ROSTER_SIZE = 24;
 
 export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   crazers,
@@ -360,6 +358,35 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     setNotice({ text: `Added +$20M Franchise Capital to ${userTeam.name}!`, type: 'success' });
   };
 
+  const handleBuySalaryCapBoost = () => {
+    if (!requireCareer() || !userTeam) return;
+    const cost = 500;
+    const currentCap = userTeam.salaryCap || 300;
+    if (currentCap >= MAX_EXPANDED_SALARY_CAP) {
+      audio.playClick();
+      setNotice({
+        text: `${userTeam.name} Salary Cap is already at the league maximum ($${MAX_EXPANDED_SALARY_CAP}M)!`,
+        type: 'error'
+      });
+      return;
+    }
+    const nextCap = Math.min(MAX_EXPANDED_SALARY_CAP, currentCap + 100);
+    const ok = runTeamPurchase(cost, (team) => ({
+      ...team,
+      salaryCap: Math.min(MAX_EXPANDED_SALARY_CAP, (team.salaryCap || 300) + 100)
+    }));
+    if (!ok) {
+      audio.playClick();
+      setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
+      return;
+    }
+    audio.playSelect();
+    setNotice({
+      text: `Expanded ${userTeam.name} Salary Cap to $${nextCap}M (+$${nextCap - currentCap}M Cap Space)!`,
+      type: 'success'
+    });
+  };
+
   const handleBuyDraftPick = () => {
     if (!requireCareer() || !careerData || !userTeam) return;
     const cost = 165;
@@ -522,7 +549,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
                 CRAZERS EXCHANGE SHOP
               </h2>
               <p className="text-[10px] sm:text-xs text-slate-400 truncate">
-                Slot #{careerData?.slotId} · Cap Locked at $300M
+                Slot #{careerData?.slotId} · Salary Cap ${userTeam?.salaryCap || 300}M / ${MAX_EXPANDED_SALARY_CAP}M
               </p>
             </div>
           </div>
@@ -914,6 +941,37 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>UPGRADE FOR 115 CRAZERS</span>
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/40 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-emerald-400 font-athletic font-black text-base">
+                      <TrendingUp className="w-4 h-4" />
+                      <span>+$100M SALARY CAP EXPANSION</span>
+                    </div>
+                    {userTeam && (
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                        ${userTeam.salaryCap}M/${MAX_EXPANDED_SALARY_CAP}M
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Permanently raise your franchise Salary Cap ceiling by +$100M (up to ${MAX_EXPANDED_SALARY_CAP}M max) to sign &amp; re-sign stars!
+                  </p>
+                </div>
+                <button
+                  disabled={crazers < 500 || (userTeam ? userTeam.salaryCap >= MAX_EXPANDED_SALARY_CAP : false)}
+                  onClick={handleBuySalaryCapBoost}
+                  className="min-h-[44px] w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>
+                    {userTeam && userTeam.salaryCap >= MAX_EXPANDED_SALARY_CAP
+                      ? `MAX CAP ($${MAX_EXPANDED_SALARY_CAP}M) REACHED`
+                      : 'EXPAND CAP FOR 500 CRAZERS'}
+                  </span>
                 </button>
               </div>
 

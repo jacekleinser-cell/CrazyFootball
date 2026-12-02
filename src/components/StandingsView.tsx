@@ -229,19 +229,19 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             )}
                           </div>
 
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs tabular-nums">
+                          <div>
+                            <table className="w-full table-fixed text-left text-[11px] tabular-nums">
                               <thead className="bg-slate-950/80 text-slate-400 font-pixel text-[8px] border-b border-slate-800">
                                 <tr>
-                                  <th className="py-2 px-3">#</th>
-                                  <th className="py-2 px-2">TEAM</th>
-                                  <th className="py-2 px-2 text-center">W-L-T</th>
-                                  <th className="py-2 px-2 text-center">DIV</th>
-                                  <th className="py-2 px-2 text-center">PCT</th>
-                                  <th className="py-2 px-2 text-center">PF</th>
-                                  <th className="py-2 px-2 text-center">PA</th>
-                                  <th className="py-2 px-2 text-center">DIFF</th>
-                                  <th className="py-2 px-2 text-center">STRK</th>
+                                  <th className="py-1.5 pl-2 pr-0.5 w-5">#</th>
+                                  <th className="py-1.5 px-1 w-[34%]">TEAM</th>
+                                  <th className="py-1.5 px-0.5 text-center w-[13%]">W-L</th>
+                                  <th className="py-1.5 px-0.5 text-center w-[11%]">DIV</th>
+                                  <th className="py-1.5 px-0.5 text-center w-[11%]">PCT</th>
+                                  <th className="py-1.5 px-0.5 text-center hidden xl:table-cell w-[9%]">PF</th>
+                                  <th className="py-1.5 px-0.5 text-center hidden xl:table-cell w-[9%]">PA</th>
+                                  <th className="py-1.5 px-0.5 text-center w-[11%]">DIFF</th>
+                                  <th className="py-1.5 pl-0.5 pr-2 text-center w-[10%]">STRK</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-800/70">
@@ -264,57 +264,61 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                                         isUser ? 'bg-amber-500/12' : ''
                                       }`}
                                     >
-                                      <td className="py-2.5 px-3 font-mono font-bold text-slate-400">
+                                      <td className="py-2 pl-2 pr-0.5 font-mono font-bold text-slate-400 text-[10px]">
                                         {idx + 1}
                                       </td>
-                                      <td className="py-2.5 px-2">
-                                        <div className="flex items-center gap-2">
+                                      <td className="py-2 px-1">
+                                        <div className="flex items-center gap-1.5 min-w-0">
                                           <div
-                                            className="w-6 h-6 rounded flex items-center justify-center font-bold text-[10px] font-athletic shrink-0"
+                                            className="w-5 h-5 rounded flex items-center justify-center font-bold text-[8px] font-athletic shrink-0"
                                             style={{ backgroundColor: item.team.colors.primary, color: item.team.colors.text }}
                                           >
                                             {item.team.abbreviation}
                                           </div>
-                                          <div className="min-w-0">
-                                            <div className={`font-bold text-xs truncate ${
+                                          <div className="min-w-0 flex-1">
+                                            <div className={`font-bold text-[11px] truncate leading-tight ${
                                               isUser ? 'text-amber-300' : 'text-white'
                                             }`}>
-                                              {item.team.city} {item.team.name}
+                                              {item.team.name}
                                             </div>
-                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                            <div className="flex items-center gap-1 leading-none mt-0.5">
                                               {idx === 0 && (
-                                                <span className="text-[8px] font-pixel text-emerald-400">
-                                                  DIV LEADER
+                                                <span className="text-[7px] font-pixel text-emerald-400">
+                                                  LEAD
                                                 </span>
                                               )}
                                               {seed && (
                                                 <span className="text-[8px] font-mono text-amber-400">
-                                                  #{seed} SEED
+                                                  #{seed}
                                                 </span>
                                               )}
                                               {isUser && (
-                                                <span className="text-[8px] font-pixel text-amber-300">YOU</span>
+                                                <span className="text-[7px] font-pixel text-amber-300">YOU</span>
                                               )}
                                             </div>
                                           </div>
                                         </div>
                                       </td>
-                                      <td className="py-2.5 px-2 text-center font-mono font-bold text-white whitespace-nowrap">
+                                      <td className="py-2 px-0.5 text-center font-mono font-bold text-white whitespace-nowrap text-[10px] sm:text-[11px]">
                                         {item.standing.wins}-{item.standing.losses}
                                         {item.standing.ties > 0 ? `-${item.standing.ties}` : ''}
                                       </td>
-                                      <td className="py-2.5 px-2 text-center font-mono text-slate-300">{divRecord}</td>
-                                      <td className="py-2.5 px-2 text-center font-mono text-slate-300">
+                                      <td className="py-2 px-0.5 text-center font-mono text-slate-300 text-[10px]">{divRecord}</td>
+                                      <td className="py-2 px-0.5 text-center font-mono text-slate-300 text-[10px]">
                                         {item.winPct.toFixed(3).replace(/^0/, '')}
                                       </td>
-                                      <td className="py-2.5 px-2 text-center font-mono text-slate-300">{item.standing.pointsFor}</td>
-                                      <td className="py-2.5 px-2 text-center font-mono text-slate-300">{item.standing.pointsAgainst}</td>
-                                      <td className="py-2.5 px-2 text-center font-mono font-bold">
+                                      <td className="py-2 px-0.5 text-center font-mono text-slate-300 hidden xl:table-cell text-[10px]">
+                                        {item.standing.pointsFor}
+                                      </td>
+                                      <td className="py-2 px-0.5 text-center font-mono text-slate-300 hidden xl:table-cell text-[10px]">
+                                        {item.standing.pointsAgainst}
+                                      </td>
+                                      <td className="py-2 px-0.5 text-center font-mono font-bold text-[10px]">
                                         <span className={diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : 'text-slate-400'}>
                                           {diff > 0 ? `+${diff}` : diff}
                                         </span>
                                       </td>
-                                      <td className="py-2.5 px-2 text-center font-mono">
+                                      <td className="py-2 pl-0.5 pr-2 text-center font-mono font-bold text-[10px]">
                                         {item.standing.streak > 0 ? (
                                           <span className="text-emerald-400">W{item.standing.streak}</span>
                                         ) : item.standing.streak < 0 ? (

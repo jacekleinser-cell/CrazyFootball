@@ -144,7 +144,7 @@ export interface Player {
   isBenched?: boolean;
 }
 
-export const MAX_ROSTER_SIZE = 30;
+export const MAX_ROSTER_SIZE = 53;
 
 export interface TeamColors {
   primary: string;
@@ -397,6 +397,7 @@ export type OffenseButtonId =
   | 'HURDLE'
   | 'JUKE_UP'
   | 'JUKE_DN'
+  | 'STIFF_ARM'
   | 'SLIDE';
 
 export type DefenseButtonId =
@@ -550,6 +551,9 @@ export interface CareerSaveData {
   hallOfFame?: HallOfFameEntry[];
   offseasonReport?: OffseasonReport;
   rivalries?: Record<string, RivalryRecord>;
+  rewardedDivChampionSeason?: number;
+  rewardedCrazyBowlSeason?: number;
+  needsFirstGameGuide?: boolean;
   inProgressMatch?: {
     matchId: string;
     week: number;

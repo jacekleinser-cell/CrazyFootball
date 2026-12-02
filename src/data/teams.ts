@@ -374,9 +374,9 @@ export function generateTeamRoster(teamId: string, teamTier: number): Player[] {
         attributeOverrides: seed.attributeOverrides
       });
     });
-    return balanceRosterSalaries(rawRoster, 280);
+    return balanceRosterSalaries(rawRoster, 265);
   }
-  return balanceRosterSalaries(generateStandardRoster(teamTier), 280);
+  return balanceRosterSalaries(generateStandardRoster(teamTier), 265);
 }
 
 export function generateStandardRoster(teamTier: number): Player[] {

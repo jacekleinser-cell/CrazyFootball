@@ -30,9 +30,15 @@ const QUICK_MATCH_SAVE_KEY = 'crazyfootball_quick_match_v1';
 const LEGACY_PREFIX = 'gridiron_legends_slot_';
 const LEGACY_SETTINGS_KEY = 'gridiron_legends_settings';
 const DEFAULT_CRAZERS = 100;
-export const APP_VERSION = '1.0.7';
+export const APP_VERSION = '1.0.9';
 export const UNLIMITED_CRAZERS_AMOUNT = 999999999;
 export const FIXED_LEAGUE_SALARY_CAP = 300;
+export const MAX_EXPANDED_SALARY_CAP = 1000;
+
+function normalizeSalaryCap(cap: unknown): number {
+  const num = typeof cap === 'number' && Number.isFinite(cap) ? Math.round(cap) : FIXED_LEAGUE_SALARY_CAP;
+  return Math.max(FIXED_LEAGUE_SALARY_CAP, Math.min(MAX_EXPANDED_SALARY_CAP, num));
+}
 
 export const OVERLAY_OFFENSE_BUTTONS: Record<OffenseButtonId, ControlClusterOffset> = {
   STICK: { xPct: 11, yPct: 76 },
@@ -45,6 +51,7 @@ export const OVERLAY_OFFENSE_BUTTONS: Record<OffenseButtonId, ControlClusterOffs
   HURDLE: { xPct: 92, yPct: 85 },
   JUKE_UP: { xPct: 77, yPct: 68 },
   JUKE_DN: { xPct: 77, yPct: 86 },
+  STIFF_ARM: { xPct: 64, yPct: 78 },
   SLIDE: { xPct: 91, yPct: 86 }
 };
 
@@ -67,6 +74,7 @@ export const ERGONOMIC_OFFENSE_BUTTONS: Record<OffenseButtonId, ControlClusterOf
   HURDLE: { xPct: 89, yPct: 83 },
   JUKE_UP: { xPct: 89, yPct: 46 },
   JUKE_DN: { xPct: 89, yPct: 65 },
+  STIFF_ARM: { xPct: 74, yPct: 84 },
   SLIDE: { xPct: 89, yPct: 84 }
 };
 
@@ -335,7 +343,7 @@ export function redeemSecretCode(
       });
     }
     if (parsed.teams) {
-      parsed.teams = parsed.teams.map(t => ({ ...t, salaryCap: FIXED_LEAGUE_SALARY_CAP }));
+      parsed.teams = parsed.teams.map(t => ({ ...t, salaryCap: normalizeSalaryCap(t.salaryCap) }));
     }
     localStorage.setItem(`${SAVE_PREFIX}${resolvedSlot}`, JSON.stringify(parsed));
 
@@ -431,10 +439,10 @@ export function loadCareer(slotId: number): CareerSaveData | null {
           if (conf === 'CHAMPIONS') return { ...t, conference: 'NFC' as const };
           return t;
         });
-        // Lock every franchise to the fixed $300M league salary cap
+        // Preserve base $300M cap plus any earned/shop salary cap expansions (up to $500M)
         parsed.teams = parsed.teams.map(t => ({
           ...t,
-          salaryCap: FIXED_LEAGUE_SALARY_CAP
+          salaryCap: normalizeSalaryCap(t.salaryCap)
         }));
         const userTeam = parsed.teams.find(t => t.id === parsed.userTeamId);
         if (userTeam && userTeam.roster) {
@@ -593,7 +601,7 @@ export function saveCareer(data: CareerSaveData): void {
     data.lastPlayedAt = new Date().toISOString();
     data.version = 3;
     if (Array.isArray(data.teams)) {
-      data.teams = data.teams.map(t => ({ ...t, salaryCap: FIXED_LEAGUE_SALARY_CAP }));
+      data.teams = data.teams.map(t => ({ ...t, salaryCap: normalizeSalaryCap(t.salaryCap) }));
     }
     if (isSlotMagicVerified(data, data.slotId)) {
       data.magicCodeUnlocked = true;
@@ -736,6 +744,7 @@ export function createNewCareer(
     awards: [],
     hallOfFame: [...INITIAL_HALL_OF_FAME],
     rivalries,
+    needsFirstGameGuide: true,
     settings: {
       ...getSettings(),
       difficulty,
@@ -919,7 +928,7 @@ function sanitizeImportedCareer(parsed: CareerSaveData, slotId: number): CareerS
 
   const sanitizedTeams = parsed.teams.map(t => ({
     ...t,
-    salaryCap: FIXED_LEAGUE_SALARY_CAP,
+    salaryCap: normalizeSalaryCap(t.salaryCap),
     fanApproval: Math.round(clamp(t.fanApproval, 0, 100, 65)),
     chemistry: Math.round(clamp(t.chemistry, 0, 100, 75)),
     budget: Math.round(clamp(t.budget, 0, 5000, 50)),

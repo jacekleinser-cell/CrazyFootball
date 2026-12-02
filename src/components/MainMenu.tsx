@@ -639,7 +639,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] sm:text-xs font-pixel px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/60 text-amber-300 font-bold tracking-widest shadow">
-              VERSION 1.0.7
+              VERSION 1.0.9
             </span>
           </div>
         </div>

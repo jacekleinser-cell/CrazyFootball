@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFENSIVE_SCHEMES, FootballGameEngine, MatchState, PLAYBOOK } from '../game/engine';
-import { Team, OffensivePlay, GameDifficulty, WeatherType, BallStyle, GameplanType, ControlLayoutConfig, ControlClusterOffset, OffenseButtonId, DefenseButtonId, SavedMatchSnapshot } from '../types';
+import { Team, OffensivePlay, DefensiveScheme, GameDifficulty, WeatherType, BallStyle, GameplanType, ControlLayoutConfig, ControlClusterOffset, OffenseButtonId, DefenseButtonId, SavedMatchSnapshot } from '../types';
 import { audio } from '../utils/audio';
 import {
   DEFAULT_CONTROL_LAYOUT,
@@ -15,6 +15,7 @@ import {
 } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import { AnimatePresence, motion } from 'motion/react';
+import { FirstCareerGuideOverlay } from './FirstCareerGuideOverlay';
 import {
   Pause,
   Play,
@@ -143,6 +144,8 @@ interface GameCanvasProps {
   gameSpeed?: number;
   controlLayout?: ControlLayoutConfig;
   initialSnapshot?: SavedMatchSnapshot;
+  isFirstCareerGameGuide?: boolean;
+  onCompleteFirstGameGuide?: () => void;
   onSaveSnapshot?: (snapshot: SavedMatchSnapshot) => void;
   onOpenControlsCustomizer?: () => void;
   onUpdateOnScreenControls?: (enabled: boolean) => void;
@@ -230,6 +233,84 @@ const PlayRouteDiagram: React.FC<{ play: OffensivePlay }> = ({ play }) => {
   );
 };
 
+const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
+  const isBlitz = scheme === 'NICKEL_BLITZ' || scheme === 'ZERO_BLITZ';
+  const isGoalLine = scheme === 'GOAL_LINE';
+  const isSingleHigh = scheme === 'COVER_1_PRESS' || scheme === 'COVER_3_SKY';
+  const isTwoHigh = scheme === 'COVER_2_ZONE' || scheme === 'TAMPA_2' || scheme === 'QUARTERS_4';
+
+  return (
+    <svg viewBox="0 0 120 68" className="w-full h-16 bg-emerald-950/95 rounded border border-emerald-700/60 mb-1.5">
+      <line x1="28" y1="6" x2="28" y2="62" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="3 2" />
+      <line x1="60" y1="6" x2="60" y2="62" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+      <line x1="92" y1="6" x2="92" y2="62" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+      {/* Offensive LOS Reference Dots */}
+      {[20, 27, 34, 41, 48].map((y, i) => (
+        <circle key={i} cx="21" cy={y} r="2.1" fill="#94a3b8" opacity="0.55" />
+      ))}
+
+      {/* Defensive Front 4 + Coverage Zones */}
+      {[20, 29, 39, 48].map((y, i) => (
+        <g key={i}>
+          <rect x="31" y={y - 2.3} width="4.6" height="4.6" rx="1" fill="#38bdf8" />
+          <line x1="31" y1={y} x2="23" y2={y} stroke="#fb7185" strokeWidth="1.4" />
+        </g>
+      ))}
+
+      {/* Corners */}
+      <circle cx={isGoalLine || scheme === 'COVER_1_PRESS' || scheme === 'ZERO_BLITZ' ? 37 : 48} cy="12" r="2.8" fill="#7dd3fc" />
+      <circle cx={isGoalLine || scheme === 'COVER_1_PRESS' || scheme === 'ZERO_BLITZ' ? 37 : 48} cy="56" r="2.8" fill="#7dd3fc" />
+      {(scheme === 'COVER_2_ZONE' || scheme === 'TAMPA_2') && (
+        <>
+          <ellipse cx="48" cy="14" rx="11" ry="8" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx="48" cy="54" rx="11" ry="8" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+        </>
+      )}
+      {(scheme === 'COVER_3_SKY' || scheme === 'QUARTERS_4') && (
+        <>
+          <ellipse cx="90" cy="15" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx="90" cy="53" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+        </>
+      )}
+
+      {/* Linebacker */}
+      <circle cx={isGoalLine ? 42 : isBlitz ? 44 : 52} cy={scheme === 'NICKEL_BLITZ' ? 20 : 34} r="3" fill="#facc15" />
+      {isBlitz ? (
+        <line x1={44} y1={scheme === 'NICKEL_BLITZ' ? 20 : 34} x2="22" y2="30" stroke="#f43f5e" strokeWidth="2" />
+      ) : scheme === 'TAMPA_2' ? (
+        <line x1="52" y1="34" x2="84" y2="34" stroke="#facc15" strokeWidth="1.6" strokeDasharray="2 2" />
+      ) : (
+        <ellipse cx="56" cy="34" rx="10" ry="11" fill="rgba(250,204,21,0.14)" stroke="#facc15" strokeWidth="1" />
+      )}
+
+      {/* Deep Safety Shells */}
+      {isSingleHigh && (
+        <>
+          <ellipse cx="88" cy="34" rx="17" ry="18" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <circle cx="88" cy="34" r="3" fill="#38bdf8" />
+        </>
+      )}
+      {isTwoHigh && (
+        <>
+          <ellipse cx="88" cy="21" rx="15" ry="11" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx="88" cy="47" rx="15" ry="11" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <circle cx="88" cy="21" r="2.8" fill="#38bdf8" />
+          <circle cx="88" cy="47" r="2.8" fill="#38bdf8" />
+        </>
+      )}
+      {scheme === 'ZERO_BLITZ' && (
+        <>
+          <circle cx="58" cy="48" r="2.8" fill="#fb7185" />
+          <line x1="58" y1="48" x2="22" y2="38" stroke="#f43f5e" strokeWidth="2" />
+        </>
+      )}
+      {isGoalLine && (
+        <circle cx="54" cy="34" r="3" fill="#fb923c" />
+      )}
+    </svg>
+  );
+};
+
 export const GameCanvas: React.FC<GameCanvasProps> = ({
   homeTeam,
   awayTeam,
@@ -249,6 +330,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   gameSpeed = 1.0,
   controlLayout,
   initialSnapshot,
+  isFirstCareerGameGuide = false,
+  onCompleteFirstGameGuide,
   onSaveSnapshot,
   onOpenControlsCustomizer,
   onUpdateOnScreenControls,
@@ -314,16 +397,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   const [isPaused, setIsPaused] = useState(false);
   const [showPlaybook, setShowPlaybook] = useState(false);
+  const [showDefPlaybook, setShowDefPlaybook] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
   const [openedSubFromPrePlay, setOpenedSubFromPrePlay] = useState(false);
   const [subOutPlayerId, setSubOutPlayerId] = useState<string | null>(null);
   const [dismissedSkipId, setDismissedSkipId] = useState<number | null>(null);
   const [playbookFilter, setPlaybookFilter] = useState<'ALL' | 'PASS' | 'RUN' | 'PA' | 'QUICK'>('ALL');
+  const [defFilter, setDefFilter] = useState<'ALL' | 'MAN' | 'ZONE' | 'BLITZ' | 'GOAL_LINE'>('ALL');
   const [isMuted, setIsMuted] = useState(() => {
     const s = getSettings();
     return s.soundVolume === 0 && s.musicVolume === 0 && s.crowdVolume === 0;
   });
   const [isPortraitViewport, setIsPortraitViewport] = useState(false);
+  const [showLiveFieldGuide, setShowLiveFieldGuide] = useState(Boolean(isFirstCareerGameGuide && !initialSnapshot));
   const [tdCelebration, setTdCelebration] = useState<{
     id: number;
     scorer: NonNullable<MatchState['touchdownScorer']>;
@@ -341,6 +427,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       p => p.type === 'PASS' && (p.name.toLowerCase().includes('quick') || p.name.toLowerCase().includes('screen') || p.name.toLowerCase().includes('slant') || p.name.toLowerCase().includes('flat'))
     );
   }, [playbookFilter]);
+
+  const filteredDefSchemes = useMemo(() => {
+    if (defFilter === 'ALL') return DEFENSIVE_SCHEMES;
+    if (defFilter === 'MAN') return DEFENSIVE_SCHEMES.filter(s => s.id === 'COVER_1_PRESS' || s.id === 'ZERO_BLITZ');
+    if (defFilter === 'ZONE') return DEFENSIVE_SCHEMES.filter(s => ['COVER_2_ZONE', 'COVER_3_SKY', 'TAMPA_2', 'QUARTERS_4'].includes(s.id));
+    if (defFilter === 'BLITZ') return DEFENSIVE_SCHEMES.filter(s => s.id === 'NICKEL_BLITZ' || s.id === 'ZERO_BLITZ');
+    return DEFENSIVE_SCHEMES.filter(s => s.id === 'GOAL_LINE');
+  }, [defFilter]);
 
   const resolvedLayout = useMemo<ControlLayoutConfig>(() => {
     const stored = getSettings().controlLayout;
@@ -394,6 +488,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   useEffect(() => {
     if (!canvasRef.current) return;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    window.getSelection?.()?.removeAllRanges();
 
     const canvas = canvasRef.current;
     const viewport = viewportRef.current;
@@ -706,7 +804,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const clockStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   const los = matchState.lineOfScrimmage;
   const yardStr = los === 50 ? '50' : los < 50 ? `OWN ${los}` : `OPP ${100 - los}`;
-  const downSuffix = matchState.down === 1 ? 'ST' : matchState.down === 2 ? 'ND' : matchState.down === 3 ? 'RD' : 'TH';
+  const displayDown = Math.min(4, Math.max(1, matchState.down));
+  const downSuffix = displayDown === 1 ? 'ST' : displayDown === 2 ? 'ND' : displayDown === 3 ? 'RD' : 'TH';
 
   const env = matchState.environment;
   const windArrow = env
@@ -777,6 +876,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     'Dynamic Shell';
   const defSchemeShort =
     DEFENSIVE_SCHEMES.find(s => s.id === matchState.defensiveScheme)?.short || 'DEF';
+  const isRunNeedingRbTap =
+    isUserOffense &&
+    matchState.selectedPlay.type === 'RUN' &&
+    !matchState.selectedPlay.isQbBootleg &&
+    matchState.selectedPlay.id !== 'special-fg' &&
+    matchState.selectedPlay.id !== 'special-punt' &&
+    !matchState.rbRunArmed;
 
   const renderPrePlayBarContent = () => (
     isUserOffense ? (
@@ -831,22 +937,33 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         )}
         <button
           onClick={handleSnap}
-          className="h-8 px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs font-athletic shadow shrink-0 cursor-pointer"
+          className={`h-8 px-3.5 rounded-lg font-black text-xs font-athletic shadow shrink-0 cursor-pointer ${
+            isRunNeedingRbTap
+              ? 'bg-amber-950 border border-amber-400 text-amber-300 hover:bg-amber-900'
+              : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+          }`}
+          title={isRunNeedingRbTap ? 'Tap your Running Back on the field first before snapping' : 'Snap Ball'}
         >
-          SNAP 🏈
+          {isRunNeedingRbTap ? 'TAP RB FIRST' : 'SNAP 🏈'}
         </button>
       </div>
     ) : (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <span className="hidden sm:inline-block text-[11px] font-athletic text-sky-300 font-bold truncate max-w-[140px]">
-          🛡️ {defSchemeLabel}
-        </span>
+        <button
+          onClick={() => { audio.playClick(); setShowDefPlaybook(v => !v); }}
+          className="h-8 px-2.5 rounded-lg bg-slate-900/95 hover:bg-slate-800 border border-sky-500/55 text-sky-300 text-[11px] font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+          title="Open Defensive Playbook"
+        >
+          <Shield className="w-3.5 h-3.5 text-sky-400" />
+          <span className="truncate max-w-[130px]">{defSchemeLabel}</span>
+        </button>
         <button
           onClick={() => {
             audio.playClick();
             engineRef.current?.cycleUserDefensiveScheme();
           }}
-          className="h-8 px-2.5 rounded-lg bg-slate-900/95 border border-sky-500/50 text-sky-300 text-[11px] font-bold shrink-0"
+          className="h-8 px-2 rounded-lg bg-slate-900/95 border border-slate-700 text-sky-300 hover:text-white text-[11px] font-bold shrink-0"
+          title="Quick Cycle Coverage"
         >
           🔄 {defSchemeShort}
         </button>
@@ -933,6 +1050,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           { id: 'JUKE_UP', label: 'JUKE ▲', onClick: () => engineRef.current?.triggerJuke(-1), cls: 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Juke Up' },
           { id: 'HURDLE', label: 'HURDLE', onClick: () => engineRef.current?.triggerJump(), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Hurdle / Jump Catch' },
           { id: 'JUKE_DN', label: 'JUKE ▼', onClick: () => engineRef.current?.triggerJuke(1), cls: 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Juke Down' },
+          { id: 'STIFF_ARM', label: 'STIFF ARM', onClick: () => engineRef.current?.triggerStiffArm(), cls: 'bg-orange-600 hover:bg-orange-500 border-orange-300 text-white', title: 'Stiff Arm Defender (R / Swipe Back & Forth)' },
           {
             id: 'SLIDE',
             label: liveControls.canSlide ? 'SLIDE' : 'DIVE',
@@ -1081,7 +1199,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             <span>{clockStr}</span>
           </div>
           <div className="hidden sm:block text-amber-300 truncate">
-            {matchState.down}{downSuffix} &amp; {matchState.distance} · {yardStr}
+            {displayDown}{downSuffix} &amp; {matchState.distance} · {yardStr}
           </div>
           {isRivalryGame && (
             <div className="hidden md:flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/45 text-rose-300 text-[9px] font-pixel shrink-0">
@@ -1141,6 +1259,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         >
           <canvas
             ref={canvasRef}
+            onPointerDown={() => {
+              if (document.activeElement instanceof HTMLElement) {
+                document.activeElement.blur();
+              }
+              window.getSelection?.()?.removeAllRanges();
+            }}
             onContextMenu={(e) => e.preventDefault()}
             style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
             className="w-full h-full block touch-none select-none cursor-crosshair"
@@ -1264,7 +1388,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         {/* Mobile Down/Distance badge on narrow screens */}
         <div className="sm:hidden absolute bottom-2 left-2 flex items-center gap-1.5 pointer-events-none z-10">
           <div className="px-2.5 py-1 rounded bg-slate-950/85 border border-slate-700 text-amber-300 font-pixel text-[8px] tabular-nums">
-            {matchState.down}{downSuffix} &amp; {matchState.distance} · {yardStr}
+            {displayDown}{downSuffix} &amp; {matchState.distance} · {yardStr}
           </div>
           {env && (
             <div className="px-2 py-1 rounded bg-slate-950/85 border border-slate-700 text-sky-200 font-athletic font-bold text-[10px] flex items-center gap-1 tabular-nums">
@@ -1307,6 +1431,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         {/* On-Field Draggable PLAY_ACTIVE Controls */}
         {showOnScreenControls && matchState.phase === 'PLAY_ACTIVE' && !matchState.replayState?.active && !isPaused && !matchState.simulatingGame && (
           <>{renderIndividuallyPositionedButtons()}</>
+        )}
+
+        {/* Interactive First-Career-Game Live Walkthrough Guide */}
+        {showLiveFieldGuide && !isPaused && !matchState.simulatingGame && (
+          <FirstCareerGuideOverlay
+            matchState={matchState}
+            onFinishGuide={() => {
+              setShowLiveFieldGuide(false);
+              onCompleteFirstGameGuide?.();
+            }}
+          />
         )}
 
         {/* Play A Timeout: Custom Route Drawing Controls */}
@@ -1453,6 +1588,87 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{play.description}</div>
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* Defensive Playbook Modal Drawer */}
+        {showDefPlaybook && (
+          <div className="absolute inset-0 bg-slate-950/96 flex flex-col p-4 sm:p-6 z-20 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-slate-800 max-w-5xl w-full mx-auto">
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-sky-400 font-pixel tracking-wide flex items-center gap-2">
+                  <Shield className="w-4 h-4" />
+                  <span>DEFENSIVE PLAYBOOK ({filteredDefSchemes.length} SCHEMES)</span>
+                </h3>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {([
+                    { id: 'ALL', label: 'ALL' },
+                    { id: 'MAN', label: 'MAN' },
+                    { id: 'ZONE', label: 'ZONE' },
+                    { id: 'BLITZ', label: 'BLITZ' },
+                    { id: 'GOAL_LINE', label: 'GOAL LINE' }
+                  ] as const).map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => { audio.playClick(); setDefFilter(tab.id); }}
+                      className={`min-h-[40px] px-3.5 py-1 rounded-md text-[10px] font-pixel transition ${
+                        defFilter === tab.id
+                          ? 'bg-sky-400 text-slate-950 font-bold'
+                          : 'bg-slate-900 text-slate-300 border border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDefPlaybook(false)}
+                className="retro-btn-dark min-h-[44px] px-4 py-2 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-semibold"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 max-w-5xl w-full mx-auto pb-4">
+              {filteredDefSchemes.map(sc => {
+                const isSelected = matchState.defensiveScheme === sc.id;
+                const roleTag =
+                  sc.id === 'NICKEL_BLITZ' || sc.id === 'ZERO_BLITZ'
+                    ? 'BLITZ'
+                    : sc.id === 'GOAL_LINE'
+                      ? 'RUN STOP'
+                      : sc.id === 'COVER_1_PRESS'
+                        ? 'MAN PRESS'
+                        : 'ZONE SHELL';
+                return (
+                  <button
+                    key={sc.id}
+                    onClick={() => {
+                      audio.playSelect();
+                      engineRef.current?.setDefensiveScheme(sc.id);
+                      setShowDefPlaybook(false);
+                    }}
+                    className={`p-3 rounded-lg text-left transition ${
+                      isSelected
+                        ? 'bg-sky-950/80 border-2 border-sky-400 shadow-lg'
+                        : 'retro-card hover:border-sky-500/60'
+                    }`}
+                  >
+                    <DefPlayDiagram scheme={sc.id} />
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="text-[9px] text-sky-400 font-pixel">{roleTag}</div>
+                      {isSelected && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-pixel text-[8px] font-black">
+                          ACTIVE
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-bold text-white text-xs sm:text-sm mt-0.5 font-athletic">{sc.label}</div>
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{sc.desc}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

@@ -407,102 +407,130 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
       className={`relative rounded-xl border border-slate-700/80 bg-slate-950 shrink-0 overflow-hidden shadow-inner select-none ${className}`}
       title={playerName ? `${playerName} #${numText}` : undefined}
     >
-      {/* 32x32 SVG Pixel Grid with Crisp Pixel Art */}
+      {/* 32x32 SVG Pixel Grid with Crisp 16-Bit Pixel Art */}
       <svg
         viewBox="0 0 32 32"
         className="w-full h-full block"
         style={{ shapeRendering: 'crispEdges' }}
       >
-        {/* Background Locker / Stadium Glow */}
-        <rect x="0" y="0" width="32" height="32" fill="#080e18" />
-        <rect x="2" y="2" width="28" height="28" fill="#0c1626" />
-        <rect x="6" y="4" width="20" height="12" fill={accentColor} opacity="0.12" />
+        {/* Background Stadium Spotlight */}
+        <rect x="0" y="0" width="32" height="32" fill="#09101d" />
+        <rect x="2" y="2" width="28" height="28" fill="#0f1b2e" />
+        <rect x="4" y="3" width="24" height="10" fill={primaryColor} opacity="0.22" />
+        <rect x="8" y="4" width="16" height="8" fill={accentColor} opacity="0.14" />
 
-        {/* 1. Neck & Upper Chest */}
-        <rect x="12" y="19" width="8" height="4" fill={config.skinBase} />
-        <rect x="12" y="21" width="8" height="2" fill={config.skinShadow} />
+        {/* 1. Neck & Collarbone Shading */}
+        <rect x="13" y="19" width="6" height="4" fill={config.skinBase} />
+        <rect x="13" y="19" width="6" height="2" fill={config.skinShadow} />
+        <rect x="12" y="20" width="1" height="2" fill={config.skinShadow} />
+        <rect x="19" y="20" width="1" height="2" fill={config.skinShadow} />
 
-        {/* 2. Head / Face Shape */}
-        {/* Face Base */}
-        <rect x="10" y="8" width="12" height="11" fill={config.skinBase} />
-        {/* Jaw Tapering / Contours */}
-        <rect x="11" y="18" width="10" height="2" fill={config.skinBase} />
-        <rect x="12" y="19" width="8" height="1" fill={config.skinShadow} />
-
-        {/* Cheekbone & Jaw Shadows */}
-        <rect x="10" y="9" width="1" height="9" fill={config.skinShadow} />
-        <rect x="21" y="9" width="1" height="9" fill={config.skinShadow} />
-        <rect x="11" y="17" width="1" height="2" fill={config.skinShadow} />
-        <rect x="20" y="17" width="1" height="2" fill={config.skinShadow} />
-
-        {/* Forehead Highlight */}
-        <rect x="12" y="8" width="8" height="2" fill={config.skinHighlight} opacity="0.65" />
-
-        {/* 3. Ears */}
-        <rect x="8" y="11" width="2" height="4" fill={config.skinBase} />
-        <rect x="8" y="12" width="1" height="2" fill={config.skinShadow} />
-        <rect x="22" y="11" width="2" height="4" fill={config.skinBase} />
-        <rect x="23" y="12" width="1" height="2" fill={config.skinShadow} />
-
-        {/* 4. Headband (if active) */}
-        {config.headband && (
+        {/* 2. Stepped Rounded Head & Jaw Contour */}
+        <rect x="11" y="7" width="10" height="1" fill={config.skinBase} />
+        <rect x="10" y="8" width="12" height="9" fill={config.skinBase} />
+        {config.jawWidth === 'HEAVY' ? (
           <>
-            <rect x="9" y="8" width="14" height="2" fill={config.headband} />
-            <rect x="9" y="9" width="14" height="1" fill="#000000" opacity="0.2" />
+            <rect x="10" y="16" width="12" height="2" fill={config.skinBase} />
+            <rect x="11" y="18" width="10" height="1" fill={config.skinBase} />
+            <rect x="12" y="19" width="8" height="1" fill={config.skinShadow} />
+          </>
+        ) : config.jawWidth === 'CHISELED' ? (
+          <>
+            <rect x="11" y="16" width="10" height="2" fill={config.skinBase} />
+            <rect x="12" y="18" width="8" height="1" fill={config.skinBase} />
+            <rect x="13" y="19" width="6" height="1" fill={config.skinShadow} />
+          </>
+        ) : (
+          <>
+            <rect x="10" y="16" width="12" height="1" fill={config.skinBase} />
+            <rect x="11" y="17" width="10" height="2" fill={config.skinBase} />
+            <rect x="13" y="19" width="6" height="1" fill={config.skinShadow} />
           </>
         )}
 
-        {/* 5. Hair (Base, Texture & Silhouette) */}
+        {/* Cheek & Temple Dimensional Shading */}
+        <rect x="10" y="13" width="1" height="4" fill={config.skinShadow} opacity="0.65" />
+        <rect x="21" y="13" width="1" height="4" fill={config.skinShadow} opacity="0.65" />
+        <rect x="11" y="17" width="1" height="1" fill={config.skinShadow} opacity="0.7" />
+        <rect x="20" y="17" width="1" height="1" fill={config.skinShadow} opacity="0.7" />
+        {/* Forehead & Cheekbone Highlights */}
+        <rect x="13" y="8" width="6" height="2" fill={config.skinHighlight} opacity="0.7" />
+        <rect x="11" y="14" width="2" height="1" fill={config.skinHighlight} opacity="0.55" />
+        <rect x="19" y="14" width="2" height="1" fill={config.skinHighlight} opacity="0.55" />
+
+        {/* 3. Ears with Inner Shadow */}
+        <rect x="9" y="11" width="1" height="4" fill={config.skinBase} />
+        <rect x="8" y="12" width="1" height="2" fill={config.skinShadow} />
+        <rect x="22" y="11" width="1" height="4" fill={config.skinBase} />
+        <rect x="23" y="12" width="1" height="2" fill={config.skinShadow} />
+
+        {/* 4. Athletic Headband */}
+        {config.headband && (
+          <>
+            <rect x="10" y="8" width="12" height="2" fill={config.headband} />
+            <rect x="12" y="8" width="8" height="1" fill="#ffffff" opacity="0.18" />
+            <rect x="10" y="9" width="12" height="1" fill="#000000" opacity="0.2" />
+          </>
+        )}
+
+        {/* 5. Layered Pixel Hairstyles */}
         {config.hairStyle === 'WAVY_PART' && (
           <>
-            <rect x="9" y="4" width="14" height="4" fill={config.hairColor} />
-            <rect x="8" y="6" width="3" height="4" fill={config.hairColor} />
-            <rect x="21" y="6" width="3" height="4" fill={config.hairColor} />
-            <rect x="10" y="7" width="4" height="2" fill={config.hairColor} />
-            <rect x="11" y="4" width="8" height="1" fill={config.hairHighlight} />
-            <rect x="9" y="5" width="2" height="2" fill={config.hairShadow} />
+            <rect x="10" y="4" width="12" height="3" fill={config.hairColor} />
+            <rect x="9" y="6" width="14" height="2" fill={config.hairColor} />
+            <rect x="9" y="8" width="2" height="3" fill={config.hairColor} />
+            <rect x="21" y="8" width="2" height="3" fill={config.hairColor} />
+            <rect x="11" y="4" width="7" height="1" fill={config.hairHighlight} />
+            <rect x="10" y="7" width="5" height="1" fill={config.hairHighlight} />
+            <rect x="19" y="5" width="2" height="2" fill={config.hairShadow} />
           </>
         )}
 
         {config.hairStyle === 'CURLY_MOHAWK' && (
           <>
-            <rect x="11" y="3" width="10" height="5" fill={config.hairColor} />
             <rect x="12" y="2" width="8" height="2" fill={config.hairColor} />
-            <rect x="13" y="1" width="6" height="2" fill={config.hairHighlight} />
-            <rect x="9" y="7" width="2" height="3" fill={config.hairShadow} opacity="0.7" />
-            <rect x="21" y="7" width="2" height="3" fill={config.hairShadow} opacity="0.7" />
+            <rect x="11" y="4" width="10" height="4" fill={config.hairColor} />
+            <rect x="13" y="2" width="2" height="1" fill={config.hairHighlight} />
+            <rect x="17" y="3" width="2" height="1" fill={config.hairHighlight} />
+            <rect x="12" y="5" width="2" height="1" fill={config.hairHighlight} />
+            <rect x="10" y="7" width="1" height="4" fill={config.hairShadow} opacity="0.65" />
+            <rect x="21" y="7" width="1" height="4" fill={config.hairShadow} opacity="0.65" />
           </>
         )}
 
         {config.hairStyle === 'HIGH_FADE' && (
           <>
-            <rect x="10" y="4" width="12" height="4" fill={config.hairColor} />
-            <rect x="11" y="3" width="10" height="2" fill={config.hairHighlight} />
-            <rect x="9" y="7" width="2" height="3" fill={config.hairShadow} opacity="0.8" />
-            <rect x="21" y="7" width="2" height="3" fill={config.hairShadow} opacity="0.8" />
+            <rect x="11" y="4" width="10" height="4" fill={config.hairColor} />
+            <rect x="12" y="3" width="8" height="1" fill={config.hairHighlight} />
+            <rect x="10" y="6" width="1" height="4" fill={config.hairShadow} opacity="0.75" />
+            <rect x="21" y="6" width="1" height="4" fill={config.hairShadow} opacity="0.75" />
+            <rect x="10" y="7" width="12" height="1" fill={config.hairShadow} opacity="0.35" />
           </>
         )}
 
         {config.hairStyle === 'DREADS' && (
           <>
-            <rect x="9" y="4" width="14" height="4" fill={config.hairColor} />
-            <rect x="7" y="6" width="3" height="7" fill={config.hairColor} />
-            <rect x="22" y="6" width="3" height="7" fill={config.hairColor} />
-            <rect x="10" y="6" width="2" height="3" fill={config.hairHighlight} />
-            <rect x="14" y="6" width="2" height="2" fill={config.hairHighlight} />
-            <rect x="20" y="6" width="2" height="3" fill={config.hairHighlight} />
-            {/* Hanging loc tips */}
-            <rect x="7" y="12" width="2" height="2" fill={config.hairHighlight} />
-            <rect x="23" y="12" width="2" height="2" fill={config.hairHighlight} />
+            <rect x="10" y="4" width="12" height="4" fill={config.hairColor} />
+            <rect x="8" y="6" width="2" height="7" fill={config.hairColor} />
+            <rect x="22" y="6" width="2" height="7" fill={config.hairColor} />
+            <rect x="7" y="9" width="1" height="5" fill={config.hairShadow} />
+            <rect x="24" y="9" width="1" height="5" fill={config.hairShadow} />
+            <rect x="11" y="5" width="2" height="3" fill={config.hairHighlight} />
+            <rect x="15" y="4" width="2" height="3" fill={config.hairHighlight} />
+            <rect x="19" y="5" width="2" height="3" fill={config.hairHighlight} />
+            <rect x="8" y="13" width="2" height="1" fill={config.hairHighlight} />
+            <rect x="22" y="13" width="2" height="1" fill={config.hairHighlight} />
           </>
         )}
 
         {config.hairStyle === 'BRAIDS' && (
           <>
-            <rect x="9" y="4" width="14" height="4" fill={config.hairColor} />
+            <rect x="10" y="4" width="12" height="4" fill={config.hairColor} />
             <rect x="11" y="3" width="2" height="2" fill={config.hairShadow} />
             <rect x="15" y="3" width="2" height="2" fill={config.hairShadow} />
             <rect x="19" y="3" width="2" height="2" fill={config.hairShadow} />
+            <rect x="13" y="4" width="1" height="3" fill={config.hairHighlight} opacity="0.6" />
+            <rect x="17" y="4" width="1" height="3" fill={config.hairHighlight} opacity="0.6" />
             <rect x="8" y="7" width="2" height="6" fill={config.hairColor} />
             <rect x="22" y="7" width="2" height="6" fill={config.hairColor} />
           </>
@@ -510,95 +538,110 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
 
         {config.hairStyle === 'LONG_CURLS' && (
           <>
-            <rect x="9" y="4" width="14" height="4" fill={config.hairColor} />
-            <rect x="7" y="6" width="3" height="10" fill={config.hairColor} />
-            <rect x="22" y="6" width="3" height="10" fill={config.hairColor} />
-            <rect x="6" y="10" width="2" height="5" fill={config.hairHighlight} />
-            <rect x="24" y="10" width="2" height="5" fill={config.hairHighlight} />
+            <rect x="10" y="4" width="12" height="4" fill={config.hairColor} />
+            <rect x="8" y="6" width="2" height="10" fill={config.hairColor} />
+            <rect x="22" y="6" width="2" height="10" fill={config.hairColor} />
+            <rect x="7" y="9" width="1" height="6" fill={config.hairHighlight} />
+            <rect x="24" y="9" width="1" height="6" fill={config.hairHighlight} />
+            <rect x="12" y="4" width="8" height="1" fill={config.hairHighlight} />
           </>
         )}
 
         {config.hairStyle === 'BUZZ' && (
           <>
-            <rect x="10" y="5" width="12" height="3" fill={config.hairColor} />
-            <rect x="9" y="6" width="2" height="3" fill={config.hairShadow} />
-            <rect x="21" y="6" width="2" height="3" fill={config.hairShadow} />
-            <rect x="12" y="5" width="8" height="1" fill={config.hairHighlight} />
+            <rect x="11" y="5" width="10" height="3" fill={config.hairColor} />
+            <rect x="10" y="6" width="1" height="4" fill={config.hairShadow} />
+            <rect x="21" y="6" width="1" height="4" fill={config.hairShadow} />
+            <rect x="13" y="5" width="6" height="1" fill={config.hairHighlight} opacity="0.7" />
           </>
         )}
 
         {config.hairStyle === 'SHAVED' && (
           <>
-            <rect x="10" y="6" width="12" height="2" fill={config.hairShadow} opacity="0.45" />
-            <rect x="12" y="6" width="8" height="1" fill={config.skinHighlight} opacity="0.6" />
+            <rect x="11" y="6" width="10" height="2" fill={config.hairShadow} opacity="0.3" />
+            <rect x="13" y="7" width="6" height="1" fill={config.skinHighlight} opacity="0.75" />
           </>
         )}
 
-        {/* 6. Eyebrows */}
-        <rect x="11" y="11" width="4" height="1" fill={config.hairColor} />
-        <rect x="17" y="11" width="4" height="1" fill={config.hairColor} />
-        {config.eyebrowStyle === 'FIERCE' && (
+        {/* 6. Expressive Eyebrows */}
+        <rect x="11" y="10" width="3" height="1" fill={config.hairShadow} />
+        <rect x="18" y="10" width="3" height="1" fill={config.hairShadow} />
+        {config.eyebrowStyle === 'FIERCE' ? (
           <>
-            <rect x="14" y="12" width="1" height="1" fill={config.hairColor} />
-            <rect x="17" y="12" width="1" height="1" fill={config.hairColor} />
+            <rect x="14" y="11" width="1" height="1" fill={config.hairShadow} />
+            <rect x="17" y="11" width="1" height="1" fill={config.hairShadow} />
+          </>
+        ) : (
+          <>
+            <rect x="11" y="11" width="1" height="1" fill={config.hairShadow} opacity="0.5" />
+            <rect x="20" y="11" width="1" height="1" fill={config.hairShadow} opacity="0.5" />
           </>
         )}
 
-        {/* 7. Eyes */}
-        {/* Eye Whites */}
-        <rect x="12" y="12" width="3" height="2" fill="#ffffff" />
-        <rect x="17" y="12" width="3" height="2" fill="#ffffff" />
-        {/* Iris / Pupils */}
-        <rect x="13" y="12" width="2" height="2" fill={config.eyeColor} />
+        {/* 7. Crisp Eyes with Sclera, Iris & Catchlight */}
+        <rect x="11" y="12" width="3" height="2" fill="#f8fafc" />
+        <rect x="18" y="12" width="3" height="2" fill="#f8fafc" />
+        {/* Iris & Pupil */}
+        <rect x="12" y="12" width="2" height="2" fill={config.eyeColor} />
         <rect x="18" y="12" width="2" height="2" fill={config.eyeColor} />
-        {/* Catchlight */}
-        <rect x="14" y="12" width="1" height="1" fill="#ffffff" />
-        <rect x="19" y="12" width="1" height="1" fill="#ffffff" />
+        <rect x="13" y="13" width="1" height="1" fill="#0f172a" />
+        <rect x="19" y="13" width="1" height="1" fill="#0f172a" />
+        {/* Eye Catchlights */}
+        <rect x="12" y="12" width="1" height="1" fill="#ffffff" />
+        <rect x="18" y="12" width="1" height="1" fill="#ffffff" />
 
-        {/* 8. Eye Black Strips (Athletic grease marks) */}
+        {/* 8. Athletic Eye Black */}
         {config.eyeBlack && (
           <>
-            <rect x="11" y="14" width="4" height="1" fill="#000000" />
-            <rect x="17" y="14" width="4" height="1" fill="#000000" />
+            <rect x="11" y="14" width="3" height="1" fill="#090d16" />
+            <rect x="18" y="14" width="3" height="1" fill="#090d16" />
           </>
         )}
 
-        {/* 9. Nose Bridge & Nostrils */}
-        <rect x="15" y="13" width="2" height="3" fill={config.skinShadow} />
-        <rect x="14" y="15" width="4" height="1" fill={config.skinShadow} />
-        <rect x="14" y="16" width="1" height="1" fill="#000000" opacity="0.28" />
-        <rect x="17" y="16" width="1" height="1" fill="#000000" opacity="0.28" />
+        {/* 9. Nose Bridge Highlight & Subtle Shadow */}
+        <rect x="15" y="12" width="1" height="3" fill={config.skinHighlight} opacity="0.7" />
+        <rect x="16" y="13" width="1" height="2" fill={config.skinShadow} opacity="0.6" />
+        <rect x="15" y="15" width="2" height="1" fill={config.skinShadow} />
 
-        {/* 10. Mouth & Lips */}
-        <rect x="14" y="17" width="4" height="1" fill="#843d2c" />
+        {/* 10. Natural Mouth & Chin Shadow */}
+        <rect x="14" y="17" width="4" height="1" fill="#8b4232" />
+        <rect x="14" y="17" width="1" height="1" fill={config.skinShadow} opacity="0.45" />
+        <rect x="17" y="17" width="1" height="1" fill={config.skinShadow} opacity="0.45" />
 
-        {/* 11. Facial Hair Layers */}
+        {/* 11. Refined Facial Hair */}
         {config.facialHair === 'STUBBLE' && (
-          <g fill={config.facialColor || config.hairShadow} opacity="0.45">
-            <rect x="12" y="16" width="2" height="1" />
-            <rect x="18" y="16" width="2" height="1" />
-            <rect x="11" y="17" width="1" height="2" />
-            <rect x="20" y="17" width="1" height="2" />
-            <rect x="13" y="18" width="6" height="1" />
+          <g fill={config.facialColor || config.hairShadow} opacity="0.38">
+            <rect x="11" y="16" width="1" height="1" />
+            <rect x="20" y="16" width="1" height="1" />
+            <rect x="12" y="17" width="1" height="1" />
+            <rect x="19" y="17" width="1" height="1" />
+            <rect x="13" y="18" width="1" height="1" />
+            <rect x="15" y="18" width="2" height="1" />
+            <rect x="18" y="18" width="1" height="1" />
+            <rect x="14" y="19" width="4" height="1" />
           </g>
         )}
 
         {config.facialHair === 'GOATEE' && (
           <g fill={config.facialColor || config.hairColor}>
             <rect x="14" y="16" width="4" height="1" />
-            <rect x="14" y="17" width="1" height="2" />
-            <rect x="17" y="17" width="1" height="2" />
+            <rect x="13" y="17" width="1" height="2" />
+            <rect x="18" y="17" width="1" height="2" />
             <rect x="14" y="18" width="4" height="2" />
           </g>
         )}
 
         {config.facialHair === 'FULL_BEARD' && (
           <g fill={config.facialColor || config.hairColor}>
-            <rect x="10" y="14" width="2" height="5" />
-            <rect x="20" y="14" width="2" height="5" />
+            <rect x="10" y="14" width="1" height="4" />
+            <rect x="21" y="14" width="1" height="4" />
+            <rect x="11" y="15" width="1" height="4" />
+            <rect x="20" y="15" width="1" height="4" />
             <rect x="13" y="16" width="6" height="1" />
-            <rect x="11" y="17" width="10" height="3" />
-            <rect x="12" y="19" width="8" height="2" />
+            <rect x="12" y="17" width="2" height="3" />
+            <rect x="18" y="17" width="2" height="3" />
+            <rect x="14" y="18" width="4" height="2" />
+            <rect x="13" y="20" width="6" height="1" />
           </g>
         )}
 
@@ -609,27 +652,28 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
           </g>
         )}
 
-        {/* 12. Team Jersey, Shoulder Pads & V-Neck Collar */}
-        {/* Shoulder Pads Base */}
+        {/* 12. Team Jersey, Shoulder Pads & Stepped Collar */}
         <path
-          d="M0,32 L2,24 L8,21 L13,20 L19,20 L24,21 L30,24 L32,32 Z"
+          d="M1,32 L2,25 L6,23 L12,21 L20,21 L26,23 L30,25 L31,32 Z"
           fill={jerseyColor}
         />
-        {/* Shoulder Accent Stripes */}
-        <polygon points="2,24 7,21 8,24 3,27" fill={accentColor} />
-        <polygon points="30,24 25,21 24,24 29,27" fill={accentColor} />
+        {/* Shoulder Pad Highlights & Stripes */}
+        <polygon points="3,24 7,22 8,25 4,27" fill={accentColor} />
+        <polygon points="29,24 25,22 24,25 28,27" fill={accentColor} />
+        <rect x="12" y="21" width="8" height="1" fill={helmetColor} opacity="0.3" />
 
-        {/* V-Neck Collar */}
+        {/* Stepped V-Neck Collar */}
         <polygon points="12,21 16,26 20,21 18,21 16,24 14,21" fill={accentColor} />
+        <polygon points="14,21 16,24 18,21" fill="#f8fafc" opacity="0.22" />
 
-        {/* Jersey Number on Chest */}
+        {/* Jersey Number */}
         {numText && (
           <text
             x="16"
-            y="30"
+            y="30.5"
             textAnchor="middle"
             fill={textColor}
-            fontSize="5.5"
+            fontSize="5.4"
             fontWeight="900"
             fontFamily="'Chakra Petch', sans-serif"
             letterSpacing="-0.5"
