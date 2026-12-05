@@ -13,7 +13,7 @@ import { INITIAL_HALL_OF_FAME, isPlayerHofEligible } from '../data/hallOfFame';
 import { PlayerPortrait } from './PlayerPortrait';
 import { audio } from '../utils/audio';
 import { formatPlayerName } from '../utils/storage';
-import { ArrowLeft, Award, Trophy, Shield, Star, Search, Crown } from 'lucide-react';
+import { ArrowLeft, Award, Trophy, Shield, Star, Search, Crown, X, ChevronRight } from 'lucide-react';
 
 export type RecordsTab = 'AWARDS' | 'SEASON' | 'CAREER' | 'HOF' | 'DYNASTY';
 
@@ -58,6 +58,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   const [selectedAwardCat, setSelectedAwardCat] = useState<LeagueAwardCategory>('MVP');
   const [hofFilter, setHofFilter] = useState<string>('ALL');
   const [hofSearch, setHofSearch] = useState('');
+  const [selectedHofEntry, setSelectedHofEntry] = useState<HallOfFameEntry | null>(null);
 
   const teamMap = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams]);
   const userTeam = userTeamId ? teamMap.get(userTeamId) : undefined;
@@ -167,6 +168,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
 
   const ranked = getRankedList().slice(0, 20);
   const inductedKeys = new Set(combinedHallOfFame.map(h => `${h.playerName.toLowerCase()}__${h.teamId}`));
+  const seasonHasHofInductee = combinedHallOfFame.some(
+    h => h.inductedSeason === season && !h.id.startsWith('hof-legend-')
+  );
   const eligibleUserLegends = userTeam
     ? userTeam.roster.filter(
         p =>
@@ -404,14 +408,18 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         <div className="space-y-5">
           {userTeam && eligibleUserLegends.length > 0 && onInductPlayer && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Star className="w-4 h-4 text-amber-400" />
                   <span className="text-[10px] font-pixel text-amber-300 uppercase">
-                    ELIGIBLE {userTeam.abbreviation} FRANCHISE LEGENDS TO HONOR
+                    ELIGIBLE {userTeam.abbreviation} FRANCHISE LEGENDS (1 INDUCTEE / YEAR)
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-300">88+ OVR, 8+ Yrs, or Milestone Stats</span>
+                <span className="text-[11px] text-slate-300">
+                  {seasonHasHofInductee
+                    ? `Class of ${season} is filled (1/1 added this year)`
+                    : '88+ OVR, 8+ Yrs, or Milestone Stats · 1 spot open'}
+                </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {eligibleUserLegends.slice(0, 6).map(p => (
@@ -437,13 +445,14 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       </div>
                     </div>
                     <button
+                      disabled={seasonHasHofInductee}
                       onClick={() => {
                         audio.playSelect();
                         onInductPlayer(p, userTeam);
                       }}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] font-athletic shrink-0 transition"
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-[11px] font-athletic shrink-0 transition"
                     >
-                      INDUCT
+                      {seasonHasHofInductee ? 'CLASS FULL' : 'INDUCT'}
                     </button>
                   </div>
                 ))}
@@ -482,14 +491,19 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             </div>
           </div>
 
-          {/* Bronze/Gold Plaques Grid */}
+          {/* Clickable Bronze/Gold Plaques Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredHof.map(entry => (
-              <div
+              <button
                 key={entry.id}
-                className="p-4 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-900 to-slate-950 border-2 border-amber-500/45 shadow-xl flex flex-col justify-between gap-3"
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setSelectedHofEntry(entry);
+                }}
+                className="p-4 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-900 to-slate-950 border-2 border-amber-500/45 hover:border-amber-300 hover:-translate-y-0.5 shadow-xl flex flex-col justify-between gap-3 text-left cursor-pointer transition group"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-3 w-full">
                   <div className="flex items-center gap-3 min-w-0">
                     <PlayerPortrait
                       portrait={entry.portrait}
@@ -510,7 +524,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                           {entry.teamAbbr}
                         </span>
                       </div>
-                      <h3 className="font-black text-lg text-amber-200 font-athletic truncate mt-0.5">
+                      <h3 className="font-black text-lg text-amber-200 group-hover:text-amber-100 font-athletic truncate mt-0.5">
                         {formatPlayerName({ name: entry.playerName })}
                       </h3>
                       <div className="text-[11px] text-slate-400 truncate">
@@ -526,18 +540,21 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-200 font-medium bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2">
+                <div className="w-full text-xs text-slate-200 font-medium bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2">
                   {entry.careerHighlight}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 tabular-nums">
+                <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 tabular-nums">
                   <span>{entry.yearsPlayed} Seasons</span>
                   <span className="text-amber-300 font-bold">
                     {entry.championships} {entry.championships === 1 ? 'Bowl' : 'Bowls'}
                   </span>
-                  <span className="text-emerald-300 font-bold">{entry.mvps} MVP</span>
+                  <span className="inline-flex items-center gap-0.5 text-sky-300 group-hover:text-amber-300 font-athletic font-bold">
+                    <span>Career Stats</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -881,6 +898,320 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
           </div>
         </>
       )}
+
+      {/* Full Hall of Fame Legend Career Profile Modal */}
+      {selectedHofEntry && (() => {
+        const cs = selectedHofEntry.careerStats;
+        const passPct = cs.passAttempts > 0 ? ((cs.passCompletions / cs.passAttempts) * 100).toFixed(1) : '0.0';
+        const rushAvg = cs.rushCarries > 0 ? (cs.rushYards / cs.rushCarries).toFixed(1) : '0.0';
+        const recAvg = cs.receptions > 0 ? (cs.recYards / cs.receptions).toFixed(1) : '0.0';
+        const fgPct = cs.fgAttempts > 0 ? ((cs.fgMade / cs.fgAttempts) * 100).toFixed(1) : '0.0';
+        const puntAvg = cs.punts > 0 ? (cs.puntYards / cs.punts).toFixed(1) : '0.0';
+        const totalTds = cs.passTds + cs.rushTds + cs.recTds;
+        const totalScrimmage = cs.rushYards + cs.recYards;
+        const attrs = selectedHofEntry.attributes;
+
+        return (
+          <div
+            className="fixed inset-0 z-[75] bg-slate-950/92 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+            onClick={() => setSelectedHofEntry(null)}
+          >
+            <div
+              className="retro-panel bg-slate-900 border-2 border-amber-400/75 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <PlayerPortrait
+                    portrait={selectedHofEntry.portrait}
+                    jerseyNumber={selectedHofEntry.jerseyNumber}
+                    teamColors={selectedHofEntry.teamColors}
+                    size={76}
+                    playerName={selectedHofEntry.playerName}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[9px] font-black">
+                        HOF CLASS OF {selectedHofEntry.inductedSeason}
+                      </span>
+                      <span
+                        className="px-2 py-0.5 rounded font-athletic font-bold text-xs"
+                        style={{
+                          backgroundColor: selectedHofEntry.teamColors.primary,
+                          color: selectedHofEntry.teamColors.text
+                        }}
+                      >
+                        {selectedHofEntry.teamAbbr} · {selectedHofEntry.position} #{selectedHofEntry.jerseyNumber}
+                      </span>
+                    </div>
+                    <h2 className="text-2xl sm:text-3xl font-black font-athletic text-white mt-1 truncate">
+                      {selectedHofEntry.playerName}
+                    </h2>
+                    <div className="text-xs text-slate-300 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>{selectedHofEntry.teamName}</span>
+                      {selectedHofEntry.archetype && (
+                        <>
+                          <span className="text-slate-600">·</span>
+                          <span className="text-amber-300 font-semibold">{selectedHofEntry.archetype}</span>
+                        </>
+                      )}
+                      {selectedHofEntry.height && selectedHofEntry.weight && (
+                        <>
+                          <span className="text-slate-600">·</span>
+                          <span className="font-mono text-slate-400">
+                            {selectedHofEntry.height} · {selectedHofEntry.weight} lbs
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setSelectedHofEntry(null);
+                  }}
+                  className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white shrink-0"
+                  aria-label="Close Legend Modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Accolades & Milestones Summary */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                  <div className="text-[9px] font-pixel text-slate-400">PEAK RATING</div>
+                  <div className="font-mono font-black text-2xl text-amber-400 mt-1">
+                    {selectedHofEntry.overallPeak}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                  <div className="text-[9px] font-pixel text-slate-400">CAREER SPAN</div>
+                  <div className="font-mono font-black text-xl text-white mt-1">
+                    {selectedHofEntry.yearsPlayed} YRS
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400">{cs.games} Games</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                  <div className="text-[9px] font-pixel text-slate-400">CHAMPIONSHIPS</div>
+                  <div className="font-mono font-black text-2xl text-amber-300 mt-1">
+                    {selectedHofEntry.championships}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                  <div className="text-[9px] font-pixel text-slate-400">LEAGUE MVPS</div>
+                  <div className="font-mono font-black text-2xl text-emerald-400 mt-1">
+                    {selectedHofEntry.mvps}
+                  </div>
+                </div>
+              </div>
+
+              {/* Career Summary Banner */}
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs sm:text-sm text-amber-100 font-medium">
+                {selectedHofEntry.careerHighlight}
+              </div>
+
+              {/* Full Total Career Statistics */}
+              <div className="space-y-3 tabular-nums">
+                <div className="flex items-center justify-between">
+                  <div className="text-[10px] font-pixel text-amber-400 uppercase">
+                    TOTAL CAREER STATISTICS
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    Total TDs Responsible: <strong className="text-white">{totalTds}</strong> · Scrimmage Yds: <strong className="text-white">{totalScrimmage.toLocaleString()}</strong>
+                  </div>
+                </div>
+
+                {/* Passing Stats */}
+                {(cs.passAttempts > 0 || cs.passYards > 0 || selectedHofEntry.position === 'QB') && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-sky-400">PASSING TOTALS</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center font-mono">
+                      <div>
+                        <div className="text-[10px] text-slate-500">YARDS</div>
+                        <div className="font-black text-sm text-amber-300">{cs.passYards.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">PASS TDS</div>
+                        <div className="font-black text-sm text-emerald-400">{cs.passTds.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">CMP / ATT</div>
+                        <div className="font-bold text-sm text-white">
+                          {cs.passCompletions.toLocaleString()}/{cs.passAttempts.toLocaleString()}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">CMP %</div>
+                        <div className="font-bold text-sm text-sky-300">{passPct}%</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">INTS</div>
+                        <div className="font-bold text-sm text-rose-400">{cs.interceptionsThrown.toLocaleString()}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Rushing Stats */}
+                {(cs.rushCarries > 0 || cs.rushYards > 0 || selectedHofEntry.position === 'RB' || selectedHofEntry.position === 'QB') && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-emerald-400">RUSHING TOTALS</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center font-mono">
+                      <div>
+                        <div className="text-[10px] text-slate-500">RUSH YDS</div>
+                        <div className="font-black text-sm text-amber-300">{cs.rushYards.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">RUSH TDS</div>
+                        <div className="font-black text-sm text-emerald-400">{cs.rushTds.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">CARRIES</div>
+                        <div className="font-bold text-sm text-white">{cs.rushCarries.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">YDS / CARRY</div>
+                        <div className="font-bold text-sm text-sky-300">{rushAvg}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">FUMBLES</div>
+                        <div className="font-bold text-sm text-rose-400">{cs.fumbles}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Receiving Stats */}
+                {(cs.receptions > 0 || cs.recYards > 0 || selectedHofEntry.position === 'WR' || selectedHofEntry.position === 'TE' || selectedHofEntry.position === 'RB') && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-amber-300">RECEIVING TOTALS</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
+                      <div>
+                        <div className="text-[10px] text-slate-500">RECEPTIONS</div>
+                        <div className="font-bold text-sm text-white">{cs.receptions.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">REC YDS</div>
+                        <div className="font-black text-sm text-amber-300">{cs.recYards.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">REC TDS</div>
+                        <div className="font-black text-sm text-emerald-400">{cs.recTds.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">YDS / REC</div>
+                        <div className="font-bold text-sm text-sky-300">{recAvg}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Defense Stats */}
+                {(cs.tackles > 0 || cs.sacks > 0 || cs.interceptions > 0 || cs.forcedFumbles > 0 || ['DE', 'DT', 'LB', 'CB', 'S'].includes(selectedHofEntry.position)) && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-rose-400">DEFENSIVE TOTALS</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center font-mono">
+                      <div>
+                        <div className="text-[10px] text-slate-500">TACKLES</div>
+                        <div className="font-black text-sm text-amber-300">{cs.tackles.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">TFL</div>
+                        <div className="font-bold text-sm text-white">{cs.tacklesForLoss.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">SACKS</div>
+                        <div className="font-black text-sm text-emerald-400">{cs.sacks.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">INTS</div>
+                        <div className="font-black text-sm text-sky-300">{cs.interceptions.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">FORCED FUM</div>
+                        <div className="font-bold text-sm text-orange-300">{cs.forcedFumbles.toLocaleString()}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Kicking / Punting Stats */}
+                {(cs.fgAttempts > 0 || cs.punts > 0 || selectedHofEntry.position === 'K' || selectedHofEntry.position === 'P') && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-purple-300">SPECIAL TEAMS TOTALS</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
+                      <div>
+                        <div className="text-[10px] text-slate-500">FG MADE / ATT</div>
+                        <div className="font-black text-sm text-amber-300">{cs.fgMade}/{cs.fgAttempts}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">FG %</div>
+                        <div className="font-bold text-sm text-emerald-400">{fgPct}%</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">PUNTS</div>
+                        <div className="font-bold text-sm text-white">{cs.punts.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">PUNT AVG</div>
+                        <div className="font-bold text-sm text-sky-300">{puntAvg} YDS</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Offensive Line / Ironman Note */}
+                {['LT', 'LG', 'C', 'RG', 'RT', 'OL'].includes(selectedHofEntry.position) && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-center justify-between">
+                    <span>Career Games Started &amp; Trench Anchor</span>
+                    <strong className="font-mono text-amber-300">{cs.games} Games Played</strong>
+                  </div>
+                )}
+
+                {/* Peak Career Attributes if Inducted from Dynasty */}
+                {attrs && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-[10px] font-pixel text-amber-400">PEAK ATTRIBUTES</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                      {[
+                        { label: 'SPD', val: attrs.speed },
+                        { label: 'STR', val: attrs.strength },
+                        { label: 'ARM PWR', val: attrs.throwPower },
+                        { label: 'THROW ACC', val: attrs.throwAccuracy },
+                        { label: 'CATCH', val: attrs.catching },
+                        { label: 'TACKLE', val: attrs.tackling },
+                        { label: 'IQ', val: attrs.awareness },
+                        { label: 'STAMINA', val: attrs.stamina }
+                      ].map(a => (
+                        <div key={a.label} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800">
+                          <span className="text-slate-400">{a.label}</span>
+                          <span className="font-bold text-amber-300">{a.val}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setSelectedHofEntry(null);
+                }}
+                className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-sm tracking-wide transition"
+              >
+                CLOSE LEGEND PROFILE
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

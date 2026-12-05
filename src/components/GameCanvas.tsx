@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFENSIVE_SCHEMES, FootballGameEngine, MatchState, PLAYBOOK } from '../game/engine';
-import { Team, OffensivePlay, DefensiveScheme, GameDifficulty, WeatherType, BallStyle, GameplanType, ControlLayoutConfig, ControlClusterOffset, OffenseButtonId, DefenseButtonId, SavedMatchSnapshot } from '../types';
+import { Team, OffensivePlay, DefensiveScheme, GameDifficulty, WeatherType, BallStyle, GameplanType, ControlLayoutConfig, ControlClusterOffset, OffenseButtonId, DefenseButtonId, SavedMatchSnapshot, PlayRouteType, CustomDefenseSchemeConfig } from '../types';
 import { audio } from '../utils/audio';
 import {
   DEFAULT_CONTROL_LAYOUT,
@@ -11,7 +11,13 @@ import {
   OVERLAY_OFFENSE_BUTTONS,
   OVERLAY_DEFENSE_BUTTONS,
   getSettings,
-  saveSettings
+  saveSettings,
+  getPlaybookPrefs,
+  recordRecentOffensePlay,
+  toggleFavoriteOffensePlay,
+  recordRecentDefenseScheme,
+  toggleFavoriteDefenseScheme,
+  deconflictButtonMap
 } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import { AnimatePresence, motion } from 'motion/react';
@@ -45,29 +51,60 @@ import {
   FastForward,
   SkipForward,
   Sliders,
-  Shield
+  Shield,
+  Star,
+  Clock,
+  Coins,
+  Undo2,
+  Cpu,
+  Crosshair
 } from 'lucide-react';
 
 interface VirtualThumbstickProps {
   size?: number;
+  floating?: boolean;
   onMove: (dx: number, dy: number) => void;
   onSprint: (active: boolean) => void;
+  onActiveChange?: (active: boolean) => void;
 }
 
-const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({ size = 78, onMove, onSprint }) => {
+const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({
+  size = 78,
+  floating = true,
+  onMove,
+  onSprint,
+  onActiveChange
+}) => {
   const padRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef<{ x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const maxR = Math.max(20, size * 0.34);
 
-  const applyPointer = (clientX: number, clientY: number) => {
+  useEffect(() => {
+    return () => {
+      onMove(0, 0);
+      onSprint(false);
+      onActiveChange?.(false);
+    };
+  }, []);
+
+  const applyPointer = (clientX: number, clientY: number, isStart = false) => {
     const el = padRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
+    if (isStart || !anchorRef.current) {
+      if (floating) {
+        anchorRef.current = { x: clientX, y: clientY };
+      } else {
+        const rect = el.getBoundingClientRect();
+        anchorRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+    }
+    const cx = anchorRef.current.x;
+    const cy = anchorRef.current.y;
     const rawX = clientX - cx;
     const rawY = clientY - cy;
     const dist = Math.hypot(rawX, rawY);
+
     const clampedDist = Math.min(dist, maxR);
     const angle = Math.atan2(rawY, rawX);
     const kx = dist > 2 ? Math.cos(angle) * clampedDist : 0;
@@ -75,29 +112,39 @@ const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({ size = 78, onMove
     setKnob({ x: kx, y: ky });
     const norm = clampedDist / maxR;
     onMove(kx / maxR, ky / maxR);
-    onSprint(norm > 0.72);
+    onSprint(norm > 0.7);
   };
 
   const resetStick = () => {
+    anchorRef.current = null;
     setKnob({ x: 0, y: 0 });
     onMove(0, 0);
     onSprint(false);
+    onActiveChange?.(false);
   };
 
   return (
     <div
       ref={padRef}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size
+      }}
       onPointerDown={(e) => {
         e.stopPropagation();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        applyPointer(e.clientX, e.clientY);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore unsupported capture
+        }
+        onActiveChange?.(true);
+        applyPointer(e.clientX, e.clientY, true);
       }}
       onPointerMove={(e) => {
         if (e.buttons === 0 && e.pointerType === 'mouse') return;
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.stopPropagation();
-          applyPointer(e.clientX, e.clientY);
+          applyPointer(e.clientX, e.clientY, false);
         }
       }}
       onPointerUp={(e) => {
@@ -108,7 +155,10 @@ const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({ size = 78, onMove
         e.stopPropagation();
         resetStick();
       }}
-      className="relative rounded-full bg-slate-900/95 border-2 border-slate-600 shadow-inner flex items-center justify-center touch-none select-none shrink-0"
+      onLostPointerCapture={() => {
+        resetStick();
+      }}
+      className="relative rounded-full bg-slate-900/90 border-2 border-slate-500/80 shadow-lg flex items-center justify-center touch-none select-none shrink-0"
       title="Drag thumbstick to run or pursue"
     >
       <div className="w-2/3 h-2/3 rounded-full border border-slate-700/80 pointer-events-none" />
@@ -123,6 +173,7 @@ const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({ size = 78, onMove
 };
 
 interface GameCanvasProps {
+  slotId?: number | null;
   homeTeam: Team;
   awayTeam: Team;
   userTeamId: string;
@@ -134,6 +185,7 @@ interface GameCanvasProps {
   gameplan?: GameplanType;
   isRivalryGame?: boolean;
   rivalryTrophy?: string;
+  isPlayoff?: boolean;
   odds?: {
     cpuDefenseOdds?: number;
     cpuOffenseOdds?: number;
@@ -234,10 +286,13 @@ const PlayRouteDiagram: React.FC<{ play: OffensivePlay }> = ({ play }) => {
 };
 
 const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
-  const isBlitz = scheme === 'NICKEL_BLITZ' || scheme === 'ZERO_BLITZ';
+  const isBlitz = ['NICKEL_BLITZ', 'DOUBLE_A_GAP', 'CORNER_CAT_BLITZ', 'FIRE_ZONE_BLITZ', 'ZERO_BLITZ'].includes(scheme);
   const isGoalLine = scheme === 'GOAL_LINE';
-  const isSingleHigh = scheme === 'COVER_1_PRESS' || scheme === 'COVER_3_SKY';
-  const isTwoHigh = scheme === 'COVER_2_ZONE' || scheme === 'TAMPA_2' || scheme === 'QUARTERS_4';
+  const isSingleHigh = ['COVER_1_PRESS', 'COVER_1_ROBBER', 'COVER_3_SKY', 'COVER_3_MATCH', 'NICKEL_COVER_3', 'FIRE_ZONE_BLITZ'].includes(scheme);
+  const isTwoHigh = ['COVER_2_ZONE', 'COVER_2_MAN', 'TAMPA_2', 'QUARTERS_4', 'COVER_6_HALF', 'DIME_PASS_SHELL', 'PREVENT_DEEP'].includes(scheme);
+  const isMan = ['COVER_1_PRESS', 'COVER_1_ROBBER', 'COVER_2_MAN', 'NICKEL_BLITZ', 'ZERO_BLITZ'].includes(scheme);
+  const isDeepZone = ['COVER_3_SKY', 'COVER_3_MATCH', 'QUARTERS_4', 'COVER_6_HALF', 'NICKEL_COVER_3', 'DIME_PASS_SHELL', 'PREVENT_DEEP', 'FIRE_ZONE_BLITZ'].includes(scheme);
+  const cornerX = isGoalLine || isMan ? 37 : scheme === 'PREVENT_DEEP' ? 62 : scheme === 'DIME_PASS_SHELL' ? 56 : 48;
 
   return (
     <svg viewBox="0 0 120 68" className="w-full h-16 bg-emerald-950/95 rounded border border-emerald-700/60 mb-1.5">
@@ -249,7 +304,7 @@ const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
         <circle key={i} cx="21" cy={y} r="2.1" fill="#94a3b8" opacity="0.55" />
       ))}
 
-      {/* Defensive Front 4 + Coverage Zones */}
+      {/* Defensive Front 4 */}
       {[20, 29, 39, 48].map((y, i) => (
         <g key={i}>
           <rect x="31" y={y - 2.3} width="4.6" height="4.6" rx="1" fill="#38bdf8" />
@@ -258,26 +313,34 @@ const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
       ))}
 
       {/* Corners */}
-      <circle cx={isGoalLine || scheme === 'COVER_1_PRESS' || scheme === 'ZERO_BLITZ' ? 37 : 48} cy="12" r="2.8" fill="#7dd3fc" />
-      <circle cx={isGoalLine || scheme === 'COVER_1_PRESS' || scheme === 'ZERO_BLITZ' ? 37 : 48} cy="56" r="2.8" fill="#7dd3fc" />
-      {(scheme === 'COVER_2_ZONE' || scheme === 'TAMPA_2') && (
+      <circle cx={cornerX} cy="12" r="2.8" fill={scheme === 'CORNER_CAT_BLITZ' ? '#f43f5e' : '#7dd3fc'} />
+      <circle cx={cornerX} cy="56" r="2.8" fill="#7dd3fc" />
+      {scheme === 'CORNER_CAT_BLITZ' && (
+        <line x1={cornerX} y1="12" x2="22" y2="18" stroke="#f43f5e" strokeWidth="2" />
+      )}
+      {(scheme === 'COVER_2_ZONE' || scheme === 'TAMPA_2' || scheme === 'COVER_6_HALF') && (
         <>
           <ellipse cx="48" cy="14" rx="11" ry="8" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
           <ellipse cx="48" cy="54" rx="11" ry="8" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
         </>
       )}
-      {(scheme === 'COVER_3_SKY' || scheme === 'QUARTERS_4') && (
+      {isDeepZone && (
         <>
-          <ellipse cx="90" cy="15" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
-          <ellipse cx="90" cy="53" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx={scheme === 'PREVENT_DEEP' ? 98 : 90} cy="15" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx={scheme === 'PREVENT_DEEP' ? 98 : 90} cy="53" rx="15" ry="9" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
         </>
       )}
 
       {/* Linebacker */}
-      <circle cx={isGoalLine ? 42 : isBlitz ? 44 : 52} cy={scheme === 'NICKEL_BLITZ' ? 20 : 34} r="3" fill="#facc15" />
-      {isBlitz ? (
-        <line x1={44} y1={scheme === 'NICKEL_BLITZ' ? 20 : 34} x2="22" y2="30" stroke="#f43f5e" strokeWidth="2" />
-      ) : scheme === 'TAMPA_2' ? (
+      <circle cx={isGoalLine ? 42 : isBlitz ? 44 : 52} cy={scheme === 'NICKEL_BLITZ' || scheme === 'FIRE_ZONE_BLITZ' ? 20 : 34} r="3" fill="#facc15" />
+      {scheme === 'DOUBLE_A_GAP' ? (
+        <>
+          <line x1="44" y1="29" x2="22" y2="29" stroke="#f43f5e" strokeWidth="2" />
+          <line x1="44" y1="39" x2="22" y2="39" stroke="#f43f5e" strokeWidth="2" />
+        </>
+      ) : isBlitz ? (
+        <line x1={44} y1={scheme === 'NICKEL_BLITZ' || scheme === 'FIRE_ZONE_BLITZ' ? 20 : 34} x2="22" y2="30" stroke="#f43f5e" strokeWidth="2" />
+      ) : scheme === 'TAMPA_2' || scheme === 'DIME_PASS_SHELL' ? (
         <line x1="52" y1="34" x2="84" y2="34" stroke="#facc15" strokeWidth="1.6" strokeDasharray="2 2" />
       ) : (
         <ellipse cx="56" cy="34" rx="10" ry="11" fill="rgba(250,204,21,0.14)" stroke="#facc15" strokeWidth="1" />
@@ -286,16 +349,16 @@ const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
       {/* Deep Safety Shells */}
       {isSingleHigh && (
         <>
-          <ellipse cx="88" cy="34" rx="17" ry="18" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
-          <circle cx="88" cy="34" r="3" fill="#38bdf8" />
+          <ellipse cx={scheme === 'COVER_1_ROBBER' ? 66 : 88} cy="34" rx="15" ry="16" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <circle cx={scheme === 'COVER_1_ROBBER' ? 66 : 88} cy="34" r="3" fill="#38bdf8" />
         </>
       )}
       {isTwoHigh && (
         <>
-          <ellipse cx="88" cy="21" rx="15" ry="11" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
-          <ellipse cx="88" cy="47" rx="15" ry="11" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
-          <circle cx="88" cy="21" r="2.8" fill="#38bdf8" />
-          <circle cx="88" cy="47" r="2.8" fill="#38bdf8" />
+          <ellipse cx={scheme === 'PREVENT_DEEP' ? 98 : 88} cy="21" rx="14" ry="10" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <ellipse cx={scheme === 'PREVENT_DEEP' ? 98 : 88} cy="47" rx="14" ry="10" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" strokeWidth="1" strokeDasharray="2 2" />
+          <circle cx={scheme === 'PREVENT_DEEP' ? 98 : 88} cy="21" r="2.8" fill="#38bdf8" />
+          <circle cx={scheme === 'PREVENT_DEEP' ? 98 : 88} cy="47" r="2.8" fill="#38bdf8" />
         </>
       )}
       {scheme === 'ZERO_BLITZ' && (
@@ -312,17 +375,19 @@ const DefPlayDiagram: React.FC<{ scheme: DefensiveScheme }> = ({ scheme }) => {
 };
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({
+  slotId = null,
   homeTeam,
   awayTeam,
   userTeamId,
   isUserHome,
   difficulty = 'Pro',
-  quarterLengthMin = 5,
+  quarterLengthMin = 3,
   weather = 'CLEAR',
   ballStyle = 'CLASSIC',
   gameplan = 'BALANCED',
   isRivalryGame = false,
   rivalryTrophy,
+  isPlayoff = false,
   odds,
   showOnScreenControls = true,
   showPassGuide = true,
@@ -356,8 +421,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     awayScore: 0,
     homeTimeouts: 3,
     awayTimeouts: 3,
-    homePlayTimeouts: 1,
-    awayPlayTimeouts: 1,
+    homePlayTimeouts: 2,
+    awayPlayTimeouts: 2,
+    homeOffPlayDesignsLeft: 2,
+    awayOffPlayDesignsLeft: 2,
+    homeDefPlayDesignsLeft: 2,
+    awayDefPlayDesignsLeft: 2,
+    isClockStopped: true,
     possession: 'HOME',
     down: 1,
     distance: 10,
@@ -378,6 +448,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     playFlipped: false,
     isRivalry: isRivalryGame,
     rivalryTitle: rivalryTrophy,
+    isPlayoff,
     isDrawingCustomRoutes: false,
     teamStats: {
       userYards: 0,
@@ -402,10 +473,22 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const [openedSubFromPrePlay, setOpenedSubFromPrePlay] = useState(false);
   const [subOutPlayerId, setSubOutPlayerId] = useState<string | null>(null);
   const [dismissedSkipId, setDismissedSkipId] = useState<number | null>(null);
-  const [playbookFilter, setPlaybookFilter] = useState<'ALL' | 'PASS' | 'RUN' | 'PA' | 'QUICK'>('ALL');
-  const [defFilter, setDefFilter] = useState<'ALL' | 'MAN' | 'ZONE' | 'BLITZ' | 'GOAL_LINE'>('ALL');
+  const [playbookFilter, setPlaybookFilter] = useState<'ALL' | 'FAV' | 'RECENT' | 'PASS' | 'RUN' | 'PA' | 'QUICK'>('ALL');
+  const [defFilter, setDefFilter] = useState<'ALL' | 'FAV' | 'RECENT' | 'MAN' | 'ZONE' | 'BLITZ' | 'GOAL_LINE'>('ALL');
+  const [playbookPrefs, setPlaybookPrefs] = useState(() => getPlaybookPrefs(slotId));
+  const [designerReceiverIdx, setDesignerReceiverIdx] = useState<number>(0);
+  const [defDrawKind, setDefDrawKind] = useState<'BLITZ' | 'ZONE'>('BLITZ');
+  const isThumbstickActiveRef = useRef(false);
+  const [floatingFieldStick, setFloatingFieldStick] = useState<{
+    pointerId: number;
+    originX: number;
+    originY: number;
+    knobX: number;
+    knobY: number;
+    visible: boolean;
+  } | null>(null);
   const [isMuted, setIsMuted] = useState(() => {
-    const s = getSettings();
+    const s = getSettings(slotId);
     return s.soundVolume === 0 && s.musicVolume === 0 && s.crowdVolume === 0;
   });
   const [isPortraitViewport, setIsPortraitViewport] = useState(false);
@@ -417,6 +500,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   } | null>(null);
 
   const filteredPlays = useMemo(() => {
+    if (playbookFilter === 'FAV') {
+      return PLAYBOOK.filter(p => playbookPrefs.favoriteOffenseIds.includes(p.id));
+    }
+    if (playbookFilter === 'RECENT') {
+      return playbookPrefs.recentOffenseIds
+        .map(id => PLAYBOOK.find(p => p.id === id))
+        .filter((p): p is OffensivePlay => Boolean(p));
+    }
     if (playbookFilter === 'ALL') return PLAYBOOK;
     if (playbookFilter === 'RUN') return PLAYBOOK.filter(p => p.type === 'RUN');
     if (playbookFilter === 'PASS') return PLAYBOOK.filter(p => p.type === 'PASS');
@@ -426,33 +517,59 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     return PLAYBOOK.filter(
       p => p.type === 'PASS' && (p.name.toLowerCase().includes('quick') || p.name.toLowerCase().includes('screen') || p.name.toLowerCase().includes('slant') || p.name.toLowerCase().includes('flat'))
     );
-  }, [playbookFilter]);
+  }, [playbookFilter, playbookPrefs]);
 
   const filteredDefSchemes = useMemo(() => {
+    if (defFilter === 'FAV') {
+      return DEFENSIVE_SCHEMES.filter(s => playbookPrefs.favoriteDefenseIds.includes(s.id));
+    }
+    if (defFilter === 'RECENT') {
+      return playbookPrefs.recentDefenseIds
+        .map(id => DEFENSIVE_SCHEMES.find(s => s.id === id))
+        .filter((s): s is typeof DEFENSIVE_SCHEMES[number] => Boolean(s));
+    }
     if (defFilter === 'ALL') return DEFENSIVE_SCHEMES;
-    if (defFilter === 'MAN') return DEFENSIVE_SCHEMES.filter(s => s.id === 'COVER_1_PRESS' || s.id === 'ZERO_BLITZ');
-    if (defFilter === 'ZONE') return DEFENSIVE_SCHEMES.filter(s => ['COVER_2_ZONE', 'COVER_3_SKY', 'TAMPA_2', 'QUARTERS_4'].includes(s.id));
-    if (defFilter === 'BLITZ') return DEFENSIVE_SCHEMES.filter(s => s.id === 'NICKEL_BLITZ' || s.id === 'ZERO_BLITZ');
+    if (defFilter === 'MAN') {
+      return DEFENSIVE_SCHEMES.filter(s => ['COVER_1_PRESS', 'COVER_1_ROBBER', 'COVER_2_MAN', 'ZERO_BLITZ'].includes(s.id));
+    }
+    if (defFilter === 'ZONE') {
+      return DEFENSIVE_SCHEMES.filter(s =>
+        ['COVER_2_ZONE', 'COVER_3_SKY', 'COVER_3_MATCH', 'TAMPA_2', 'QUARTERS_4', 'COVER_6_HALF', 'NICKEL_COVER_3', 'DIME_PASS_SHELL', 'PREVENT_DEEP'].includes(s.id)
+      );
+    }
+    if (defFilter === 'BLITZ') {
+      return DEFENSIVE_SCHEMES.filter(s =>
+        ['NICKEL_BLITZ', 'DOUBLE_A_GAP', 'CORNER_CAT_BLITZ', 'FIRE_ZONE_BLITZ', 'ZERO_BLITZ'].includes(s.id)
+      );
+    }
     return DEFENSIVE_SCHEMES.filter(s => s.id === 'GOAL_LINE');
-  }, [defFilter]);
+  }, [defFilter, playbookPrefs]);
 
   const resolvedLayout = useMemo<ControlLayoutConfig>(() => {
-    const stored = getSettings().controlLayout;
+    const stored = getSettings(slotId).controlLayout;
     const base = controlLayout || stored || DEFAULT_CONTROL_LAYOUT;
     const rawMode = base.mode || DEFAULT_CONTROL_LAYOUT.mode;
     const mode = rawMode === 'DOCK_OUTSIDE' ? 'OVERLAY_CORNERS' : rawMode;
-    const offenseButtons: Record<OffenseButtonId, ControlClusterOffset> =
+    const rawOffenseButtons: Partial<Record<OffenseButtonId, ControlClusterOffset>> =
       mode === 'ERGONOMIC_SPLIT'
         ? { ...ERGONOMIC_OFFENSE_BUTTONS, ...(base.offenseButtons && stored?.mode === 'ERGONOMIC_SPLIT' ? base.offenseButtons : {}) }
         : mode === 'OVERLAY_CORNERS'
           ? { ...OVERLAY_OFFENSE_BUTTONS }
           : { ...DEFAULT_OFFENSE_BUTTONS, ...(base.offenseButtons || {}) };
-    const defenseButtons: Record<DefenseButtonId, ControlClusterOffset> =
+    const offenseButtons: Record<OffenseButtonId, ControlClusterOffset> = deconflictButtonMap(
+      rawOffenseButtons,
+      mode === 'ERGONOMIC_SPLIT' ? ERGONOMIC_OFFENSE_BUTTONS : mode === 'OVERLAY_CORNERS' ? OVERLAY_OFFENSE_BUTTONS : DEFAULT_OFFENSE_BUTTONS
+    );
+    const rawDefenseButtons: Partial<Record<DefenseButtonId, ControlClusterOffset>> =
       mode === 'ERGONOMIC_SPLIT'
         ? { ...ERGONOMIC_DEFENSE_BUTTONS, ...(base.defenseButtons && stored?.mode === 'ERGONOMIC_SPLIT' ? base.defenseButtons : {}) }
         : mode === 'OVERLAY_CORNERS'
           ? { ...OVERLAY_DEFENSE_BUTTONS }
           : { ...DEFAULT_DEFENSE_BUTTONS, ...(base.defenseButtons || {}) };
+    const defenseButtons: Record<DefenseButtonId, ControlClusterOffset> = deconflictButtonMap(
+      rawDefenseButtons,
+      mode === 'ERGONOMIC_SPLIT' ? ERGONOMIC_DEFENSE_BUTTONS : mode === 'OVERLAY_CORNERS' ? OVERLAY_DEFENSE_BUTTONS : DEFAULT_DEFENSE_BUTTONS
+    );
     return {
       ...DEFAULT_CONTROL_LAYOUT,
       ...base,
@@ -462,7 +579,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       offenseButtons,
       defenseButtons
     };
-  }, [controlLayout]);
+  }, [controlLayout, slotId]);
 
   useEffect(() => {
     engineRef.current?.setGameSpeed(gameSpeed);
@@ -471,6 +588,47 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   useEffect(() => {
     engineRef.current?.setAlternateFieldSides(alternateFieldSides);
   }, [alternateFieldSides]);
+
+  useEffect(() => {
+    engineRef.current?.setQuarterLength(quarterLengthMin);
+  }, [quarterLengthMin]);
+
+  useEffect(() => {
+    engineRef.current?.setDifficulty(difficulty);
+  }, [difficulty]);
+
+  useEffect(() => {
+    engineRef.current?.setShowPassGuide(showPassGuide);
+  }, [showPassGuide]);
+
+  useEffect(() => {
+    engineRef.current?.setOdds(odds);
+  }, [odds?.cpuDefenseOdds, odds?.cpuOffenseOdds]);
+
+  useEffect(() => {
+    const s = getSettings(slotId);
+    setIsMuted(s.soundVolume === 0 && s.musicVolume === 0 && s.crowdVolume === 0);
+  }, [slotId]);
+
+  useEffect(() => {
+    if (matchState.phase !== 'PLAY_ACTIVE' || isPaused) {
+      setFloatingFieldStick(null);
+      isThumbstickActiveRef.current = false;
+    }
+  }, [matchState.phase, isPaused]);
+
+  useEffect(() => {
+    if (!floatingFieldStick) return;
+    const clearIfMatched = (ev: PointerEvent) => {
+      setFloatingFieldStick(prev => (prev && prev.pointerId === ev.pointerId ? null : prev));
+    };
+    window.addEventListener('pointerup', clearIfMatched);
+    window.addEventListener('pointercancel', clearIfMatched);
+    return () => {
+      window.removeEventListener('pointerup', clearIfMatched);
+      window.removeEventListener('pointercancel', clearIfMatched);
+    };
+  }, [floatingFieldStick]);
 
   const onSaveSnapshotRef = useRef(onSaveSnapshot);
   onSaveSnapshotRef.current = onSaveSnapshot;
@@ -527,12 +685,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       });
     };
 
+    let prevHudSig = '';
     const hudTick = window.setInterval(() => {
-      if (engineRef.current && !engineRef.current.isPaused && engineRef.current.state.phase === 'PLAY_ACTIVE') {
-        setMatchState({
-          ...engineRef.current.state,
-          liveControls: engineRef.current.getLiveControlFlags()
-        });
+      const eng = engineRef.current;
+      if (eng && !eng.isPaused && eng.state.phase === 'PLAY_ACTIVE') {
+        const flags = eng.getLiveControlFlags();
+        const carrierId = eng.entities.find(e => e.hasBall)?.playerRef?.id || '';
+        const sig = `${Math.floor(eng.state.timeRemaining)}_${eng.state.playClock}_${flags.isUserOffense}_${flags.isQbBehindLos}_${flags.isQbScrambling}_${flags.isBallAirborne}_${flags.isBlocked}_${flags.canSlide}_${flags.passTrajectory}_${flags.canPumpFake}_${flags.canScramble}_${flags.isQbRollingOut}_${carrierId}`;
+        if (sig !== prevHudSig) {
+          prevHudSig = sig;
+          setMatchState({
+            ...eng.state,
+            liveControls: flags
+          });
+        }
       }
     }, 140);
 
@@ -606,7 +772,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   };
 
   const toggleAudioMute = () => {
-    const cur = getSettings();
+    const cur = getSettings(slotId);
     if (isMuted) {
       const next = {
         ...cur,
@@ -614,7 +780,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         musicVolume: 30,
         crowdVolume: 40
       };
-      saveSettings(next);
+      saveSettings(next, slotId);
       onToggleSoundMuted?.(false);
       audio.setVolumes(next.soundVolume, next.musicVolume, next.crowdVolume);
       audio.startCrowdAmbience();
@@ -627,7 +793,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         musicVolume: 0,
         crowdVolume: 0
       };
-      saveSettings(next);
+      saveSettings(next, slotId);
       onToggleSoundMuted?.(true);
       audio.setVolumes(0, 0, 0);
       setIsMuted(true);
@@ -638,7 +804,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     if (!engineRef.current) return;
     audio.playSelect();
     engineRef.current.state.selectedPlay = play;
-    engineRef.current.setupEntities();
+    engineRef.current.setupEntities(false);
+    setPlaybookPrefs(recordRecentOffensePlay(play.id, slotId));
     setMatchState({ ...engineRef.current.state });
     setShowPlaybook(false);
   };
@@ -658,7 +825,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const currentIndex = PLAYBOOK.findIndex(p => p.id === engineRef.current!.state.selectedPlay.id);
     const nextPlay = PLAYBOOK[(currentIndex + 1) % PLAYBOOK.length];
     engineRef.current.state.selectedPlay = nextPlay;
-    engineRef.current.setupEntities();
+    engineRef.current.setupEntities(false);
     setMatchState({ ...engineRef.current.state });
   };
 
@@ -765,9 +932,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   }, [matchState.phase, matchState.touchdownScorer]);
 
   const userTimeoutsLeft = matchState.isUserHome ? matchState.homeTimeouts : matchState.awayTimeouts;
-  const userPlayTimeoutsLeft = matchState.isUserHome
-    ? (matchState.homePlayTimeouts ?? 1)
-    : (matchState.awayPlayTimeouts ?? 1);
+  const userOffDesignsLeft = matchState.isUserHome
+    ? (matchState.homeOffPlayDesignsLeft ?? matchState.homePlayTimeouts ?? 2)
+    : (matchState.awayOffPlayDesignsLeft ?? matchState.awayPlayTimeouts ?? 2);
+  const userDefDesignsLeft = matchState.isUserHome
+    ? (matchState.homeDefPlayDesignsLeft ?? 2)
+    : (matchState.awayDefPlayDesignsLeft ?? 2);
+  const userPlayTimeoutsLeft = userOffDesignsLeft;
 
   const isUserOffense =
     (matchState.possession === 'HOME' && matchState.isUserHome) ||
@@ -847,7 +1018,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     canSlide: false,
     passTrajectory: 'AUTO',
     canPumpFake: true,
-    canScramble: true
+    canScramble: true,
+    isQbRollingOut: false
   };
   const penaltyOffendedIsUser = pendingPenalty
     ? (pendingPenalty.offendingSide === 'DEFENSE' && isUserOffense) ||
@@ -892,6 +1064,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           className="h-8 px-2.5 rounded-lg bg-slate-900/95 hover:bg-slate-800 text-[11px] font-bold text-amber-300 border border-amber-500/45 whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer"
         >
           <span>📖 {matchState.selectedPlay.name}</span>
+        </button>
+
+        <button
+          disabled={userOffDesignsLeft <= 0}
+          onClick={() => { audio.playClick(); engineRef.current?.enterPlayTimeoutDrawMode(); }}
+          className="h-8 px-2 rounded-lg bg-emerald-950/95 hover:bg-emerald-800 disabled:opacity-40 text-emerald-200 border border-emerald-500/50 text-[11px] font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+          title="Open Pro Offense Play Designer (2 per quarter)"
+        >
+          <Pencil className="w-3 h-3" />
+          <span>Design ({userOffDesignsLeft})</span>
         </button>
 
         <button
@@ -958,6 +1140,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           <span className="truncate max-w-[130px]">{defSchemeLabel}</span>
         </button>
         <button
+          disabled={userDefDesignsLeft <= 0}
+          onClick={() => { audio.playClick(); engineRef.current?.enterDefenseDesigner(); }}
+          className="h-8 px-2 rounded-lg bg-cyan-950/95 hover:bg-cyan-800 disabled:opacity-40 text-cyan-200 border border-cyan-500/50 text-[11px] font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+          title="Open Pro Defense Play Designer (2 per quarter)"
+        >
+          <Pencil className="w-3 h-3" />
+          <span>Design ({userDefDesignsLeft})</span>
+        </button>
+        <button
           onClick={() => {
             audio.playClick();
             engineRef.current?.cycleUserDefensiveScheme();
@@ -985,15 +1176,142 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   );
 
   const getBtnPos = (pos: ControlClusterOffset) => ({
-    xPct: resolvedLayout.leftHanded ? 100 - pos.xPct : pos.xPct,
-    yPct: pos.yPct
+    xPct: Math.max(10, Math.min(90, resolvedLayout.leftHanded ? 100 - pos.xPct : pos.xPct)),
+    yPct: Math.max(16, Math.min(86, pos.yPct))
   });
 
-  const renderIndividuallyPositionedButtons = () => {
+  const renderVirtualThumbstickControl = () => {
+    if (!resolvedLayout.showThumbstick) return null;
     const offMap = resolvedLayout.offenseButtons || DEFAULT_OFFENSE_BUTTONS;
     const defMap = resolvedLayout.defenseButtons || DEFAULT_DEFENSE_BUTTONS;
     const stickRaw = liveControls.isUserOffense ? offMap.STICK : defMap.STICK;
     const stickPos = getBtnPos(stickRaw || DEFAULT_OFFENSE_BUTTONS.STICK);
+
+    if (floatingFieldStick && floatingFieldStick.visible && resolvedLayout.floatingThumbstick !== false) {
+      return (
+        <div
+          key="floating-field-stick"
+          style={{
+            left: `${floatingFieldStick.originX}px`,
+            top: `${floatingFieldStick.originY}px`,
+            opacity: Math.max(0.75, resolvedLayout.buttonOpacity),
+            transform: `translate(-50%, -50%) scale(${resolvedLayout.buttonScale})`
+          }}
+          className="fixed z-30 pointer-events-none"
+        >
+          <div className="relative w-[84px] h-[84px] rounded-full bg-slate-900/80 border-2 border-amber-400/80 shadow-xl flex items-center justify-center">
+            <div className="w-2/3 h-2/3 rounded-full border border-slate-600/70" />
+            <div
+              style={{
+                transform: `translate(${floatingFieldStick.knobX}px, ${floatingFieldStick.knobY}px)`
+              }}
+              className="absolute w-7 h-7 rounded-full bg-amber-400 border-2 border-white shadow-lg"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key="stick"
+        style={{
+          left: `${stickPos.xPct}%`,
+          top: `${stickPos.yPct}%`,
+          opacity: resolvedLayout.buttonOpacity,
+          transform: `translate(-50%, -50%) scale(${resolvedLayout.buttonScale})`
+        }}
+        className="absolute z-20 pointer-events-auto"
+      >
+        <VirtualThumbstick
+          size={84}
+          floating={resolvedLayout.floatingThumbstick !== false}
+          onMove={(dx, dy) => engineRef.current?.setVirtualMove(dx, dy)}
+          onSprint={(active) => engineRef.current?.setVirtualSprint(active)}
+          onActiveChange={(active) => { isThumbstickActiveRef.current = active; }}
+        />
+      </div>
+    );
+  };
+
+  const renderAlwaysOnControls = () => {
+    if (showOnScreenControls || !liveControls.isUserOffense) return null;
+    if (liveControls.isQbBehindLos && !liveControls.isBallAirborne) {
+      return (
+        <div
+          style={{ opacity: resolvedLayout.buttonOpacity }}
+          className="absolute bottom-4 right-3 sm:right-5 z-20 flex items-center gap-2 pointer-events-auto"
+        >
+          <button
+            type="button"
+            onPointerDown={e => {
+              e.stopPropagation();
+              engineRef.current?.triggerRollOut(-1);
+            }}
+            className={`min-h-[42px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${
+              liveControls.isQbRollingOut
+                ? 'bg-sky-400 border-white text-slate-950'
+                : 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200'
+            }`}
+            title="Roll QB Left out of Pocket (Stay behind line to throw)"
+          >
+            ROLL ◀
+          </button>
+          <button
+            type="button"
+            onPointerDown={e => {
+              e.stopPropagation();
+              engineRef.current?.triggerRollOut(1);
+            }}
+            className={`min-h-[42px] px-3 py-1.5 rounded-xl border-2 text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap ${
+              liveControls.isQbRollingOut
+                ? 'bg-sky-400 border-white text-slate-950'
+                : 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200'
+            }`}
+            title="Roll QB Right out of Pocket (Stay behind line to throw)"
+          >
+            ROLL ▶
+          </button>
+          {liveControls.isQbRollingOut && (
+            <button
+              type="button"
+              onPointerDown={e => {
+                e.stopPropagation();
+                engineRef.current?.triggerStiffArm();
+              }}
+              className="min-h-[42px] px-3 py-1.5 rounded-xl border-2 bg-orange-600 hover:bg-orange-500 border-orange-300 text-white text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap"
+              title="Stiff Arm Defender"
+            >
+              STIFF ARM
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{ opacity: resolvedLayout.buttonOpacity }}
+        className="absolute bottom-4 right-3 sm:right-5 z-20 flex items-center gap-2 pointer-events-auto"
+      >
+        <button
+          type="button"
+          onPointerDown={e => {
+            e.stopPropagation();
+            engineRef.current?.triggerStiffArm();
+          }}
+          className="min-h-[44px] px-3.5 py-1.5 rounded-xl border-2 bg-orange-600 hover:bg-orange-500 border-orange-300 text-white text-xs font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap"
+          title="Stiff Arm Defender"
+        >
+          STIFF ARM
+        </button>
+      </div>
+    );
+  };
+
+  const renderIndividuallyPositionedButtons = () => {
+    const offMap = resolvedLayout.offenseButtons || DEFAULT_OFFENSE_BUTTONS;
+    const defMap = resolvedLayout.defenseButtons || DEFAULT_DEFENSE_BUTTONS;
 
     const wrapStyle = (pos: { xPct: number; yPct: number }): React.CSSProperties => ({
       left: `${pos.xPct}%`,
@@ -1003,29 +1321,40 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     });
 
     const buttons: React.ReactNode[] = [];
-    if (resolvedLayout.showThumbstick) {
-      buttons.push(
-        <div key="stick" style={wrapStyle(stickPos)} className="absolute z-20 pointer-events-auto">
-          <VirtualThumbstick
-            size={84}
-            onMove={(dx, dy) => engineRef.current?.setVirtualMove(dx, dy)}
-            onSprint={(active) => engineRef.current?.setVirtualSprint(active)}
-          />
-        </div>
-      );
-    }
 
     if (liveControls.isUserOffense) {
       if (liveControls.isQbBehindLos && !liveControls.isBallAirborne) {
         const specs: { id: OffenseButtonId; label: string; onClick: () => void; cls: string; title: string; show?: boolean }[] = [
-          { id: 'WR1', label: '[1] WR1', onClick: () => engineRef.current?.throwToReceiver(0), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to WR1' },
-          { id: 'WR2', label: '[2] WR2', onClick: () => engineRef.current?.throwToReceiver(1), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to WR2' },
-          { id: 'TE', label: '[3] TE', onClick: () => engineRef.current?.throwToReceiver(2), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to TE' },
+          { id: 'WR1', label: 'WR1', onClick: () => engineRef.current?.throwToReceiver(0), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to WR1' },
+          { id: 'WR2', label: 'WR2', onClick: () => engineRef.current?.throwToReceiver(1), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to WR2' },
+          { id: 'TE', label: 'TE', onClick: () => engineRef.current?.throwToReceiver(2), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Quick Pass to TE' },
           { id: 'PUMP', label: 'PUMP', onClick: () => engineRef.current?.triggerPumpFake(), cls: 'bg-indigo-950/95 hover:bg-indigo-600 hover:text-white border-indigo-400 text-indigo-200', title: 'QB Pump Fake', show: liveControls.canPumpFake },
-          { id: 'QBRUN', label: 'QB RUN', onClick: () => engineRef.current?.triggerScramble(), cls: 'bg-amber-950/95 hover:bg-amber-500 hover:text-slate-950 border-amber-400 text-amber-300', title: 'QB Scramble Burst', show: liveControls.canScramble },
+          { id: 'QBRUN', label: 'ROLL OUT', onClick: () => engineRef.current?.triggerRollOut(), cls: liveControls.isQbRollingOut ? 'bg-sky-400 border-white text-slate-950' : 'bg-sky-950/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Roll QB Out of Pocket (Still able to throw!)', show: liveControls.canScramble },
           { id: 'TRAJ', label: liveControls.passTrajectory || 'AUTO', onClick: () => engineRef.current?.cyclePassTrajectory(), cls: 'bg-slate-900/95 hover:bg-slate-700 border-cyan-400 text-cyan-300', title: 'Cycle Pass Trajectory' },
           { id: 'HURDLE', label: 'HURDLE', onClick: () => engineRef.current?.triggerJump(), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Hurdle / Jump' }
         ];
+        const qbRunPos = getBtnPos(offMap.QBRUN || DEFAULT_OFFENSE_BUTTONS.QBRUN);
+        if (liveControls.canScramble) {
+          buttons.push(
+            <div
+              key="QB_SCRAMBLE_TUCK"
+              style={wrapStyle({ xPct: qbRunPos.xPct, yPct: Math.max(14, qbRunPos.yPct - 12) })}
+              className="absolute z-20 pointer-events-auto"
+            >
+              <button
+                type="button"
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  engineRef.current?.triggerScramble();
+                }}
+                className="min-h-[38px] px-2.5 py-1 rounded-xl border-2 bg-amber-950/95 hover:bg-amber-500 hover:text-slate-950 border-amber-400 text-amber-300 text-[11px] font-black font-athletic shadow-lg transition active:scale-95 whitespace-nowrap"
+                title="Tuck Ball & Scramble Past Line"
+              >
+                QB RUN
+              </button>
+            </div>
+          );
+        }
         for (const s of specs) {
           if (s.show === false) continue;
           const pos = getBtnPos(offMap[s.id] || DEFAULT_OFFENSE_BUTTONS[s.id]);
@@ -1050,7 +1379,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           { id: 'JUKE_UP', label: 'JUKE ▲', onClick: () => engineRef.current?.triggerJuke(-1), cls: 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Juke Up' },
           { id: 'HURDLE', label: 'HURDLE', onClick: () => engineRef.current?.triggerJump(), cls: 'bg-slate-900/95 hover:bg-amber-400 hover:text-slate-950 border-amber-400 text-amber-300', title: 'Hurdle / Jump Catch' },
           { id: 'JUKE_DN', label: 'JUKE ▼', onClick: () => engineRef.current?.triggerJuke(1), cls: 'bg-slate-900/95 hover:bg-sky-500 hover:text-slate-950 border-sky-400 text-sky-200', title: 'Juke Down' },
-          { id: 'STIFF_ARM', label: 'STIFF ARM', onClick: () => engineRef.current?.triggerStiffArm(), cls: 'bg-orange-600 hover:bg-orange-500 border-orange-300 text-white', title: 'Stiff Arm Defender (R / Swipe Back & Forth)' },
+          { id: 'STIFF_ARM', label: 'STIFF ARM', onClick: () => engineRef.current?.triggerStiffArm(), cls: 'bg-orange-600 hover:bg-orange-500 border-orange-300 text-white', title: 'Stiff Arm Defender (Tap or Swipe Back & Forth)' },
           {
             id: 'SLIDE',
             label: liveControls.canSlide ? 'SLIDE' : 'DIVE',
@@ -1150,7 +1479,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 w-screen h-screen bg-[#050811] flex flex-col overflow-hidden select-none">
+    <div
+      tabIndex={-1}
+      onBeforeInput={(e) => e.preventDefault()}
+      className="fixed inset-0 z-50 w-screen h-screen bg-[#050811] flex flex-col overflow-hidden select-none"
+    >
       {/* Compact 16-Bit Broadcast Scorebug + ONLY Pause Button inside the game */}
       <div className="retro-scorebug w-full shrink-0 flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-5 py-2 font-pixel text-[9px] sm:text-[11px] tabular-nums z-20">
         {/* Teams, Scores & Timeout Pips */}
@@ -1194,9 +1527,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         {/* Quarter, Clock & Down/Distance */}
         <div className="flex items-center gap-3 sm:gap-6 min-w-0 justify-center">
-          <div className="text-white shrink-0">
-            <span className="text-amber-400 mr-1.5">{matchState.quarter === 5 ? 'OT' : `Q${matchState.quarter}`}</span>
+          <div className="flex items-center gap-1.5 text-white shrink-0">
+            <span className="text-amber-400">{matchState.quarter === 5 ? 'OT' : `Q${matchState.quarter}`}</span>
             <span>{clockStr}</span>
+            <span
+              className={`hidden sm:inline-block px-1.5 py-0.5 rounded font-pixel text-[7px] border ${
+                matchState.isClockStopped
+                  ? 'bg-slate-900 border-slate-600 text-slate-400'
+                  : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
+              }`}
+            >
+              {matchState.isClockStopped ? 'STOP' : 'LIVE'}
+            </span>
           </div>
           <div className="hidden sm:block text-amber-300 truncate">
             {displayDown}{downSuffix} &amp; {matchState.distance} · {yardStr}
@@ -1259,11 +1601,73 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         >
           <canvas
             ref={canvasRef}
-            onPointerDown={() => {
+            tabIndex={-1}
+            onBeforeInput={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
               if (document.activeElement instanceof HTMLElement) {
                 document.activeElement.blur();
               }
               window.getSelection?.()?.removeAllRanges();
+              const isSteeringPhase =
+                matchState.phase === 'PLAY_ACTIVE' &&
+                !isPaused &&
+                !matchState.simulatingGame &&
+                (!liveControls.isUserOffense || !liveControls.isQbBehindLos || liveControls.isQbScrambling);
+              if (
+                resolvedLayout.showThumbstick &&
+                resolvedLayout.floatingThumbstick !== false &&
+                isSteeringPhase &&
+                !isThumbstickActiveRef.current
+              ) {
+                const vpRect = viewportRef.current?.getBoundingClientRect();
+                const inSteeringHalf = !vpRect
+                  ? true
+                  : resolvedLayout.leftHanded
+                    ? e.clientX >= vpRect.left + vpRect.width * 0.46
+                    : e.clientX <= vpRect.left + vpRect.width * 0.54;
+                if (inSteeringHalf) {
+                  setFloatingFieldStick(prev =>
+                    prev
+                      ? prev
+                      : {
+                          pointerId: e.pointerId,
+                          originX: e.clientX,
+                          originY: e.clientY,
+                          knobX: 0,
+                          knobY: 0,
+                          visible: false
+                        }
+                  );
+                }
+              }
+            }}
+            onPointerMove={(e) => {
+              setFloatingFieldStick(prev => {
+                if (!prev || prev.pointerId !== e.pointerId) return prev;
+                const dx = e.clientX - prev.originX;
+                const dy = e.clientY - prev.originY;
+                const dist = Math.hypot(dx, dy);
+                const maxKnob = 28;
+                const clamp = Math.min(dist, maxKnob);
+                const ang = Math.atan2(dy, dx);
+                return {
+                  pointerId: prev.pointerId,
+                  originX: prev.originX,
+                  originY: prev.originY,
+                  knobX: dist > 2 ? Math.cos(ang) * clamp : 0,
+                  knobY: dist > 2 ? Math.sin(ang) * clamp : 0,
+                  visible: prev.visible || dist > 8
+                };
+              });
+            }}
+            onPointerUp={(e) => {
+              setFloatingFieldStick(prev => (prev && prev.pointerId === e.pointerId ? null : prev));
+            }}
+            onPointerCancel={(e) => {
+              setFloatingFieldStick(prev => (prev && prev.pointerId === e.pointerId ? null : prev));
+            }}
+            onLostPointerCapture={(e) => {
+              setFloatingFieldStick(prev => (prev && prev.pointerId === e.pointerId ? null : prev));
             }}
             onContextMenu={(e) => e.preventDefault()}
             style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
@@ -1301,14 +1705,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     color: tdCelebration.scorer.teamColors.text,
                     borderColor: tdCelebration.scorer.teamColors.accent
                   }}
-                  className="px-3.5 py-2 rounded-xl border-2 shadow-2xl font-athletic font-black text-xs sm:text-sm whitespace-nowrap tracking-wider uppercase flex items-center gap-2.5 backdrop-blur-md"
+                  className="px-3.5 py-2 rounded-xl border-2 shadow-2xl font-athletic font-black text-xs sm:text-sm whitespace-nowrap tracking-wider uppercase flex items-center gap-2.5"
                 >
                   <span className="w-2.5 h-2.5 rounded-full animate-ping shrink-0" style={{ backgroundColor: tdCelebration.scorer.teamColors.accent }} />
                   <span>
                     #{tdCelebration.scorer.jerseyNumber} {tdCelebration.scorer.playerName}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-slate-950/80 text-amber-300 font-pixel text-[9px] border border-amber-400/40">
-                    {tdCelebration.scorer.isTwoPt ? '2-PT CONVERSION' : `${tdCelebration.scorer.yards}YD TOUCHDOWN!`}
+                    {tdCelebration.scorer.isTwoPt
+                      ? '2-PT CONVERSION'
+                      : `${tdCelebration.scorer.yards}YD TOUCHDOWN!${tdCelebration.scorer.celebrationLabel ? ` · ${tdCelebration.scorer.celebrationLabel}` : ''}`}
                   </span>
                 </div>
               </motion.div>
@@ -1404,6 +1810,37 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
+        {matchState.twoMinuteWarningBanner && !matchState.simulatingGame && !isPaused && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-pixel text-[10px] shadow-2xl border-2 border-white pointer-events-none">
+            ⏱ {matchState.twoMinuteWarningBanner} · CLOCK STOPPED
+          </div>
+        )}
+
+        {matchState.phase === 'KICK_METER' && !isPaused && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-xl bg-slate-950/92 border-2 border-amber-400/80 shadow-2xl">
+            <div className="text-left">
+              <div className="text-[9px] font-pixel text-amber-400 tracking-wider">
+                STAGE {matchState.kickMeterState?.stage === 'POWER' ? '2/2 · POWER' : '1/2 · AIM'}
+              </div>
+              <div className="text-[11px] font-bold text-slate-200">
+                {matchState.kickMeterState?.stage === 'POWER'
+                  ? 'Tap in green zone for clean kick power'
+                  : 'Tap to lock aim into wind-adjusted target'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onPointerDown={e => {
+                e.stopPropagation();
+                engineRef.current?.handleKickMeterPress();
+              }}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-xs tracking-wider shadow cursor-pointer shrink-0"
+            >
+              {matchState.kickMeterState?.stage === 'POWER' ? 'KICK!' : 'LOCK AIM'}
+            </button>
+          </div>
+        )}
+
         {/* Post-Skip Simulated Drive Summary Banner */}
         {activeSkipBanner && !matchState.simulatingGame && !isPaused && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92%] sm:w-auto px-4 py-2.5 rounded-xl bg-slate-950/94 border-2 border-amber-400 shadow-2xl flex items-center justify-between gap-3">
@@ -1428,9 +1865,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* On-Field Draggable PLAY_ACTIVE Controls */}
-        {showOnScreenControls && matchState.phase === 'PLAY_ACTIVE' && !matchState.replayState?.active && !isPaused && !matchState.simulatingGame && (
-          <>{renderIndividuallyPositionedButtons()}</>
+        {/* Independent Floating Thumbstick + Always-On Stiff Arm / Roll Out + Action Controls */}
+        {matchState.phase === 'PLAY_ACTIVE' && !matchState.replayState?.active && !isPaused && !matchState.simulatingGame && (
+          <>
+            {renderVirtualThumbstickControl()}
+            {showOnScreenControls ? renderIndividuallyPositionedButtons() : renderAlwaysOnControls()}
+          </>
         )}
 
         {/* Interactive First-Career-Game Live Walkthrough Guide */}
@@ -1444,43 +1884,379 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           />
         )}
 
-        {/* Play A Timeout: Custom Route Drawing Controls */}
-        {matchState.phase === 'PRE_PLAY' && matchState.isDrawingCustomRoutes && (
-          <div className="retro-panel absolute bottom-3 sm:bottom-5 left-3 sm:left-5 right-3 sm:right-5 flex flex-wrap items-center justify-between gap-3 bg-slate-950/95 border-2 border-emerald-400/80 rounded-xl px-4 py-3 z-20">
-            <div className="min-w-0">
-              <div className="text-[10px] font-pixel text-emerald-400 flex items-center gap-1.5">
-                <Pencil className="w-3.5 h-3.5" />
-                <span>PLAY A TIMEOUT — CUSTOM ROUTE STUDIO</span>
+        {/* Coin Flip Overlay (Start of Game & Overtime) */}
+        {matchState.phase === 'COIN_FLIP' && matchState.coinFlip && !isPaused && (
+          <div className="absolute inset-0 bg-slate-950/82 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+            <div className="retro-panel bg-slate-900 border-2 border-amber-400/80 rounded-2xl p-5 sm:p-6 max-w-md w-full text-center shadow-2xl">
+              <div className="text-[10px] font-pixel text-amber-400 tracking-widest uppercase mb-1">
+                {matchState.coinFlip.context === 'OVERTIME' ? 'OVERTIME COIN TOSS' : 'OPENING COIN TOSS'}
               </div>
-              <div className="text-xs text-slate-200 mt-0.5">
-                Drag from receiver circles <strong className="text-amber-300">[1] [2] [3]</strong> on the turf to draw their custom route.
-              </div>
-            </div>
+              <h2 className="text-lg sm:text-xl font-black font-athletic text-white uppercase tracking-wide">
+                {matchState.awayTeam.abbreviation} @ {matchState.homeTeam.abbreviation}
+              </h2>
+              <p className="text-xs sm:text-sm text-amber-200 font-athletic font-bold mt-1.5 min-h-[20px]">
+                {matchState.lastPlayResultText}
+              </p>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={() => engineRef.current?.clearCustomRoutes()}
-                className="retro-btn-dark min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700"
-              >
-                <Eraser className="w-3.5 h-3.5" />
-                <span>Clear</span>
-              </button>
-              <button
-                onClick={() => engineRef.current?.commitCustomRoutes(false)}
-                className="retro-btn-dark min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Apply Route</span>
-              </button>
-              <button
-                onClick={() => engineRef.current?.commitCustomRoutes(true)}
-                className="min-h-[44px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs tracking-wider font-athletic retro-btn-primary"
-              >
-                APPLY &amp; SNAP
-              </button>
+              <div className="my-5 flex justify-center">
+                <div
+                  className={`w-20 h-20 rounded-full border-4 border-amber-300 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 shadow-[0_0_28px_rgba(251,191,36,0.45)] flex flex-col items-center justify-center text-slate-950 font-black select-none ${
+                    matchState.coinFlip.stage === 'FLIPPING' ? 'animate-spin' : ''
+                  }`}
+                >
+                  <Coins className="w-7 h-7 mb-0.5" />
+                  <span className="font-pixel text-[8px] tracking-wider">
+                    {matchState.coinFlip.stage === 'FLIPPING'
+                      ? 'FLIP'
+                      : matchState.coinFlip.coinResult || 'TOSS'}
+                  </span>
+                </div>
+              </div>
+
+              {matchState.coinFlip.stage === 'CALL' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.callCoinFlip('HEADS')}
+                    className="min-h-[48px] px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-sm tracking-wider shadow-lg border-2 border-amber-200 cursor-pointer"
+                  >
+                    CALL HEADS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.callCoinFlip('TAILS')}
+                    className="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-black font-athletic text-sm tracking-wider shadow-lg border-2 border-amber-400/60 cursor-pointer"
+                  >
+                    CALL TAILS
+                  </button>
+                </div>
+              )}
+
+              {matchState.coinFlip.stage === 'FLIPPING' && (
+                <div className="text-xs font-pixel text-slate-300 tracking-wider animate-pulse">
+                  REFEREE FLIPPING COIN...
+                </div>
+              )}
+
+              {matchState.coinFlip.stage === 'CHOOSE' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.chooseCoinFlipAction('RECEIVE')}
+                    className="min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black font-athletic text-sm tracking-wider shadow-lg border-2 border-emerald-200 cursor-pointer"
+                  >
+                    RECEIVE KICKOFF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.chooseCoinFlipAction('KICK')}
+                    className="min-h-[48px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black font-athletic text-sm tracking-wider shadow-lg border-2 border-sky-200 cursor-pointer"
+                  >
+                    KICK TO OPPONENT
+                  </button>
+                </div>
+              )}
+
+              {matchState.coinFlip.stage === 'DONE' && (
+                <div className="text-xs font-pixel text-emerald-300 tracking-wider">
+                  SETTING UP KICKOFF...
+                </div>
+              )}
             </div>
           </div>
         )}
+
+        {/* Offense Pro Play Designer Studio (2 per Quarter) */}
+        {matchState.phase === 'PRE_PLAY' && matchState.isDrawingCustomRoutes && (
+          <div className="retro-panel absolute bottom-2 sm:bottom-4 left-2 sm:left-4 right-2 sm:right-4 flex flex-col gap-2 bg-slate-950/95 border-2 border-emerald-400/85 rounded-xl px-3.5 py-2.5 z-20 shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="text-[9px] sm:text-[10px] font-pixel text-emerald-400">
+                  PRO OFFENSE STUDIO · {userOffDesignsLeft} LEFT THIS QTR
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['SHOTGUN', 'I_FORMATION', 'SINGLEBACK'] as const).map(fmt => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => engineRef.current?.setDesignerFormation(fmt)}
+                    className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                      (matchState.selectedPlay.formation || 'SHOTGUN') === fmt
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {fmt === 'I_FORMATION' ? 'I-FORM' : fmt}
+                  </button>
+                ))}
+                <span className="text-slate-600">|</span>
+                {(['NONE', 'WR1', 'WR2', 'TE'] as const).map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => engineRef.current?.setDesignerMotion(m)}
+                    className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                      (matchState.selectedPlay.motionTarget || 'NONE') === m
+                        ? 'bg-sky-400 text-slate-950 border-sky-200'
+                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {m === 'NONE' ? 'NO MOT' : `MOT ${m}`}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.toggleDesignerPlayAction()}
+                  className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                    matchState.selectedPlay.isPlayAction
+                      ? 'bg-amber-400 text-slate-950 border-amber-200'
+                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  PA FAKE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.flipSelectedPlay()}
+                  className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                    matchState.playFlipped
+                      ? 'bg-sky-500 text-slate-950 border-sky-300'
+                      : 'bg-slate-900 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  FLIP
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['WR1', 'WR2', 'TE'] as const).map((label, idx) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => { audio.playClick(); setDesignerReceiverIdx(idx); }}
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-black border ${
+                      designerReceiverIdx === idx
+                        ? 'bg-amber-400 text-slate-950 border-white'
+                        : 'bg-slate-900 text-amber-300 border-amber-500/40'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <span className="text-[10px] text-slate-400 hidden md:inline">Route:</span>
+                {(['STREAK', 'SLANT', 'OUT', 'POST', 'CORNER', 'CURL', 'DRAG', 'WHEEL', 'SCREEN'] as PlayRouteType[]).map(rt => (
+                  <button
+                    key={rt}
+                    type="button"
+                    onClick={() => engineRef.current?.setDesignerReceiverRoute(designerReceiverIdx, rt)}
+                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200"
+                  >
+                    {rt}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.undoLastCustomRoute()}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 border border-slate-700"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Undo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.clearCustomRoutes()}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 border border-slate-700"
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.commitCustomRoutes(false)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Apply</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.commitCustomRoutes(true)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs tracking-wider font-athletic retro-btn-primary"
+                >
+                  APPLY &amp; SNAP
+                </button>
+              </div>
+            </div>
+            <div className="text-[10px] text-slate-400">
+              Tap a preset route above OR drag your finger straight from any yellow receiver node (<strong className="text-amber-300">WR1 / WR2 / TE</strong>) on the turf.
+            </div>
+          </div>
+        )}
+
+        {/* Defense Pro Play Designer Studio (2 per Quarter) */}
+        {matchState.phase === 'PRE_PLAY' && matchState.isDesigningDefense && (() => {
+          const cfg: CustomDefenseSchemeConfig = matchState.customDefenseConfig || {
+            scheme: matchState.defensiveScheme || 'COVER_2_ZONE',
+            coverageDepth: 'BALANCED',
+            shadeDirection: 'BALANCED',
+            qbSpyEnabled: false,
+            blitzLanes: [],
+            zoneDrops: []
+          };
+          const studioSchemes: { id: DefensiveScheme; label: string }[] = [
+            { id: 'COVER_1_PRESS', label: 'COV 1' },
+            { id: 'COVER_2_ZONE', label: 'COV 2' },
+            { id: 'COVER_3_SKY', label: 'COV 3' },
+            { id: 'TAMPA_2', label: 'TAMPA 2' },
+            { id: 'QUARTERS_4', label: 'QTRS 4' },
+            { id: 'NICKEL_BLITZ', label: 'BLITZ' },
+            { id: 'FIRE_ZONE_BLITZ', label: 'FIRE ZN' },
+            { id: 'ZERO_BLITZ', label: 'COV 0' },
+            { id: 'GOAL_LINE', label: 'GOAL LN' },
+            { id: 'PREVENT_DEEP', label: 'PREVENT' }
+          ];
+          return (
+            <div className="retro-panel absolute bottom-2 sm:bottom-4 left-2 sm:left-4 right-2 sm:right-4 flex flex-col gap-2 bg-slate-950/95 border-2 border-cyan-400/85 rounded-xl px-3.5 py-2.5 z-20 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="text-[9px] sm:text-[10px] font-pixel text-cyan-300">
+                    PRO DEFENSE STUDIO · {userDefDesignsLeft} LEFT THIS QTR
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {studioSchemes.map(sc => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => engineRef.current?.updateDefenseDesignerConfig({ scheme: sc.id })}
+                      className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                        cfg.scheme === sc.id
+                          ? 'bg-cyan-400 text-slate-950 border-white'
+                          : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {sc.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['PRESS', 'BALANCED', 'CUSHION'] as const).map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => engineRef.current?.updateDefenseDesignerConfig({ coverageDepth: d })}
+                      className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                        cfg.coverageDepth === d
+                          ? 'bg-sky-400 text-slate-950 border-white'
+                          : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                  <span className="text-slate-600">|</span>
+                  {(['INSIDE', 'BALANCED', 'OUTSIDE'] as const).map(sh => (
+                    <button
+                      key={sh}
+                      type="button"
+                      onClick={() => engineRef.current?.updateDefenseDesignerConfig({ shadeDirection: sh })}
+                      className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                        cfg.shadeDirection === sh
+                          ? 'bg-indigo-400 text-slate-950 border-white'
+                          : 'bg-slate-900 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {sh === 'BALANCED' ? 'SHADE BAL' : `SHADE ${sh}`}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.updateDefenseDesignerConfig({ qbSpyEnabled: !cfg.qbSpyEnabled })}
+                    className={`px-2 py-1 rounded text-[10px] font-bold border flex items-center gap-1 ${
+                      cfg.qbSpyEnabled
+                        ? 'bg-amber-400 text-slate-950 border-white'
+                        : 'bg-slate-900 text-amber-300 border-slate-700'
+                    }`}
+                  >
+                    <Crosshair className="w-3 h-3" />
+                    <span>QB SPY</span>
+                  </button>
+                  <span className="text-slate-600">|</span>
+                  <button
+                    type="button"
+                    onClick={() => { setDefDrawKind('BLITZ'); engineRef.current?.setDefenseDesignerKind('BLITZ'); }}
+                    className={`px-2 py-1 rounded text-[10px] font-black border ${
+                      defDrawKind === 'BLITZ'
+                        ? 'bg-rose-500 text-white border-rose-200'
+                        : 'bg-slate-900 text-rose-300 border-slate-700'
+                    }`}
+                  >
+                    DRAW BLITZ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setDefDrawKind('ZONE'); engineRef.current?.setDefenseDesignerKind('ZONE'); }}
+                    className={`px-2 py-1 rounded text-[10px] font-black border ${
+                      defDrawKind === 'ZONE'
+                        ? 'bg-cyan-500 text-slate-950 border-cyan-200'
+                        : 'bg-slate-900 text-cyan-300 border-slate-700'
+                    }`}
+                  >
+                    DRAW ZONE
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.undoCustomDefense()}
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 border border-slate-700"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>Undo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.clearCustomDefense()}
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 border border-slate-700"
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.commitCustomDefense(false)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black flex items-center gap-1"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Apply</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.commitCustomDefense(true)}
+                    className="min-h-[38px] px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs tracking-wider font-athletic retro-btn-primary"
+                  >
+                    APPLY &amp; SNAP
+                  </button>
+                </div>
+              </div>
+              <div className="text-[10px] text-slate-400">
+                Choose Blitz or Zone draw mode and drag from any blue defender on the turf to assign custom rush lanes or zone drops.
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Broadcast Instant Replay Control Strip (Unobstructed Field View) */}
         {matchState.replayState?.active && matchState.replayState.mode === 'INSTANT_REPLAY' && (
@@ -1522,16 +2298,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* Top-Right On-Field Pre-Snap Controls (Never blocks header Pause button) */}
-        {matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && !matchState.replayState?.active && !isPaused && (
-          <div className="absolute top-2 right-2 z-20 max-w-[calc(100%-1rem)] flex justify-end pointer-events-none">
-            <div className="bg-slate-950/88 backdrop-blur-sm border border-slate-700/90 rounded-xl px-2.5 py-1.5 shadow-xl pointer-events-auto">
+        {/* Top-Right On-Field Pre-Snap Controls & Auto-Coach Situational Call */}
+        {matchState.phase === 'PRE_PLAY' && !matchState.isDrawingCustomRoutes && !matchState.isDesigningDefense && !matchState.replayState?.active && !isPaused && (
+          <div className="absolute top-2 right-2 z-20 max-w-[calc(100%-1rem)] flex flex-col items-end gap-1 pointer-events-none">
+            <div className="bg-slate-950/95 border border-slate-700/90 rounded-xl px-2.5 py-1.5 shadow-xl pointer-events-auto">
               {renderPrePlayBarContent()}
             </div>
+            {matchState.autoCoachCall && (
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/88 border border-slate-700/80 text-[10px] font-athletic font-bold text-slate-300 shadow">
+                <Cpu className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="text-amber-300">AUTO COACH:</span>
+                <span>{matchState.autoCoachCall.fieldZone} · {matchState.autoCoachCall.reason}</span>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Playbook Modal Drawer (68+ Plays with Category Tabs) */}
+        {/* Playbook Modal Drawer (ALL, FAV, RECENT & Categories) */}
         {showPlaybook && (
           <div className="absolute inset-0 bg-slate-950/96 flex flex-col p-4 sm:p-6 z-20 overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-slate-800 max-w-5xl w-full mx-auto">
@@ -1540,17 +2323,26 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   OFFENSIVE PLAYBOOK ({filteredPlays.length} PLAYS)
                 </h3>
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {(['ALL', 'PASS', 'RUN', 'PA', 'QUICK'] as const).map(tab => (
+                  {([
+                    { id: 'ALL', label: 'ALL' },
+                    { id: 'FAV', label: `★ FAV (${playbookPrefs.favoriteOffenseIds.length})` },
+                    { id: 'RECENT', label: `RECENT (${playbookPrefs.recentOffenseIds.length})` },
+                    { id: 'PASS', label: 'PASS' },
+                    { id: 'RUN', label: 'RUN' },
+                    { id: 'PA', label: 'PA' },
+                    { id: 'QUICK', label: 'QUICK' }
+                  ] as const).map(tab => (
                     <button
-                      key={tab}
-                      onClick={() => { audio.playClick(); setPlaybookFilter(tab); }}
-                      className={`min-h-[40px] px-3.5 py-1 rounded-md text-[10px] font-pixel transition ${
-                        playbookFilter === tab
+                      key={tab.id}
+                      onClick={() => { audio.playClick(); setPlaybookFilter(tab.id); }}
+                      className={`min-h-[40px] px-3 py-1 rounded-md text-[10px] font-pixel transition flex items-center gap-1 ${
+                        playbookFilter === tab.id
                           ? 'bg-amber-400 text-slate-950 font-bold'
                           : 'bg-slate-900 text-slate-300 border border-slate-700 hover:border-slate-500'
                       }`}
                     >
-                      {tab}
+                      {tab.id === 'RECENT' && <Clock className="w-3 h-3" />}
+                      <span>{tab.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1562,37 +2354,71 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 Close
               </button>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4 max-w-5xl w-full mx-auto pb-4">
-              {filteredPlays.map(play => (
-                <button
-                  key={play.id}
-                  onClick={() => handleSelectPlay(play)}
-                  className={`p-3 rounded-lg text-left transition ${
-                    matchState.selectedPlay.id === play.id
-                      ? 'retro-card-gold'
-                      : 'retro-card hover:border-slate-500'
-                  }`}
-                >
-                  <PlayRouteDiagram play={play} />
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="text-[9px] sm:text-[10px] text-amber-400 font-pixel">
-                      {play.type} · {play.formation}
+            {filteredPlays.length === 0 ? (
+              <div className="max-w-md mx-auto my-auto text-center py-12 px-4">
+                <p className="text-sm font-bold text-slate-300">
+                  {playbookFilter === 'FAV'
+                    ? 'No favorite offensive plays yet. Tap the ★ star on any play to pin it here.'
+                    : 'No recently called offensive plays in this session yet.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4 max-w-5xl w-full mx-auto pb-4">
+                {filteredPlays.map(play => {
+                  const isFav = playbookPrefs.favoriteOffenseIds.includes(play.id);
+                  return (
+                    <div
+                      key={play.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectPlay(play)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') handleSelectPlay(play);
+                      }}
+                      className={`relative p-3 rounded-lg text-left transition cursor-pointer ${
+                        matchState.selectedPlay.id === play.id
+                          ? 'retro-card-gold'
+                          : 'retro-card hover:border-slate-500'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          audio.playClick();
+                          setPlaybookPrefs(toggleFavoriteOffensePlay(play.id, slotId));
+                        }}
+                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                        className={`absolute top-2 right-2 z-10 w-7 h-7 rounded-md flex items-center justify-center border transition ${
+                          isFav
+                            ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                            : 'bg-slate-900/90 border-slate-700 text-slate-400 hover:text-amber-300'
+                        }`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
+                      </button>
+                      <PlayRouteDiagram play={play} />
+                      <div className="flex items-center justify-between gap-1 pr-7">
+                        <div className="text-[9px] sm:text-[10px] text-amber-400 font-pixel">
+                          {play.type} · {play.formation}
+                        </div>
+                        {play.isAlwaysWorks && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[8px] font-black">
+                            ALWAYS WORKS
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-bold text-white text-xs sm:text-sm mt-0.5 font-athletic">{play.name}</div>
+                      <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{play.description}</div>
                     </div>
-                    {play.isAlwaysWorks && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[8px] font-black">
-                        ALWAYS WORKS
-                      </span>
-                    )}
-                  </div>
-                  <div className="font-bold text-white text-xs sm:text-sm mt-0.5 font-athletic">{play.name}</div>
-                  <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{play.description}</div>
-                </button>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Defensive Playbook Modal Drawer */}
+        {/* Defensive Playbook Modal Drawer (18 Schemes, Recent & Favorited) */}
         {showDefPlaybook && (
           <div className="absolute inset-0 bg-slate-950/96 flex flex-col p-4 sm:p-6 z-20 overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-slate-800 max-w-5xl w-full mx-auto">
@@ -1604,6 +2430,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {([
                     { id: 'ALL', label: 'ALL' },
+                    { id: 'FAV', label: `★ FAV (${playbookPrefs.favoriteDefenseIds.length})` },
+                    { id: 'RECENT', label: `RECENT (${playbookPrefs.recentDefenseIds.length})` },
                     { id: 'MAN', label: 'MAN' },
                     { id: 'ZONE', label: 'ZONE' },
                     { id: 'BLITZ', label: 'BLITZ' },
@@ -1612,13 +2440,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     <button
                       key={tab.id}
                       onClick={() => { audio.playClick(); setDefFilter(tab.id); }}
-                      className={`min-h-[40px] px-3.5 py-1 rounded-md text-[10px] font-pixel transition ${
+                      className={`min-h-[40px] px-3 py-1 rounded-md text-[10px] font-pixel transition flex items-center gap-1 ${
                         defFilter === tab.id
                           ? 'bg-sky-400 text-slate-950 font-bold'
                           : 'bg-slate-900 text-slate-300 border border-slate-700 hover:border-slate-500'
                       }`}
                     >
-                      {tab.label}
+                      {tab.id === 'RECENT' && <Clock className="w-3 h-3" />}
+                      <span>{tab.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1630,46 +2459,84 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 Close
               </button>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 max-w-5xl w-full mx-auto pb-4">
-              {filteredDefSchemes.map(sc => {
-                const isSelected = matchState.defensiveScheme === sc.id;
-                const roleTag =
-                  sc.id === 'NICKEL_BLITZ' || sc.id === 'ZERO_BLITZ'
-                    ? 'BLITZ'
-                    : sc.id === 'GOAL_LINE'
-                      ? 'RUN STOP'
-                      : sc.id === 'COVER_1_PRESS'
-                        ? 'MAN PRESS'
-                        : 'ZONE SHELL';
-                return (
-                  <button
-                    key={sc.id}
-                    onClick={() => {
-                      audio.playSelect();
-                      engineRef.current?.setDefensiveScheme(sc.id);
-                      setShowDefPlaybook(false);
-                    }}
-                    className={`p-3 rounded-lg text-left transition ${
-                      isSelected
-                        ? 'bg-sky-950/80 border-2 border-sky-400 shadow-lg'
-                        : 'retro-card hover:border-sky-500/60'
-                    }`}
-                  >
-                    <DefPlayDiagram scheme={sc.id} />
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="text-[9px] text-sky-400 font-pixel">{roleTag}</div>
-                      {isSelected && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-pixel text-[8px] font-black">
-                          ACTIVE
-                        </span>
-                      )}
+            {filteredDefSchemes.length === 0 ? (
+              <div className="max-w-md mx-auto my-auto text-center py-12 px-4">
+                <p className="text-sm font-bold text-slate-300">
+                  {defFilter === 'FAV'
+                    ? 'No favorite defensive plays yet. Tap the ★ star on any scheme to pin it here.'
+                    : 'No recently called defensive plays yet.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 max-w-5xl w-full mx-auto pb-4">
+                {filteredDefSchemes.map(sc => {
+                  const isSelected = matchState.defensiveScheme === sc.id;
+                  const isFav = playbookPrefs.favoriteDefenseIds.includes(sc.id);
+                  const roleTag =
+                    ['NICKEL_BLITZ', 'DOUBLE_A_GAP', 'CORNER_CAT_BLITZ', 'FIRE_ZONE_BLITZ', 'ZERO_BLITZ'].includes(sc.id)
+                      ? 'BLITZ'
+                      : sc.id === 'GOAL_LINE'
+                        ? 'RUN STOP'
+                        : ['COVER_1_PRESS', 'COVER_1_ROBBER', 'COVER_2_MAN'].includes(sc.id)
+                          ? 'MAN PRESS'
+                          : 'ZONE SHELL';
+                  return (
+                    <div
+                      key={sc.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        audio.playSelect();
+                        engineRef.current?.setDefensiveScheme(sc.id);
+                        setPlaybookPrefs(recordRecentDefenseScheme(sc.id, slotId));
+                        setShowDefPlaybook(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          audio.playSelect();
+                          engineRef.current?.setDefensiveScheme(sc.id);
+                          setPlaybookPrefs(recordRecentDefenseScheme(sc.id, slotId));
+                          setShowDefPlaybook(false);
+                        }
+                      }}
+                      className={`relative p-3 rounded-lg text-left transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-sky-950/80 border-2 border-sky-400 shadow-lg'
+                          : 'retro-card hover:border-sky-500/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          audio.playClick();
+                          setPlaybookPrefs(toggleFavoriteDefenseScheme(sc.id, slotId));
+                        }}
+                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                        className={`absolute top-2 right-2 z-10 w-7 h-7 rounded-md flex items-center justify-center border transition ${
+                          isFav
+                            ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                            : 'bg-slate-900/90 border-slate-700 text-slate-400 hover:text-amber-300'
+                        }`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
+                      </button>
+                      <DefPlayDiagram scheme={sc.id} />
+                      <div className="flex items-center justify-between gap-1 pr-7">
+                        <div className="text-[9px] text-sky-400 font-pixel">{roleTag}</div>
+                        {isSelected && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-pixel text-[8px] font-black">
+                            ACTIVE
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-bold text-white text-xs sm:text-sm mt-0.5 font-athletic">{sc.label}</div>
+                      <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{sc.desc}</div>
                     </div>
-                    <div className="font-bold text-white text-xs sm:text-sm mt-0.5 font-athletic">{sc.label}</div>
-                    <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 line-clamp-2">{sc.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1842,12 +2709,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         {/* Pause Modal — Includes Standard Timeouts, Play A Timeout (Custom Route), Challenges & Home Menu Exit */}
         {isPaused && (
-          <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center z-30 p-4 overflow-y-auto">
+          <div className="absolute inset-0 bg-slate-950/92 flex flex-col items-center justify-center z-30 p-4 overflow-y-auto">
             <div className="retro-panel bg-slate-900 border-2 border-slate-700 rounded-2xl p-5 flex flex-col items-center gap-3 max-w-sm w-full">
               <h2 className="text-xl sm:text-2xl font-bold font-pixel text-amber-400">GAME PAUSED</h2>
-              <div className="text-xs text-slate-300 font-mono flex items-center gap-4 tabular-nums">
+              <div className="text-xs text-slate-300 font-mono flex flex-wrap items-center justify-center gap-3 tabular-nums">
                 <span>Timeouts: <strong className="text-amber-300">{userTimeoutsLeft}/3</strong></span>
-                <span>Play Timeouts: <strong className="text-emerald-300">{userPlayTimeoutsLeft}/1</strong></span>
+                <span>Off Designs: <strong className="text-emerald-300">{userOffDesignsLeft}/2 Qtr</strong></span>
+                <span>Def Designs: <strong className="text-cyan-300">{userDefDesignsLeft}/2 Qtr</strong></span>
               </div>
               {challenges.length > 0 && (
                 <div className="retro-card rounded-xl px-3.5 py-2.5 text-left w-full space-y-1.5">
@@ -1865,12 +2733,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 </div>
               )}
               <div className="retro-card text-[11px] text-slate-300 rounded-xl px-4 py-2.5 text-left w-full leading-relaxed space-y-1">
-                <div className="text-amber-400 font-pixel text-[9px] mb-1">FIELD &amp; BUTTON CONTROLS</div>
-                <div><strong className="text-white">Pass:</strong> Pull back &amp; release, tap WR, or press <span className="text-amber-300 font-bold">[1] [2] [3]</span></div>
-                <div><strong className="text-white">Run / Defend:</strong> Drag field or use <span className="text-amber-300 font-bold">WASD / Arrows</span> + Shift</div>
-                <div><strong className="text-white">Hurdle / Pick Leap:</strong> Tap <span className="text-amber-300 font-bold">HURDLE / PICK</span> or <span className="text-amber-300 font-bold">Space</span></div>
-                <div><strong className="text-white">QB Slide / Dive / Hit:</strong> <span className="text-sky-300 font-bold">SLIDE / DIVE / HIT-STICK</span> or <span className="text-amber-300 font-bold">F</span></div>
-                <div><strong className="text-white">Juke / Block Shed:</strong> Swipe Up/Down or <span className="text-amber-300 font-bold">Q / E</span> · <strong className="text-white">Switch Def:</strong> <span className="text-amber-300 font-bold">Tab</span></div>
+                <div className="text-amber-400 font-pixel text-[9px] mb-1">TOUCH &amp; GESTURE CONTROLS</div>
+                <div><strong className="text-white">Pass:</strong> Pull back &amp; release on turf or tap <span className="text-amber-300 font-bold">WR1 / WR2 / TE</span></div>
+                <div><strong className="text-white">Run / Defend:</strong> Drag thumbstick or touch anywhere on field to steer &amp; sprint</div>
+                <div><strong className="text-white">Juke / Stiff Arm:</strong> Swipe Up/Down to juke · Swipe Back &amp; Forth or tap <span className="text-orange-300 font-bold">STIFF ARM</span></div>
+                <div><strong className="text-white">Dive / Hurdle / Defense:</strong> Tap <span className="text-sky-300 font-bold">SLIDE/DIVE · HURDLE · SWITCH · SHED · HIT</span></div>
+                <div><strong className="text-white">Kicks:</strong> Two-tap meter — <span className="text-amber-300 font-bold">1/2 Lock Aim</span> then <span className="text-emerald-300 font-bold">2/2 Set Power</span></div>
               </div>
 
               {/* Coaching Utility: Skip Offense / Skip Defense / Simulate Whole Game */}
@@ -1946,9 +2814,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                       <span>Sub Players (Free · Unlimited)</span>
                     </button>
 
-                    {isUserOffense && (
+                    {isUserOffense ? (
                       <button
-                        disabled={userPlayTimeoutsLeft <= 0}
+                        disabled={userOffDesignsLeft <= 0}
                         onClick={() => {
                           const ok = engineRef.current?.enterPlayTimeoutDrawMode();
                           if (ok) setIsPaused(false);
@@ -1956,7 +2824,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                         className="min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-600/25 border border-emerald-400/60 text-emerald-300 font-bold text-xs hover:bg-emerald-600/40 disabled:opacity-40"
                       >
                         <Pencil className="w-4 h-4" />
-                        <span>Play A Timeout — Draw Route ({userPlayTimeoutsLeft} Left)</span>
+                        <span>Offense Play Designer ({userOffDesignsLeft}/2 Qtr)</span>
+                      </button>
+                    ) : (
+                      <button
+                        disabled={userDefDesignsLeft <= 0}
+                        onClick={() => {
+                          const ok = engineRef.current?.enterDefenseDesigner();
+                          if (ok) setIsPaused(false);
+                        }}
+                        className="min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-lg bg-cyan-600/25 border border-cyan-400/60 text-cyan-300 font-bold text-xs hover:bg-cyan-600/40 disabled:opacity-40"
+                      >
+                        <Shield className="w-4 h-4" />
+                        <span>Defense Play Designer ({userDefDesignsLeft}/2 Qtr)</span>
                       </button>
                     )}
                   </>
@@ -2012,7 +2892,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           });
 
           return (
-            <div className="absolute inset-0 bg-slate-950/94 backdrop-blur-md flex flex-col items-center justify-center z-40 p-4 overflow-y-auto">
+            <div className="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center z-40 p-4 overflow-y-auto">
               <div className="retro-panel bg-slate-900 border-2 border-emerald-500/60 rounded-2xl p-5 max-w-lg w-full space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                   <div>
@@ -2099,11 +2979,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           <div className="absolute bottom-4 inset-x-4 flex justify-center z-30 pointer-events-none">
             <div className="retro-panel bg-slate-950/92 border-2 border-amber-400 rounded-2xl px-5 py-3.5 max-w-lg w-full flex flex-wrap items-center justify-between gap-3 shadow-2xl pointer-events-auto">
               <div className="min-w-0">
-                <div className="text-[10px] font-pixel text-amber-400 tracking-wider">FINAL WHISTLE · VICTORY CELEBRATION</div>
+                <div className="text-[10px] font-pixel text-amber-400 tracking-wider">
+                  {matchState.homeScore === matchState.awayScore ? 'FINAL WHISTLE · TIE GAME' : 'FINAL WHISTLE · VICTORY CELEBRATION'}
+                </div>
                 <div className="text-base sm:text-lg font-black font-athletic text-white truncate">
-                  {matchState.homeScore >= matchState.awayScore
-                    ? `${matchState.homeTeam.city} ${matchState.homeTeam.name} WIN!`
-                    : `${matchState.awayTeam.city} ${matchState.awayTeam.name} WIN!`}
+                  {matchState.homeScore === matchState.awayScore
+                    ? 'TIE GAME!'
+                    : matchState.homeScore > matchState.awayScore
+                      ? `${matchState.homeTeam.city} ${matchState.homeTeam.name} WIN!`
+                      : `${matchState.awayTeam.city} ${matchState.awayTeam.name} WIN!`}
                   {' '}({matchState.awayTeam.abbreviation} {matchState.awayScore} — {matchState.homeTeam.abbreviation} {matchState.homeScore})
                 </div>
               </div>
@@ -2132,11 +3016,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               </h1>
 
               <div className="retro-card p-3 rounded-xl mb-3 w-full">
-                <div className="text-xs text-slate-400 mb-0.5">Winner</div>
+                <div className="text-xs text-slate-400 mb-0.5">
+                  {matchState.homeScore === matchState.awayScore ? 'Result' : 'Winner'}
+                </div>
                 <div className="text-lg sm:text-xl font-bold text-amber-400 font-athletic">
-                  {matchState.homeScore >= matchState.awayScore
-                    ? `${matchState.homeTeam.city} ${matchState.homeTeam.name}`
-                    : `${matchState.awayTeam.city} ${matchState.awayTeam.name}`}
+                  {matchState.homeScore === matchState.awayScore
+                    ? 'TIE GAME (EVEN)'
+                    : matchState.homeScore > matchState.awayScore
+                      ? `${matchState.homeTeam.city} ${matchState.homeTeam.name}`
+                      : `${matchState.awayTeam.city} ${matchState.awayTeam.name}`}
                 </div>
               </div>
 

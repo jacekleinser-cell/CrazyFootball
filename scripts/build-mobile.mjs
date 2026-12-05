@@ -68,25 +68,57 @@ function patchIosFullscreen() {
   ensurePlistBool('UIStatusBarHidden', true);
   ensurePlistBool('UIViewControllerBasedStatusBarAppearance', false);
   ensurePlistBool('UIRequiresFullScreen', true);
+  ensurePlistBool('UIFileSharingEnabled', true);
+  ensurePlistBool('LSSupportsOpeningDocumentsInPlace', true);
+
+  const ensureLandscapeArray = (key) => {
+    const landscapeArray = `<key>${key}</key>\n\t<array>\n\t\t<string>UIInterfaceOrientationLandscapeLeft</string>\n\t\t<string>UIInterfaceOrientationLandscapeRight</string>\n\t</array>`;
+    const keyRegex = new RegExp(`<key>${key.replace('~', '\\~')}<\\/key>\\s*<array>[\\s\\S]*?<\\/array>`, 'i');
+    if (keyRegex.test(content)) {
+      const next = content.replace(keyRegex, landscapeArray);
+      if (next !== content) {
+        content = next;
+        changed = true;
+      }
+    } else if (content.includes('</dict>')) {
+      content = content.replace(
+        /<\/dict>(?![\s\S]*<\/dict>)/,
+        `\t${landscapeArray}\n</dict>`
+      );
+      changed = true;
+    }
+  };
+
+  ensureLandscapeArray('UISupportedInterfaceOrientations');
+  ensureLandscapeArray('UISupportedInterfaceOrientations~ipad');
 
   if (changed && !dryRun) {
     fs.writeFileSync(plistPath, content, 'utf8');
-    console.log(' - Patched iOS Info.plist to hide status bar / top clock in IPA builds');
+    console.log(' - Patched iOS Info.plist for landscape-only fullscreen + Files app CrazyFootball/slots.js sharing');
   }
 
-  // Disable iOS Shake-to-Undo ("Undo Typing" / "Cancel what you just typed") natively in AppDelegate
+  // Disable iOS Shake-to-Undo & 3-finger Undo ("Undo Typing" / "Cancel what you just typed") natively in AppDelegate
   const appDelegatePath = path.join(rootDir, 'ios', 'App', 'App', 'AppDelegate.swift');
   if (fs.existsSync(appDelegatePath)) {
     let swift = fs.readFileSync(appDelegatePath, 'utf8');
+    let swiftChanged = false;
     if (!swift.includes('applicationSupportsShakeToEdit')) {
       const injected = swift.replace(
         /(func\s+application\([^\)]*didFinishLaunchingWithOptions[^\)]*\)\s*->\s*Bool\s*\{)/,
         `$1\n        application.applicationSupportsShakeToEdit = false`
       );
-      if (injected !== swift && !dryRun) {
-        fs.writeFileSync(appDelegatePath, injected, 'utf8');
-        console.log(' - Patched iOS AppDelegate.swift to disable native Shake-to-Undo popup');
+      if (injected !== swift) {
+        swift = injected;
+        swiftChanged = true;
       }
+    }
+    if (!swift.includes('override var undoManager')) {
+      swift += `\nextension UIWindow {\n    open override var undoManager: UndoManager? {\n        return nil\n    }\n}\n`;
+      swiftChanged = true;
+    }
+    if (swiftChanged && !dryRun) {
+      fs.writeFileSync(appDelegatePath, swift, 'utf8');
+      console.log(' - Patched iOS AppDelegate.swift to disable native Shake-to-Undo & UIWindow undoManager popup');
     }
   }
 }
@@ -110,6 +142,26 @@ function patchAndroidFullscreen() {
     if (changed && !dryRun) {
       fs.writeFileSync(stylesPath, styles, 'utf8');
       console.log(' - Patched Android styles.xml for true fullscreen & notch cutout mode');
+    }
+  }
+
+  const manifestPath = path.join(rootDir, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+  if (fs.existsSync(manifestPath)) {
+    let manifest = fs.readFileSync(manifestPath, 'utf8');
+    let mChanged = false;
+    if (/android:screenOrientation\s*=\s*"[^"]*"/.test(manifest)) {
+      const next = manifest.replace(/android:screenOrientation\s*=\s*"[^"]*"/g, 'android:screenOrientation="sensorLandscape"');
+      if (next !== manifest) {
+        manifest = next;
+        mChanged = true;
+      }
+    } else if (/<activity\b/.test(manifest)) {
+      manifest = manifest.replace(/<activity\b/, '<activity\n            android:screenOrientation="sensorLandscape"');
+      mChanged = true;
+    }
+    if (mChanged && !dryRun) {
+      fs.writeFileSync(manifestPath, manifest, 'utf8');
+      console.log(' - Patched AndroidManifest.xml for sensorLandscape orientation lock');
     }
   }
 
@@ -194,114 +246,200 @@ function patchAndroidFullscreen() {
   }
 }
 
+function makeCrc32Fn() {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c >>> 0;
+  }
+  return (b) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+}
+
+const calcCrc32 = makeCrc32Fn();
+
+function decodeRgbaPng(pngBuf) {
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 0;
+  const idatParts = [];
+  while (offset < pngBuf.length) {
+    const len = pngBuf.readUInt32BE(offset);
+    const type = pngBuf.subarray(offset + 4, offset + 8).toString('ascii');
+    const data = pngBuf.subarray(offset + 8, offset + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      colorType = data[9];
+    } else if (type === 'IDAT') {
+      idatParts.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset += 12 + len;
+  }
+  if (!width || !height || colorType !== 6) return null;
+
+  const raw = zlib.inflateSync(Buffer.concat(idatParts));
+  const bpp = 4;
+  const srcStride = width * bpp;
+  const decoded = Buffer.alloc(height * srcStride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    if (pb <= pc) return b;
+    return c;
+  };
+
+  for (let y = 0; y < height; y++) {
+    const filterType = raw[y * (srcStride + 1)];
+    const rowIn = y * (srcStride + 1) + 1;
+    const rowOut = y * srcStride;
+    for (let x = 0; x < srcStride; x++) {
+      const filt = raw[rowIn + x];
+      const a = x >= bpp ? decoded[rowOut + x - bpp] : 0;
+      const b = y > 0 ? decoded[(y - 1) * srcStride + x] : 0;
+      const c = (x >= bpp && y > 0) ? decoded[(y - 1) * srcStride + x - bpp] : 0;
+      let val = filt;
+      if (filterType === 1) val = filt + a;
+      else if (filterType === 2) val = filt + b;
+      else if (filterType === 3) val = filt + ((a + b) >> 1);
+      else if (filterType === 4) val = filt + paeth(a, b, c);
+      else if (filterType !== 0) return null;
+      decoded[rowOut + x] = val & 0xff;
+    }
+  }
+
+  return { width, height, rgba: decoded };
+}
+
+function encodeRgbaPng(width, height, rgba) {
+  const bpp = 4;
+  const stride = width * bpp;
+  const outRaw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const dstRow = y * (stride + 1);
+    outRaw[dstRow] = 0;
+    rgba.copy(outRaw, dstRow + 1, y * stride, (y + 1) * stride);
+  }
+  const makeChunk = (t, d) => {
+    const tb = Buffer.from(t, 'ascii');
+    const lb = Buffer.alloc(4);
+    lb.writeUInt32BE(d.length, 0);
+    const cb = Buffer.alloc(4);
+    cb.writeUInt32BE(calcCrc32(Buffer.concat([tb, d])), 0);
+    return Buffer.concat([lb, tb, d, cb]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const compressed = zlib.deflateSync(outRaw, { level: 6 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', compressed),
+    makeChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
 function upscalePng2x(pngBuf) {
   try {
-    // Parse IHDR and IDAT from RGBA PNG (filter types 0..4 supported)
-    let offset = 8;
-    let width = 0, height = 0, colorType = 0;
-    const idatParts = [];
-    while (offset < pngBuf.length) {
-      const len = pngBuf.readUInt32BE(offset);
-      const type = pngBuf.subarray(offset + 4, offset + 8).toString('ascii');
-      const data = pngBuf.subarray(offset + 8, offset + 8 + len);
-      if (type === 'IHDR') {
-        width = data.readUInt32BE(0);
-        height = data.readUInt32BE(4);
-        colorType = data[9];
-      } else if (type === 'IDAT') {
-        idatParts.push(data);
-      } else if (type === 'IEND') {
-        break;
-      }
-      offset += 12 + len;
-    }
-    if (!width || !height || colorType !== 6) return pngBuf;
-
-    const raw = zlib.inflateSync(Buffer.concat(idatParts));
+    const parsed = decodeRgbaPng(pngBuf);
+    if (!parsed) return pngBuf;
+    const { width, height, rgba } = parsed;
     const bpp = 4;
-    const srcStride = width * bpp;
-    const decoded = Buffer.alloc(height * srcStride);
-    const paeth = (a, b, c) => {
-      const p = a + b - c;
-      const pa = Math.abs(p - a);
-      const pb = Math.abs(p - b);
-      const pc = Math.abs(p - c);
-      if (pa <= pb && pa <= pc) return a;
-      if (pb <= pc) return b;
-      return c;
-    };
-
-    for (let y = 0; y < height; y++) {
-      const filterType = raw[y * (srcStride + 1)];
-      const rowIn = y * (srcStride + 1) + 1;
-      const rowOut = y * srcStride;
-      for (let x = 0; x < srcStride; x++) {
-        const filt = raw[rowIn + x];
-        const a = x >= bpp ? decoded[rowOut + x - bpp] : 0;
-        const b = y > 0 ? decoded[(y - 1) * srcStride + x] : 0;
-        const c = (x >= bpp && y > 0) ? decoded[(y - 1) * srcStride + x - bpp] : 0;
-        let val = filt;
-        if (filterType === 1) val = filt + a;
-        else if (filterType === 2) val = filt + b;
-        else if (filterType === 3) val = filt + ((a + b) >> 1);
-        else if (filterType === 4) val = filt + paeth(a, b, c);
-        else if (filterType !== 0) return pngBuf;
-        decoded[rowOut + x] = val & 0xff;
-      }
-    }
-
     const w2 = width * 2;
     const h2 = height * 2;
-    const dstStride = w2 * bpp;
-    const outRaw = Buffer.alloc((dstStride + 1) * h2);
+    const dstRgba = Buffer.alloc(w2 * h2 * bpp);
 
     for (let y = 0; y < h2; y++) {
       const sy = y >> 1;
-      const srcRowOff = sy * srcStride;
-      const dstRowOff = y * (dstStride + 1);
-      outRaw[dstRowOff] = 0;
       for (let x = 0; x < w2; x++) {
         const sx = x >> 1;
-        const sp = srcRowOff + sx * bpp;
-        const dp = dstRowOff + 1 + x * bpp;
-        outRaw[dp] = decoded[sp];
-        outRaw[dp + 1] = decoded[sp + 1];
-        outRaw[dp + 2] = decoded[sp + 2];
-        outRaw[dp + 3] = decoded[sp + 3];
+        const sp = (sy * width + sx) * bpp;
+        const dp = (y * w2 + x) * bpp;
+        dstRgba[dp] = rgba[sp];
+        dstRgba[dp + 1] = rgba[sp + 1];
+        dstRgba[dp + 2] = rgba[sp + 2];
+        dstRgba[dp + 3] = rgba[sp + 3];
+      }
+    }
+    return encodeRgbaPng(w2, h2, dstRgba);
+  } catch {
+    return pngBuf;
+  }
+}
+
+function buildCenteredSplashPng(pngBuf, targetW, targetH, logoScale = 0.28, bg = [5, 8, 17]) {
+  try {
+    const parsed = decodeRgbaPng(pngBuf);
+    if (!parsed) return pngBuf;
+    const { width: srcW, height: srcH, rgba: src } = parsed;
+    const dst = Buffer.alloc(targetW * targetH * 4);
+    for (let i = 0; i < dst.length; i += 4) {
+      dst[i] = bg[0];
+      dst[i + 1] = bg[1];
+      dst[i + 2] = bg[2];
+      dst[i + 3] = 255;
+    }
+
+    const logoBox = Math.max(48, Math.round(Math.min(targetW, targetH) * logoScale));
+    const aspect = srcW / srcH;
+    const drawW = aspect >= 1 ? logoBox : Math.round(logoBox * aspect);
+    const drawH = aspect >= 1 ? Math.round(logoBox / aspect) : logoBox;
+    const offX = Math.floor((targetW - drawW) / 2);
+    const offY = Math.floor((targetH - drawH) / 2);
+
+    for (let dy = 0; dy < drawH; dy++) {
+      const ty = offY + dy;
+      if (ty < 0 || ty >= targetH) continue;
+      const fy = ((dy + 0.5) / drawH) * srcH - 0.5;
+      const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(fy)));
+      const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
+      const wy = Math.max(0, Math.min(1, fy - y0));
+
+      for (let dx = 0; dx < drawW; dx++) {
+        const tx = offX + dx;
+        if (tx < 0 || tx >= targetW) continue;
+        const fx = ((dx + 0.5) / drawW) * srcW - 0.5;
+        const x0 = Math.max(0, Math.min(srcW - 1, Math.floor(fx)));
+        const x1 = Math.max(0, Math.min(srcW - 1, x0 + 1));
+        const wx = Math.max(0, Math.min(1, fx - x0));
+
+        const i00 = (y0 * srcW + x0) * 4;
+        const i10 = (y0 * srcW + x1) * 4;
+        const i01 = (y1 * srcW + x0) * 4;
+        const i11 = (y1 * srcW + x1) * 4;
+
+        const w00 = (1 - wx) * (1 - wy);
+        const w10 = wx * (1 - wy);
+        const w01 = (1 - wx) * wy;
+        const w11 = wx * wy;
+
+        const r = src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11;
+        const g = src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11;
+        const b = src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11;
+        const a = (src[i00 + 3] * w00 + src[i10 + 3] * w10 + src[i01 + 3] * w01 + src[i11 + 3] * w11) / 255;
+
+        const dp = (ty * targetW + tx) * 4;
+        dst[dp] = Math.round(r * a + bg[0] * (1 - a));
+        dst[dp + 1] = Math.round(g * a + bg[1] * (1 - a));
+        dst[dp + 2] = Math.round(b * a + bg[2] * (1 - a));
+        dst[dp + 3] = 255;
       }
     }
 
-    const crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-      crcTable[n] = c >>> 0;
-    }
-    const crc32 = (b) => {
-      let c = 0xffffffff;
-      for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xff] ^ (c >>> 8);
-      return (c ^ 0xffffffff) >>> 0;
-    };
-    const makeChunk = (t, d) => {
-      const tb = Buffer.from(t, 'ascii');
-      const lb = Buffer.alloc(4);
-      lb.writeUInt32BE(d.length, 0);
-      const cb = Buffer.alloc(4);
-      cb.writeUInt32BE(crc32(Buffer.concat([tb, d])), 0);
-      return Buffer.concat([lb, tb, d, cb]);
-    };
-    const ihdr = Buffer.alloc(13);
-    ihdr.writeUInt32BE(w2, 0);
-    ihdr.writeUInt32BE(h2, 4);
-    ihdr[8] = 8;
-    ihdr[9] = 6;
-    const compressed = zlib.deflateSync(outRaw, { level: 6 });
-    return Buffer.concat([
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-      makeChunk('IHDR', ihdr),
-      makeChunk('IDAT', compressed),
-      makeChunk('IEND', Buffer.alloc(0))
-    ]);
+    return encodeRgbaPng(targetW, targetH, dst);
   } catch {
     return pngBuf;
   }
@@ -312,6 +450,11 @@ function patchAndroidAppIcons() {
   const icon192 = path.join(rootDir, 'public', 'icon-192.png');
   const resDir = path.join(rootDir, 'android', 'app', 'src', 'main', 'res');
   if (!fs.existsSync(icon512) || !fs.existsSync(resDir) || dryRun) return;
+
+  const icon512Buf = fs.readFileSync(icon512);
+  const splashLandPng = buildCenteredSplashPng(icon512Buf, 1280, 720, 0.28);
+  const splashPortPng = buildCenteredSplashPng(icon512Buf, 720, 1280, 0.28);
+  const splashSquarePng = buildCenteredSplashPng(icon512Buf, 1024, 1024, 0.28);
 
   const mipmapDirs = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
   let copied = 0;
@@ -340,8 +483,13 @@ function patchAndroidAppIcons() {
         copied++;
       }
       const splashPng = path.join(subDir, 'splash.png');
-      if (fs.existsSync(splashPng)) {
-        fs.copyFileSync(icon512, splashPng);
+      if (fs.existsSync(splashPng) || entry.name === 'drawable') {
+        const splashAsset = entry.name.includes('-land-')
+          ? splashLandPng
+          : entry.name.includes('-port-')
+            ? splashPortPng
+            : splashSquarePng;
+        fs.writeFileSync(splashPng, splashAsset);
         copied++;
       }
     }
@@ -362,7 +510,7 @@ function patchAndroidAppIcons() {
     'utf8'
   );
   if (copied > 0) {
-    console.log(` - Patched Android launcher, adaptive XML & splash icons (${copied} assets) with CRAZYFOOTBALL crest`);
+    console.log(` - Patched Android launcher, adaptive XML & centered splash icons (${copied} assets) with CRAZYFOOTBALL crest`);
   }
 }
 
@@ -373,6 +521,7 @@ function patchIosAppIcons() {
 
   const png512 = fs.readFileSync(icon512Path);
   const png1024 = upscalePng2x(png512);
+  const splash1024 = buildCenteredSplashPng(png512, 1024, 1024, 0.28);
   const targetIcon = path.join(appIconDir, 'AppIcon-512@2x.png');
   fs.writeFileSync(targetIcon, png1024);
 
@@ -400,17 +549,17 @@ function patchIosAppIcons() {
     'utf8'
   );
 
-  // Overwrite Splash.imageset PNGs so exiting / task-switching / launching never shows the default Capacitor splash logo
+  // Overwrite Splash.imageset PNGs with centered 28%-scale crest on #050811 so splash never overflows or clips
   const splashDir = path.join(rootDir, 'ios', 'App', 'App', 'Assets.xcassets', 'Splash.imageset');
   if (fs.existsSync(splashDir)) {
     for (const fileName of fs.readdirSync(splashDir)) {
       if (fileName.toLowerCase().endsWith('.png')) {
-        fs.writeFileSync(path.join(splashDir, fileName), png1024);
+        fs.writeFileSync(path.join(splashDir, fileName), splash1024);
       }
     }
   }
 
-  // Match LaunchScreen.storyboard background to CRAZYFOOTBALL dark stadium obsidian (#050811)
+  // Match LaunchScreen.storyboard background to #050811 and enforce scaleAspectFit on Splash imageView
   const storyboardPath = path.join(rootDir, 'ios', 'App', 'App', 'Base.lproj', 'LaunchScreen.storyboard');
   if (fs.existsSync(storyboardPath)) {
     let sb = fs.readFileSync(storyboardPath, 'utf8');
@@ -419,15 +568,19 @@ function patchIosAppIcons() {
       /<color\s+key="backgroundColor"[^>]*\/>/g,
       '<color key="backgroundColor" red="0.02" green="0.031" blue="0.067" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>'
     );
+    sb = sb.replace(/contentMode="scaleAspectFill"/g, 'contentMode="scaleAspectFit"');
+    if (sb.includes('<imageView') && !sb.includes('contentMode="scaleAspectFit"')) {
+      sb = sb.replace(/<imageView\b/, '<imageView contentMode="scaleAspectFit"');
+    }
     fs.writeFileSync(storyboardPath, sb, 'utf8');
   }
 
-  console.log(' - Patched iOS AppIcon (1024x1024), Splash.imageset & LaunchScreen with CRAZYFOOTBALL crest');
+  console.log(' - Patched iOS AppIcon (1024x1024), centered Splash.imageset & scaleAspectFit LaunchScreen');
 }
 
 function main() {
   console.log('==============================================');
-  console.log(' CRAZYFOOTBALL v1.0.9 — Mobile Sync Utility');
+  console.log(' CRAZYFOOTBALL v2.0.0 — Mobile Sync Utility');
   console.log('==============================================');
   console.log(`Target platform(s): ${platform}`);
 

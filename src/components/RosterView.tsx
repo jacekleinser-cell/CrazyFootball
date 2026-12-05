@@ -24,6 +24,52 @@ const DEFAULT_DRAWING_LIMIT = 5;
 const MAX_EXPANDABLE_LIMIT = 8;
 const SINGLE_ATTR_COST = 30;
 const EXPAND_SLOT_COST = 110;
+export function getPlayerStatement(p: Player): string {
+  const name = `${p.firstName} ${p.lastName}`.toLowerCase();
+  if (name.includes('josh allen')) {
+    return 'We come out every single Sunday ready to fight for this city. Ring or bust.';
+  }
+  if (name.includes('mahomes')) {
+    return 'Trust the playbook, trust the guys in the huddle, and make the throw.';
+  }
+  if (name.includes('lamar jackson')) {
+    return 'We let the scoreboard do all the talking. Every snap is a chance to make history.';
+  }
+  if (name.includes('justin jefferson')) {
+    return 'Throw it anywhere in my zip code and I’m coming down with it.';
+  }
+  if (name.includes('kelce')) {
+    return 'Championships are won in the clutch. That’s what we live for.';
+  }
+  if (name.includes('sauce gardner') || name.includes('surtain')) {
+    return 'Line up whoever you want on my boundary. It’s shutdown coverage all four quarters.';
+  }
+  if (name.includes('bosa') || name.includes('garrett') || name.includes('watt')) {
+    return 'Collapse the pocket, set the edge, and get to the quarterback.';
+  }
+  if (name.includes('barkley') || name.includes('mccaffrey') || name.includes('henry')) {
+    return 'Give me the rock and I will find the endzone through any contact.';
+  }
+
+  switch (p.personality) {
+    case 'Natural Leader':
+      return 'Lead by example on every single snap. Set the tone and let everybody follow.';
+    case 'Competitive':
+      return 'I hate losing more than I love winning. We play to dominate every minute on that field.';
+    case 'Veteran Leader':
+      return 'Preparation and consistency separate contenders from champions in this league.';
+    case 'Ambitious Rookie':
+      return 'Ready to prove I belong with the best in the NFL. Just give me my shot.';
+    case 'Quiet Professional':
+      return 'Study the film, execute your assignments, and let the play on the field speak.';
+    case 'Team Player':
+      return 'Whatever the coaches need — blocking, special teams, or scoring — I’m all in.';
+    case 'Inconsistent Performer':
+      return 'Putting in extra work in practice to lock in and deliver for the team.';
+    default:
+      return 'Focused on executing the next play and bringing home a championship.';
+  }
+}
 
 interface RosterViewProps {
   team: Team;
@@ -655,18 +701,18 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     size={52}
                     playerName={formatPlayerName(player)}
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="font-bold text-white text-sm truncate group-hover:text-amber-300 transition">
                       {formatPlayerName(player)}
                     </div>
-                    <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                    <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
                       #{player.number} · {player.position} · Age {player.age}
                     </div>
-                    <div className="flex items-center gap-1 mt-1">
+                    <div className="flex items-center gap-0.5 mt-1.5 w-full max-w-[116px] overflow-hidden">
                       {Array.from({ length: getDrawingLimit(player) }).map((_, i) => (
                         <span
                           key={i}
-                          className={`w-2.5 h-1.5 ${
+                          className={`flex-1 h-1.5 min-w-[4px] max-w-[11px] rounded-[1px] ${
                             i < getUpgradesUsed(player) ? 'bg-amber-400' : 'bg-slate-700'
                           }`}
                         />
@@ -989,14 +1035,14 @@ export const RosterView: React.FC<RosterViewProps> = ({
                       <div className="font-bold text-white text-sm truncate">
                         #{player.number} {formatPlayerName(player)}
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono">
+                      <div className="text-[11px] text-slate-400 font-mono truncate">
                         Age {player.age} · Pot: {player.potential} · ${player.contractSalary}M
                       </div>
-                      <div className="flex items-center gap-1 mt-1">
+                      <div className="flex items-center gap-0.5 mt-1.5 w-full max-w-[116px] overflow-hidden">
                         {Array.from({ length: getDrawingLimit(player) }).map((_, i) => (
                           <span
                             key={i}
-                            className={`w-2.5 h-1.5 ${
+                            className={`flex-1 h-1.5 min-w-[4px] max-w-[11px] rounded-[1px] ${
                               i < getUpgradesUsed(player) ? 'bg-amber-400' : 'bg-slate-700'
                             }`}
                           />
@@ -1210,6 +1256,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
                       <span className="text-indigo-300 font-semibold">· {selectedPlayer.personality}</span>
                     )}
                   </div>
+                  {/* Player Statement / Quote */}
+                  <div className="mt-2 text-[11px] sm:text-xs italic text-slate-300 bg-slate-950/70 px-3 py-2 rounded-lg border border-slate-800/80 flex items-start gap-1.5 max-w-xl shadow-inner">
+                    <span className="text-amber-400 font-serif text-sm leading-none shrink-0 select-none">“</span>
+                    <span>{getPlayerStatement(selectedPlayer)}</span>
+                  </div>
                 </div>
               </div>
               <button
@@ -1335,15 +1386,15 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-1">
+                <div className="flex flex-col items-end gap-1 max-w-full min-w-0">
                   <div className="text-[11px] font-bold font-mono text-slate-200 tabular-nums">
                     Drawing Limit: {getUpgradesUsed(selectedPlayer)} / {getDrawingLimit(selectedPlayer)}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1 max-w-[160px]">
                     {Array.from({ length: getDrawingLimit(selectedPlayer) }).map((_, idx) => (
                       <div
                         key={idx}
-                        className={`w-3.5 h-2 ${
+                        className={`w-3 h-2 rounded-[2px] shrink-0 ${
                           idx < getUpgradesUsed(selectedPlayer)
                             ? 'bg-amber-400'
                             : 'bg-slate-800 border border-slate-700'
@@ -1463,42 +1514,105 @@ export const RosterView: React.FC<RosterViewProps> = ({
               </div>
             </div>
 
-            {/* Season Stats Summary */}
-            <div className="retro-card p-3 rounded-xl text-xs">
-              <div className="font-bold text-slate-300 uppercase tracking-wider font-pixel text-[10px] mb-2">
-                SEASON STATS
-              </div>
-              <div className="flex flex-wrap gap-4 text-slate-300 font-mono tabular-nums">
-                <div>Games: <strong>{selectedPlayer.seasonStats.games}</strong></div>
-                {selectedPlayer.position === 'QB' && (
-                  <>
-                    <div>Pass Yds: <strong>{selectedPlayer.seasonStats.passYards}</strong></div>
-                    <div>Pass TDs: <strong>{selectedPlayer.seasonStats.passTds}</strong></div>
-                    <div>INTs: <strong>{selectedPlayer.seasonStats.interceptionsThrown}</strong></div>
-                  </>
-                )}
-                {selectedPlayer.position === 'RB' && (
-                  <>
-                    <div>Rush Yds: <strong>{selectedPlayer.seasonStats.rushYards}</strong></div>
-                    <div>Rush TDs: <strong>{selectedPlayer.seasonStats.rushTds}</strong></div>
-                  </>
-                )}
-                {(selectedPlayer.position === 'WR' || selectedPlayer.position === 'TE') && (
-                  <>
-                    <div>Receptions: <strong>{selectedPlayer.seasonStats.receptions}</strong></div>
-                    <div>Rec Yds: <strong>{selectedPlayer.seasonStats.recYards}</strong></div>
-                    <div>Rec TDs: <strong>{selectedPlayer.seasonStats.recTds}</strong></div>
-                  </>
-                )}
-                {['DE', 'DT', 'LB', 'CB', 'S'].includes(selectedPlayer.position) && (
-                  <>
-                    <div>Tackles: <strong>{selectedPlayer.seasonStats.tackles}</strong></div>
-                    <div>Sacks: <strong>{selectedPlayer.seasonStats.sacks}</strong></div>
-                    <div>INTs: <strong>{selectedPlayer.seasonStats.interceptions}</strong></div>
-                  </>
-                )}
-              </div>
-            </div>
+            {/* Full Season & Career Stats Summary */}
+            {(() => {
+              const s = selectedPlayer.seasonStats;
+              const c = selectedPlayer.careerStats || selectedPlayer.seasonStats;
+              const isDef = ['DE', 'DT', 'LB', 'CB', 'S'].includes(selectedPlayer.position);
+              const isKicker = ['K', 'P'].includes(selectedPlayer.position);
+              const cols = isDef
+                ? [
+                    { label: 'GP', sea: s.games, car: c.games },
+                    { label: 'TKL', sea: s.tackles, car: c.tackles },
+                    { label: 'TFL', sea: s.tacklesForLoss, car: c.tacklesForLoss },
+                    { label: 'SCK', sea: s.sacks, car: c.sacks },
+                    { label: 'INT', sea: s.interceptions, car: c.interceptions },
+                    { label: 'FF', sea: s.forcedFumbles, car: c.forcedFumbles },
+                    { label: 'TD', sea: s.defensiveTds, car: c.defensiveTds }
+                  ]
+                : selectedPlayer.position === 'QB'
+                  ? [
+                      { label: 'GP', sea: s.games, car: c.games },
+                      { label: 'CMP/ATT', sea: `${s.passCompletions}/${s.passAttempts}`, car: `${c.passCompletions}/${c.passAttempts}` },
+                      { label: 'PASS YDS', sea: s.passYards, car: c.passYards },
+                      { label: 'PASS TD', sea: s.passTds, car: c.passTds },
+                      { label: 'INT', sea: s.interceptionsThrown, car: c.interceptionsThrown },
+                      { label: 'SCK TKN', sea: s.sacksTaken, car: c.sacksTaken },
+                      { label: 'RUSH YDS', sea: s.rushYards, car: c.rushYards },
+                      { label: 'RUSH TD', sea: s.rushTds, car: c.rushTds }
+                    ]
+                  : selectedPlayer.position === 'RB'
+                    ? [
+                        { label: 'GP', sea: s.games, car: c.games },
+                        { label: 'CAR', sea: s.rushCarries, car: c.rushCarries },
+                        { label: 'RUSH YDS', sea: s.rushYards, car: c.rushYards },
+                        { label: 'RUSH TD', sea: s.rushTds, car: c.rushTds },
+                        { label: 'REC', sea: s.receptions, car: c.receptions },
+                        { label: 'REC YDS', sea: s.recYards, car: c.recYards },
+                        { label: 'FUM', sea: s.fumbles, car: c.fumbles }
+                      ]
+                    : isKicker
+                      ? [
+                          { label: 'GP', sea: s.games, car: c.games },
+                          { label: 'FG', sea: `${s.fgMade}/${s.fgAttempts}`, car: `${c.fgMade}/${c.fgAttempts}` },
+                          { label: 'PUNTS', sea: s.punts, car: c.punts },
+                          { label: 'PUNT YDS', sea: s.puntYards, car: c.puntYards }
+                        ]
+                      : (selectedPlayer.position === 'WR' || selectedPlayer.position === 'TE')
+                        ? [
+                            { label: 'GP', sea: s.games, car: c.games },
+                            { label: 'REC', sea: s.receptions, car: c.receptions },
+                            { label: 'TGT', sea: s.targets, car: c.targets },
+                            { label: 'REC YDS', sea: s.recYards, car: c.recYards },
+                            { label: 'REC TD', sea: s.recTds, car: c.recTds },
+                            { label: 'DRP', sea: s.drops, car: c.drops }
+                          ]
+                        : [
+                            { label: 'GP', sea: s.games, car: c.games },
+                            { label: 'PASS BLK', sea: selectedPlayer.attributes.passBlock ?? 75, car: selectedPlayer.attributes.passBlock ?? 75 },
+                            { label: 'RUN BLK', sea: selectedPlayer.attributes.runBlock ?? 75, car: selectedPlayer.attributes.runBlock ?? 75 },
+                            { label: 'TKL', sea: s.tackles, car: c.tackles }
+                          ];
+
+              return (
+                <div className="retro-card p-3.5 rounded-xl text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="font-bold text-amber-400 uppercase tracking-wider font-pixel text-[10px]">
+                      SEASON &amp; CAREER STATS
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {selectedPlayer.experience === 0 ? 'Rookie' : `${selectedPlayer.experience} Yrs Pro`}
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-center font-mono tabular-nums text-[11px]">
+                      <thead className="text-slate-400 border-b border-slate-800">
+                        <tr>
+                          <th className="text-left py-1.5 pr-3">SPLIT</th>
+                          {cols.map(col => (
+                            <th key={col.label} className="py-1.5 px-2 whitespace-nowrap">{col.label}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="text-slate-100 border-b border-slate-800/70">
+                          <td className="text-left py-2 pr-3 font-bold text-amber-300">SEASON</td>
+                          {cols.map(col => (
+                            <td key={col.label} className="py-2 px-2">{col.sea}</td>
+                          ))}
+                        </tr>
+                        <tr className="text-emerald-300 font-bold">
+                          <td className="text-left py-2 pr-3">CAREER</td>
+                          {cols.map(col => (
+                            <td key={col.label} className="py-2 px-2">{col.car}</td>
+                          ))}
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Actions */}
             <div className="flex items-center gap-3 pt-2">

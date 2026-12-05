@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { generatePlayer, calculateOverall, createEmptyStats } from '../data/teams';
 import { INITIAL_HALL_OF_FAME, isPlayerHofEligible, buildHofEntry } from '../data/hallOfFame';
+import { REAL_2026_SCHEDULE } from '../data/season2026';
 import { computeSeasonAwards } from './simulation';
 import { formatPlayerName } from '../utils/storage';
 
@@ -36,10 +37,25 @@ export function initializeStandings(teams: Team[]): Record<string, TeamStanding>
   return standings;
 }
 
-export function generateSeasonSchedule(teams: Team[]): GameScheduleMatch[] {
+export function generateSeasonSchedule(teams: Team[], season = 2026): GameScheduleMatch[] {
   const matches: GameScheduleMatch[] = [];
   const totalWeeks = 18;
   if (teams.length < 2) return matches;
+
+  const teamIdSet = new Set(teams.map(t => t.id));
+  if (
+    season === 2026 &&
+    REAL_2026_SCHEDULE.length > 0 &&
+    REAL_2026_SCHEDULE.every(([, awayId, homeId]) => teamIdSet.has(awayId) && teamIdSet.has(homeId))
+  ) {
+    return REAL_2026_SCHEDULE.map(([week, awayId, homeId], idx) => ({
+      id: `m2026-w${week}-${homeId}-${awayId}-${idx}`,
+      week,
+      homeTeamId: homeId,
+      awayTeamId: awayId,
+      isPlayed: false
+    }));
+  }
 
   // Group teams by division in deterministic sorted order
   const divisionKeys = [
@@ -597,51 +613,52 @@ function applyOffseasonProgression(player: Player): Player {
   const clampAttr = (v: number) => Math.max(45, Math.min(99, Math.round(v)));
   const coreKeys = getCorePositions(player.position);
 
-  if (nextAge <= 24) {
-    // Young players develop fastest toward potential
+  if (nextAge <= 25) {
+    // Young players develop briskly toward their ceiling so drafted talent replaces aging veterans
     const gap = Math.max(0, player.potential - player.overall);
-    const boostCount = gap >= 6 ? 3 : 2;
+    const boostCount = gap >= 6 ? 4 : gap >= 2 ? 3 : 2;
     for (let i = 0; i < boostCount; i++) {
       const k = coreKeys[Math.floor(Math.random() * coreKeys.length)];
       const cur = attrs[k] ?? player.overall;
-      const gain = gap >= 8 ? 2 : 1;
+      const gain = gap >= 7 ? 2 : 1;
       if (cur < 99) attrs[k] = clampAttr(cur + gain);
     }
-    attrs.awareness = clampAttr((attrs.awareness ?? 70) + 1);
-  } else if (nextAge <= 26) {
+    attrs.awareness = clampAttr((attrs.awareness ?? 70) + 2);
+  } else if (nextAge <= 28) {
     if (player.overall < player.potential) {
       const k = coreKeys[Math.floor(Math.random() * coreKeys.length)];
       attrs[k] = clampAttr((attrs[k] ?? player.overall) + 1);
+      const k2 = coreKeys[Math.floor(Math.random() * coreKeys.length)];
+      attrs[k2] = clampAttr((attrs[k2] ?? player.overall) + 1);
     }
-    if (Math.random() < 0.6) {
-      attrs.awareness = clampAttr((attrs.awareness ?? 72) + 1);
+    if (Math.random() < 0.65) {
+      attrs.awareness = clampAttr((attrs.awareness ?? 73) + 1);
     }
-  } else if (nextAge <= 29) {
-    // Prime years: peak awareness, physicals hold steady
-    if (player.morale >= 82 && Math.random() < 0.55) {
+  } else if (nextAge <= 31) {
+    // Prime years (29-31): hold athletic ratings steady; awareness sharpens
+    if (player.morale >= 78 && Math.random() < 0.65) {
       attrs.awareness = clampAttr((attrs.awareness ?? 75) + 1);
     }
   } else {
-    // Age 30+ regression curve (softer on QB/K/P)
+    // Age 32+ gradual decline curve (softer on QB/K/P and elite veterans)
     const isLongevityPos = player.position === 'QB' || player.position === 'K' || player.position === 'P';
-    const decaySeverity = nextAge >= 35 ? 2 : nextAge >= 32 ? 1 : 0;
-    if (decaySeverity > 0 || !isLongevityPos) {
-      if (Math.random() < (isLongevityPos ? 0.35 : 0.7)) {
-        attrs.speed = clampAttr((attrs.speed ?? 75) - (nextAge >= 34 && !isLongevityPos ? 2 : 1));
+    const decaySeverity = nextAge >= 36 ? 2 : nextAge >= 32 ? 1 : 0;
+    if (decaySeverity > 0) {
+      if (Math.random() < (isLongevityPos ? 0.3 : 0.58)) {
+        attrs.speed = clampAttr((attrs.speed ?? 75) - (nextAge >= 35 && !isLongevityPos ? 2 : 1));
       }
-      if (Math.random() < (isLongevityPos ? 0.3 : 0.65)) {
-        attrs.agility = clampAttr((attrs.agility ?? 75) - (nextAge >= 34 && !isLongevityPos ? 2 : 1));
+      if (Math.random() < (isLongevityPos ? 0.25 : 0.52)) {
+        attrs.agility = clampAttr((attrs.agility ?? 75) - (nextAge >= 35 && !isLongevityPos ? 2 : 1));
       }
-      if (nextAge >= 33 && Math.random() < 0.65) {
-        attrs.stamina = clampAttr((attrs.stamina ?? 75) - (nextAge >= 35 ? 2 : 1));
+      if (nextAge >= 34 && Math.random() < 0.55) {
+        attrs.stamina = clampAttr((attrs.stamina ?? 75) - (nextAge >= 36 ? 2 : 1));
       }
-      if (!isLongevityPos && nextAge >= 34 && Math.random() < 0.45) {
+      if (!isLongevityPos && nextAge >= 35 && Math.random() < 0.4) {
         const physicalAttr = coreKeys[0];
         attrs[physicalAttr] = clampAttr((attrs[physicalAttr] ?? 75) - 1);
       }
     }
-    // Veteran craftiness keeps awareness high
-    if (nextAge <= 35 && Math.random() < 0.45) {
+    if (nextAge <= 36 && Math.random() < 0.5) {
       attrs.awareness = clampAttr((attrs.awareness ?? 78) + 1);
     }
   }
@@ -718,6 +735,20 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
   const nextSeason = career.season + 1;
   const hofList = [...(career.hallOfFame || INITIAL_HALL_OF_FAME)];
   const hofKeys = new Set(hofList.map(h => `${h.playerName.toLowerCase()}__${h.teamId}`));
+  const seasonAlreadyHasInductee = hofList.some(
+    h => h.inductedSeason === career.season && !h.id.startsWith('hof-legend-')
+  );
+
+  interface HofCandidate {
+    player: Player;
+    team: Team;
+    champs: number;
+    mvps: number;
+    score: number;
+    summaryRef: RetiredPlayerSummary;
+    isUserTeam: boolean;
+  }
+  const hofCandidates: HofCandidate[] = [];
 
   const userRetirements: RetiredPlayerSummary[] = [];
   const notableLeagueRetirements: RetiredPlayerSummary[] = [];
@@ -726,6 +757,15 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
   const userContractMoves: OffseasonRosterMove[] = [];
   const userTopProgressions: OffseasonReport['userTopProgressions'] = [];
   const offseasonNews: NonNullable<CareerSaveData['recentNews']> = [];
+
+  const claimedOriginalsByRound = new Set<string>();
+  career.teams.forEach(t => {
+    (t.draftPicks || []).forEach(pk => {
+      if (pk.year === nextSeason && pk.originalTeamId) {
+        claimedOriginalsByRound.add(`${pk.round}__${pk.originalTeamId}`);
+      }
+    });
+  });
 
   const updatedTeams = career.teams.map(team => {
     const isUserTeam = team.id === career.userTeamId;
@@ -741,29 +781,6 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
         const playerChamps = countPlayerChampionshipsDuringCareer(p, team.id, career.season, career.history);
         const playerMvps = countPlayerMvps(p, team.abbreviation, career.awards);
         const key = `${p.firstName} ${p.lastName}__${team.id}`.toLowerCase();
-        let hofInducted = false;
-
-        if (isPlayerHofEligible(p) && !hofKeys.has(key)) {
-          hofKeys.add(key);
-          const entry = buildHofEntry(p, team, career.season, playerChamps, playerMvps);
-          hofList.unshift(entry);
-          hofInducted = true;
-          hofInductees.push({
-            playerName: entry.playerName,
-            position: entry.position,
-            teamAbbr: team.abbreviation,
-            championships: playerChamps,
-            mvps: playerMvps,
-            overallPeak: entry.overallPeak,
-            highlight: entry.careerHighlight
-          });
-          offseasonNews.push({
-            id: `hof-${career.season}-${p.id}`,
-            week: 0,
-            category: 'MILESTONE',
-            text: `HALL OF FAME: ${team.abbreviation} ${p.position} ${entry.playerName} enshrined after ${Math.max(1, p.experience)} seasons!`
-          });
-        }
 
         const retiredSummary: RetiredPlayerSummary = {
           playerId: p.id,
@@ -774,13 +791,40 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
           age: p.age,
           experience: p.experience,
           overall: p.overall,
-          hofInducted,
+          hofInducted: false,
           careerLine: formatRetiredCareerLine(p)
         };
 
+        if (!seasonAlreadyHasInductee && isPlayerHofEligible(p) && !hofKeys.has(key)) {
+          const cs = p.careerStats;
+          const score =
+            p.overall * 3 +
+            playerMvps * 50 +
+            playerChamps * 25 +
+            p.experience * 2.5 +
+            cs.passYards / 500 +
+            cs.rushYards / 180 +
+            cs.recYards / 180 +
+            cs.tackles / 14 +
+            cs.sacks * 1.6 +
+            cs.interceptions * 3.5 +
+            cs.fgMade * 0.4 +
+            (isUserTeam ? 10 : 0);
+
+          hofCandidates.push({
+            player: p,
+            team,
+            champs: playerChamps,
+            mvps: playerMvps,
+            score,
+            summaryRef: retiredSummary,
+            isUserTeam
+          });
+        }
+
         if (isUserTeam) {
           userRetirements.push(retiredSummary);
-        } else if (p.overall >= 82 || hofInducted) {
+        } else if (p.overall >= 82) {
           notableLeagueRetirements.push(retiredSummary);
         }
         continue;
@@ -825,8 +869,8 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
       const capAfter = curPayroll + marketSalary;
       const isNeededStarter = !expPlayer.isBenched || !hasActiveAtPos(expPlayer.position);
       const shouldKeep =
-        (isNeededStarter && capAfter <= capLimit + 4) ||
-        (!isNeededStarter && expPlayer.overall >= 76 && expPlayer.age <= 30 && capAfter <= capLimit - 12 && retainedPool.length < MAX_ROSTER_SIZE - 3);
+        (isNeededStarter && capAfter <= capLimit + (expPlayer.overall >= 85 ? 16 : 8)) ||
+        (!isNeededStarter && expPlayer.overall >= 76 && expPlayer.age <= 30 && capAfter <= capLimit - 10 && retainedPool.length < MAX_ROSTER_SIZE - 3);
 
       if (shouldKeep) {
         const clampedSalary = +Math.max(1.0, Math.min(marketSalary, Math.max(1.2, capLimit - curPayroll))).toFixed(1);
@@ -858,31 +902,32 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
       }
     }
 
-    // 3. Ensure every core position is filled and roster stays healthy within MAX_ROSTER_SIZE & cap
+    // 3. Ensure every core position is filled with competitive FA talent so rosters stay strong over 10+ seasons
+    const teamCultureBoost = Math.round(((team.facilities?.scouting || 2) - 2) * 1.4);
     const coreRequirements: { pos: Position; minCount: number; targetRating: number }[] = [
-      { pos: 'QB', minCount: 1, targetRating: 75 },
-      { pos: 'RB', minCount: 1, targetRating: 74 },
-      { pos: 'WR', minCount: 2, targetRating: 74 },
-      { pos: 'TE', minCount: 1, targetRating: 73 },
-      { pos: 'LT', minCount: 1, targetRating: 73 },
-      { pos: 'LG', minCount: 1, targetRating: 73 },
-      { pos: 'C', minCount: 1, targetRating: 73 },
-      { pos: 'RG', minCount: 1, targetRating: 73 },
-      { pos: 'RT', minCount: 1, targetRating: 73 },
-      { pos: 'DE', minCount: 2, targetRating: 73 },
-      { pos: 'DT', minCount: 1, targetRating: 73 },
-      { pos: 'LB', minCount: 2, targetRating: 73 },
-      { pos: 'CB', minCount: 2, targetRating: 74 },
-      { pos: 'S', minCount: 1, targetRating: 73 },
-      { pos: 'K', minCount: 1, targetRating: 74 },
-      { pos: 'P', minCount: 1, targetRating: 73 }
+      { pos: 'QB', minCount: 1, targetRating: 80 + teamCultureBoost },
+      { pos: 'RB', minCount: 1, targetRating: 78 + teamCultureBoost },
+      { pos: 'WR', minCount: 2, targetRating: 79 + teamCultureBoost },
+      { pos: 'TE', minCount: 1, targetRating: 77 + teamCultureBoost },
+      { pos: 'LT', minCount: 1, targetRating: 77 + teamCultureBoost },
+      { pos: 'LG', minCount: 1, targetRating: 76 + teamCultureBoost },
+      { pos: 'C', minCount: 1, targetRating: 77 + teamCultureBoost },
+      { pos: 'RG', minCount: 1, targetRating: 76 + teamCultureBoost },
+      { pos: 'RT', minCount: 1, targetRating: 77 + teamCultureBoost },
+      { pos: 'DE', minCount: 2, targetRating: 79 + teamCultureBoost },
+      { pos: 'DT', minCount: 1, targetRating: 77 + teamCultureBoost },
+      { pos: 'LB', minCount: 2, targetRating: 78 + teamCultureBoost },
+      { pos: 'CB', minCount: 2, targetRating: 79 + teamCultureBoost },
+      { pos: 'S', minCount: 1, targetRating: 78 + teamCultureBoost },
+      { pos: 'K', minCount: 1, targetRating: 77 },
+      { pos: 'P', minCount: 1, targetRating: 76 }
     ];
 
     for (const req of coreRequirements) {
       while (retainedPool.filter(p => p.position === req.pos).length < req.minCount && retainedPool.length < MAX_ROSTER_SIZE) {
         const capRoom = Math.max(1.0, +(capLimit - payrollFromRetained()).toFixed(1));
         const rookieAge = 22 + Math.floor(Math.random() * 4);
-        const signed = generatePlayer(req.pos, req.targetRating, undefined, { age: rookieAge, isBenched: false });
+        const signed = generatePlayer(req.pos, Math.min(86, req.targetRating), undefined, { age: rookieAge, isBenched: false });
         signed.contractSalary = +Math.max(1.0, Math.min(signed.contractSalary, Math.max(1.0, capRoom * 0.35))).toFixed(1);
         signed.contractYears = 2;
         retainedPool.push(signed);
@@ -899,34 +944,72 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
       }
     }
 
-    // Ensure at least one starter per core role is unbenched
+    // Ensure starters are set cleanly; for CPU teams automatically start the highest-OVR players so drafted stars actually play!
     for (const req of coreRequirements) {
       const posPlayers = retainedPool.filter(p => p.position === req.pos);
-      if (posPlayers.length > 0 && posPlayers.filter(p => !p.isBenched).length < req.minCount) {
+      if (posPlayers.length === 0) continue;
+      if (!isUserTeam) {
+        const sorted = [...posPlayers].sort((a, b) => b.overall - a.overall);
+        sorted.forEach((pl, idx) => {
+          pl.isBenched = idx >= req.minCount;
+        });
+      } else if (posPlayers.filter(p => !p.isBenched).length < req.minCount) {
         const best = [...posPlayers].sort((a, b) => b.overall - a.overall).slice(0, req.minCount);
         best.forEach(b => { b.isBenched = false; });
       }
     }
 
+    // Preserve ALL traded / acquired / extra picks for nextSeason without dropping multi-pick trades!
     const preservedFuturePicks = (team.draftPicks || []).filter(pk => pk.year > nextSeason);
-    const nextSeasonPicks = Array.from({ length: 7 }, (_, rIdx) => {
+    const ownedNextSeasonPicks = (team.draftPicks || []).filter(pk => pk.year === nextSeason);
+    const defaultNextPicks: Team['draftPicks'] = [];
+    for (let rIdx = 0; rIdx < 7; rIdx++) {
       const round = rIdx + 1;
-      const existingRoundPick = (team.draftPicks || []).find(pk => pk.year === nextSeason && pk.round === round);
-      return existingRoundPick || {
-        id: `${team.id}-${nextSeason}-r${round}`,
-        round,
-        year: nextSeason,
-        originalTeamId: team.id
-      };
-    });
+      const key = `${round}__${team.id}`;
+      if (!claimedOriginalsByRound.has(key)) {
+        defaultNextPicks.push({
+          id: `${team.id}-${nextSeason}-r${round}`,
+          round,
+          year: nextSeason,
+          originalTeamId: team.id
+        });
+      }
+    }
 
     return {
       ...team,
       budget: +(team.budget + 12).toFixed(1),
       roster: retainedPool.slice(0, MAX_ROSTER_SIZE),
-      draftPicks: [...nextSeasonPicks, ...preservedFuturePicks]
+      draftPicks: [...ownedNextSeasonPicks, ...defaultNextPicks, ...preservedFuturePicks]
     };
   });
+
+  // Enforce strictly at most 1 Hall of Fame inductee per season year
+  if (!seasonAlreadyHasInductee && hofCandidates.length > 0) {
+    hofCandidates.sort((a, b) => b.score - a.score);
+    const top = hofCandidates[0];
+    const entry = buildHofEntry(top.player, top.team, career.season, top.champs, top.mvps);
+    hofList.unshift(entry);
+    top.summaryRef.hofInducted = true;
+    if (!top.isUserTeam && !notableLeagueRetirements.some(r => r.playerId === top.player.id)) {
+      notableLeagueRetirements.push(top.summaryRef);
+    }
+    hofInductees.push({
+      playerName: entry.playerName,
+      position: entry.position,
+      teamAbbr: top.team.abbreviation,
+      championships: top.champs,
+      mvps: top.mvps,
+      overallPeak: entry.overallPeak,
+      highlight: entry.careerHighlight
+    });
+    offseasonNews.push({
+      id: `hof-${career.season}-${top.player.id}`,
+      week: 0,
+      category: 'MILESTONE',
+      text: `HALL OF FAME CLASS OF ${career.season}: ${top.team.abbreviation} ${top.player.position} ${entry.playerName} enshrined (1/yr)!`
+    });
+  }
 
   notableLeagueRetirements.sort((a, b) => b.overall - a.overall);
   userTopProgressions.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
@@ -960,7 +1043,7 @@ export function advanceToNextSeason(career: CareerSaveData): CareerSaveData {
     hallOfFame: hofList,
     offseasonReport,
     inProgressMatch: undefined,
-    schedule: generateSeasonSchedule(updatedTeams),
+    schedule: generateSeasonSchedule(updatedTeams, nextSeason),
     standings: initializeStandings(updatedTeams),
     recentNews: [...offseasonNews, ...(career.recentNews || [])].slice(0, 12)
   };

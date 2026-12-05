@@ -1,6 +1,9 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { audio } from './utils/audio';
+import { requestScreenWakeLock } from './utils/wakeLock';
+import { registerServiceWorkerAndNotifications } from './utils/notifications';
 
 // Prevent unwanted double-tap zoom, pinch zoom, and zoom-in on mobile app resume
 if (typeof document !== 'undefined') {
@@ -21,13 +24,24 @@ if (typeof document !== 'undefined') {
     }
   };
 
+  const handleInteractionWake = () => {
+    audio.ensureMediaSessionBound();
+    void requestScreenWakeLock();
+  };
+
+  registerServiceWorkerAndNotifications();
+  void requestScreenWakeLock();
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       resetViewportZoom();
+      void requestScreenWakeLock();
     }
   });
   window.addEventListener('pageshow', resetViewportZoom);
   window.addEventListener('focus', resetViewportZoom);
+  window.addEventListener('pointerdown', handleInteractionWake, { passive: true });
+  window.addEventListener('keydown', handleInteractionWake, { passive: true });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -12,6 +12,7 @@ interface DraftSlot {
   round: number;
   pickInRound: number;
   teamId: string;
+  pickId?: string;
 }
 
 interface DraftLogEntry {
@@ -88,42 +89,57 @@ export const DraftView: React.FC<DraftViewProps> = ({
     const slots: DraftSlot[] = [];
     let overallCounter = 1;
 
+    // Identify the active draft year (lowest year present in team picks, e.g. current season)
+    const allYears = allTeams.flatMap(t => (t.draftPicks || []).map(p => p.year)).filter(Boolean);
+    const activeDraftYear = allYears.length > 0 ? Math.min(...allYears) : undefined;
+
     for (let round = 1; round <= 7; round++) {
-      // Check which team owns each original team's pick in this round
-      const assignedThisRound: { origIdx: number; ownerId: string }[] = [];
-      const fallbackPool: string[] = [];
+      const assignedByOrig: { origIdx: number; ownerId: string; pickId?: string }[] = [];
+      const extraBonusPicks: { ownerId: string; pickId?: string }[] = [];
 
       allTeams.forEach(owner => {
-        const roundPicks = (owner.draftPicks || []).filter(p => p.round === round);
-        roundPicks.forEach(pk => {
+        // Use active draft year picks if year-filtered picks exist, plus any bonus picks tagged for active year
+        const ownerPicks = (owner.draftPicks || []).filter(p => p.round === round);
+        const yearPicks =
+          activeDraftYear !== undefined && ownerPicks.some(p => p.year <= activeDraftYear)
+            ? ownerPicks.filter(p => p.year <= activeDraftYear)
+            : ownerPicks.slice(0, Math.max(1, ownerPicks.filter(p => !activeDraftYear || p.year === ownerPicks[0]?.year).length));
+
+        yearPicks.forEach(pk => {
           const origIdx = baseTeamOrder.findIndex(bt => bt.id === pk.originalTeamId);
-          if (origIdx >= 0 && !assignedThisRound.some(a => a.origIdx === origIdx)) {
-            assignedThisRound.push({ origIdx, ownerId: owner.id });
+          if (origIdx >= 0 && !assignedByOrig.some(a => a.origIdx === origIdx)) {
+            assignedByOrig.push({ origIdx, ownerId: owner.id, pickId: pk.id });
           } else {
-            fallbackPool.push(owner.id);
+            extraBonusPicks.push({ ownerId: owner.id, pickId: pk.id });
           }
         });
       });
 
-      const resolvedIds: string[] = [];
+      const resolvedSlots: { ownerId: string; pickId?: string }[] = [];
       for (let i = 0; i < baseTeamOrder.length; i++) {
-        const found = assignedThisRound.find(a => a.origIdx === i);
+        const found = assignedByOrig.find(a => a.origIdx === i);
         if (found) {
-          resolvedIds.push(found.ownerId);
-        } else if (fallbackPool.length > 0) {
-          resolvedIds.push(fallbackPool.shift()!);
+          resolvedSlots.push({ ownerId: found.ownerId, pickId: found.pickId });
+        } else if (extraBonusPicks.length > 0) {
+          resolvedSlots.push(extraBonusPicks.shift()!);
         } else {
-          resolvedIds.push(baseTeamOrder[i].id);
+          resolvedSlots.push({ ownerId: baseTeamOrder[i].id });
         }
       }
 
-      resolvedIds.forEach((ownerId, idx) => {
+      // Append any remaining traded/shop compensatory picks at the end of this round so they are NEVER dropped!
+      while (extraBonusPicks.length > 0) {
+        resolvedSlots.push(extraBonusPicks.shift()!);
+      }
+
+      resolvedSlots.forEach((slotEntry, idx) => {
         const overallPick = overallCounter++;
         slots.push({
           overallPick,
           round,
           pickInRound: idx + 1,
-          teamId: slotOverrides[overallPick] || ownerId
+          teamId: slotOverrides[overallPick] || slotEntry.ownerId,
+          pickId: slotEntry.pickId
         });
       });
     }
@@ -145,7 +161,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const SCOUT_COST = 15;
   const ROOKIE_BOOST_COST = 35;
   const getBuyPickCost = (round: number) => {
-    const table: Record<number, number> = { 1: 145, 2: 105, 3: 75, 4: 55, 5: 45, 6: 35, 7: 25 };
+    const table: Record<number, number> = { 1: 300, 2: 120, 3: 85, 4: 60, 5: 45, 6: 35, 7: 25 };
     return table[round] ?? 30;
   };
 
@@ -298,9 +314,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
     const nextTeams = allTeams.map(t => {
       if (t.id !== team.id) return t;
-      const pickIdx = (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
-      const nextPicks = pickIdx >= 0
-        ? t.draftPicks.filter((_, i) => i !== pickIdx)
+      const pickIdx = currentSlot.pickId
+        ? (t.draftPicks || []).findIndex(pk => pk.id === currentSlot.pickId)
+        : (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
+      const fallbackIdx = pickIdx >= 0 ? pickIdx : (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
+      const nextPicks = fallbackIdx >= 0
+        ? t.draftPicks.filter((_, i) => i !== fallbackIdx)
         : t.draftPicks;
       return {
         ...t,
@@ -344,8 +363,11 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
     const nextTeams = allTeams.map(t => {
       if (t.id !== team.id) return t;
-      const pickIdx = (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
-      const nextPicks = pickIdx >= 0 ? t.draftPicks.filter((_, i) => i !== pickIdx) : t.draftPicks;
+      const pickIdx = currentSlot.pickId
+        ? (t.draftPicks || []).findIndex(pk => pk.id === currentSlot.pickId)
+        : (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
+      const fallbackIdx = pickIdx >= 0 ? pickIdx : (t.draftPicks || []).findIndex(pk => pk.round === currentSlot.round);
+      const nextPicks = fallbackIdx >= 0 ? t.draftPicks.filter((_, i) => i !== fallbackIdx) : t.draftPicks;
       return { ...t, draftPicks: nextPicks };
     });
     onUpdateTeams(nextTeams);
@@ -382,9 +404,19 @@ export const DraftView: React.FC<DraftViewProps> = ({
     audio.playSuccess();
     confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
 
+    const remainingPickIds = new Set(remainingUserSlots.map(s => s.pickId).filter(Boolean));
+    const allYears = allTeams.flatMap(t => (t.draftPicks || []).map(p => p.year)).filter(Boolean);
+    const activeDraftYear = allYears.length > 0 ? Math.min(...allYears) : undefined;
     const nextTeams = allTeams.map(t => {
       if (t.id !== team.id) return t;
-      return { ...t, draftPicks: [] };
+      return {
+        ...t,
+        draftPicks: (t.draftPicks || []).filter(pk => {
+          if (pk.id && remainingPickIds.has(pk.id)) return false;
+          if (activeDraftYear !== undefined && pk.year > activeDraftYear) return true;
+          return false;
+        })
+      };
     });
     onUpdateTeams(nextTeams);
     if (totalCrazers > 0) {
@@ -415,7 +447,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
       const isUserPick = slot.teamId === team.id;
       if (isUserPick && draftingTeam.roster.length >= MAX_ROSTER_SIZE) {
         const crazersValue = getPickCrazersValue(slot.round);
-        const pickIdx = draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
+        const exactIdx = slot.pickId
+          ? draftingTeam.draftPicks.findIndex(pk => pk.id === slot.pickId)
+          : -1;
+        const pickIdx = exactIdx >= 0 ? exactIdx : draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
         if (pickIdx >= 0) draftingTeam.draftPicks.splice(pickIdx, 1);
         onAddCrazers?.(crazersValue, `Exchanged Pick #${slot.overallPick} (Roster Full)`);
         newLogs.unshift({
@@ -461,7 +496,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
         }
       }
 
-      const pickIdx = draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
+      const exactIdx = slot.pickId
+        ? draftingTeam.draftPicks.findIndex(pk => pk.id === slot.pickId)
+        : -1;
+      const pickIdx = exactIdx >= 0 ? exactIdx : draftingTeam.draftPicks.findIndex(pk => pk.round === slot.round);
       if (pickIdx >= 0) draftingTeam.draftPicks.splice(pickIdx, 1);
 
       if (isUserPick) {

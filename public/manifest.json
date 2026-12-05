@@ -8,7 +8,7 @@
   "background_color": "#050811",
   "theme_color": "#050811",
   "orientation": "landscape-primary",
-  "version": "1.0.9",
+  "version": "2.0.0",
   "icons": [
     {
       "src": "/icon-192.png",

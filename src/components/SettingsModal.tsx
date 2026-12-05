@@ -17,11 +17,19 @@ import {
   ERGONOMIC_DEFENSE_BUTTONS,
   OVERLAY_OFFENSE_BUTTONS,
   OVERLAY_DEFENSE_BUTTONS,
-  saveSettings
+  deconflictButtonMap,
+  saveSettings,
+  APP_VERSION
 } from '../utils/storage';
-import { Sliders, Gamepad2, X, Volume2, VolumeX, Target, RotateCcw, Gauge, Hand, Move, ArrowLeftRight, Shield } from 'lucide-react';
+import {
+  isNotificationSupported,
+  getNotificationPermission,
+  requestNotificationPermission
+} from '../utils/notifications';
+import { Sliders, Gamepad2, X, Volume2, VolumeX, Target, RotateCcw, Gauge, Hand, Move, ArrowLeftRight, Shield, Bell } from 'lucide-react';
 
 interface SettingsModalProps {
+  slotId?: number | null;
   currentSettings: GameSettings;
   initialTab?: 'GENERAL' | 'CONTROLS';
   onUpdateSettings: (settings: GameSettings) => void;
@@ -30,9 +38,9 @@ interface SettingsModalProps {
 
 const OFFENSE_BUTTON_META: { id: OffenseButtonId; label: string; colorClass: string }[] = [
   { id: 'STICK', label: 'STICK', colorClass: 'border-amber-400 text-amber-300' },
-  { id: 'WR1', label: '[1] WR1', colorClass: 'border-amber-400 text-amber-300' },
-  { id: 'WR2', label: '[2] WR2', colorClass: 'border-amber-400 text-amber-300' },
-  { id: 'TE', label: '[3] TE', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'WR1', label: 'WR1', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'WR2', label: 'WR2', colorClass: 'border-amber-400 text-amber-300' },
+  { id: 'TE', label: 'TE', colorClass: 'border-amber-400 text-amber-300' },
   { id: 'PUMP', label: 'PUMP', colorClass: 'border-indigo-400 text-indigo-200' },
   { id: 'QBRUN', label: 'QB RUN', colorClass: 'border-amber-400 text-amber-200' },
   { id: 'TRAJ', label: 'TRAJ', colorClass: 'border-cyan-400 text-cyan-200' },
@@ -52,6 +60,7 @@ const DEFENSE_BUTTON_META: { id: DefenseButtonId; label: string; colorClass: str
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  slotId = null,
   currentSettings,
   initialTab = 'GENERAL',
   onUpdateSettings,
@@ -60,7 +69,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [settings, setSettings] = useState<GameSettings>({ ...currentSettings });
   const [activeTab, setActiveTab] = useState<'GENERAL' | 'CONTROLS'>(initialTab);
   const [previewSide, setPreviewSide] = useState<'OFFENSE' | 'DEFENSE'>('OFFENSE');
+  const [offenseSubFilter, setOffenseSubFilter] = useState<'ALL' | 'PASS' | 'RUN'>('ALL');
   const [draggingButton, setDraggingButton] = useState<{ side: 'OFFENSE' | 'DEFENSE'; id: OffenseButtonId | DefenseButtonId } | null>(null);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() => getNotificationPermission());
   const previewRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -69,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     setSettings({ ...currentSettings });
-  }, [currentSettings]);
+  }, [currentSettings, slotId]);
 
   const rawLayoutMode = settings.controlLayout?.mode;
   const controlLayout: ControlLayoutConfig = {
@@ -96,7 +107,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const commitSettings = (next: GameSettings) => {
     setSettings(next);
-    saveSettings(next);
+    saveSettings(next, slotId);
     onUpdateSettings(next);
     audio.setVolumes(next.soundVolume, next.musicVolume, next.crowdVolume);
   };
@@ -217,33 +228,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 
-  const activeOffenseMap: Record<OffenseButtonId, ControlClusterOffset> =
+  const activeOffenseMap: Record<OffenseButtonId, ControlClusterOffset> = deconflictButtonMap(
     controlLayout.mode === 'ERGONOMIC_SPLIT'
       ? { ...ERGONOMIC_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) }
       : controlLayout.mode === 'OVERLAY_CORNERS'
         ? { ...OVERLAY_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) }
-        : { ...DEFAULT_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) };
+        : { ...DEFAULT_OFFENSE_BUTTONS, ...(controlLayout.offenseButtons || {}) },
+    controlLayout.mode === 'ERGONOMIC_SPLIT' ? ERGONOMIC_OFFENSE_BUTTONS : DEFAULT_OFFENSE_BUTTONS
+  );
 
-  const activeDefenseMap: Record<DefenseButtonId, ControlClusterOffset> =
+  const activeDefenseMap: Record<DefenseButtonId, ControlClusterOffset> = deconflictButtonMap(
     controlLayout.mode === 'ERGONOMIC_SPLIT'
       ? { ...ERGONOMIC_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) }
       : controlLayout.mode === 'OVERLAY_CORNERS'
         ? { ...OVERLAY_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) }
-        : { ...DEFAULT_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) };
+        : { ...DEFAULT_DEFENSE_BUTTONS, ...(controlLayout.defenseButtons || {}) },
+    controlLayout.mode === 'ERGONOMIC_SPLIT' ? ERGONOMIC_DEFENSE_BUTTONS : DEFAULT_DEFENSE_BUTTONS
+  );
 
   return (
-    <div className="fixed inset-0 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-[70]">
+    <div className="fixed inset-0 bg-slate-950/92 flex items-center justify-center p-3 sm:p-4 z-[70]">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <Sliders className="w-5 h-5 text-amber-400" />
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-black font-athletic text-white">SETTINGS</h2>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">v1.0.9</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel">
+                  v{APP_VERSION}
+                </span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 font-pixel">
+                  {slotId ? `SLOT #${slotId} ONLY` : 'QUICK MATCH / MENU'}
+                </span>
               </div>
-              <div className="text-[11px] text-slate-400">Changes apply &amp; save instantly</div>
+              <div className="text-[11px] text-slate-400">
+                {slotId ? `Saved exclusively to Save Slot #${slotId}` : 'Changes apply & save instantly'}
+              </div>
             </div>
           </div>
           <button
@@ -447,6 +469,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   commitSettings({ ...settings, crtFilter: val })
                 )}
               </div>
+
+              {isNotificationSupported() && (
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+                    <div>
+                      <div className="text-slate-200 font-bold">3-Day Come Back Alerts</div>
+                      <div className="text-[11px] text-slate-400">
+                        Offline gameday reminders every 3 days even when app is closed
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      audio.playClick();
+                      const granted = await requestNotificationPermission();
+                      setNotifPerm(getNotificationPermission());
+                      if (granted) audio.playSelect();
+                    }}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-black font-athletic transition shrink-0 ${
+                      notifPerm === 'granted'
+                        ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                        : notifPerm === 'denied'
+                          ? 'bg-rose-500/20 border border-rose-400/40 text-rose-300'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    }`}
+                  >
+                    {notifPerm === 'granted' ? 'ENABLED' : notifPerm === 'denied' ? 'BLOCKED' : 'ENABLE'}
+                  </button>
+                </div>
+              )}
             </div>
           </>
         ) : (
@@ -569,6 +623,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
+              {previewSide === 'OFFENSE' && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-[11px] text-slate-400 shrink-0 font-medium">View Controls:</span>
+                  {(['ALL', 'PASS', 'RUN'] as const).map(tab => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => { audio.playClick(); setOffenseSubFilter(tab); }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold font-athletic transition ${
+                        offenseSubFilter === tab
+                          ? 'bg-amber-500 text-slate-950 shadow font-black'
+                          : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {tab === 'ALL' ? 'All (11)' : tab === 'PASS' ? 'Passing / QB' : 'Rushing & Jukes'}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* Interactive Field Layout Preview */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -584,9 +658,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div
                     ref={previewRef}
                     onPointerMove={handlePreviewPointerMove}
-                    onPointerUp={() => setDraggingButton(null)}
+                    onPointerUp={() => {
+                      if (draggingButton) {
+                        if (draggingButton.side === 'OFFENSE') {
+                          updateControlLayout({
+                            offenseButtons: deconflictButtonMap(controlLayout.offenseButtons, DEFAULT_OFFENSE_BUTTONS)
+                          });
+                        } else {
+                          updateControlLayout({
+                            defenseButtons: deconflictButtonMap(controlLayout.defenseButtons, DEFAULT_DEFENSE_BUTTONS)
+                          });
+                        }
+                      }
+                      setDraggingButton(null);
+                    }}
                     onPointerCancel={() => setDraggingButton(null)}
-                    className="relative w-full h-48 sm:h-52 bg-gradient-to-b from-emerald-900 via-emerald-800 to-emerald-900 overflow-hidden touch-none"
+                    className="relative w-full h-52 sm:h-56 bg-gradient-to-b from-emerald-900 via-emerald-800 to-emerald-900 overflow-hidden touch-none"
                   >
                     {/* Yard lines */}
                     {[15, 30, 50, 70, 85].map(x => (
@@ -608,6 +695,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <>
                         {OFFENSE_BUTTON_META.map(btn => {
                           if (btn.id === 'STICK' && !controlLayout.showThumbstick) return null;
+                          const isPassBtn = ['WR1', 'WR2', 'TE', 'PUMP', 'QBRUN', 'TRAJ'].includes(btn.id);
+                          const isRunBtn = ['JUKE_UP', 'JUKE_DN', 'STIFF_ARM', 'HURDLE', 'SLIDE'].includes(btn.id);
+                          if (offenseSubFilter === 'PASS' && isRunBtn) return null;
+                          if (offenseSubFilter === 'RUN' && isPassBtn) return null;
+
                           const pos = activeOffenseMap[btn.id] || DEFAULT_OFFENSE_BUTTONS[btn.id];
                           const dispX = controlLayout.leftHanded ? 100 - pos.xPct : pos.xPct;
                           return (
@@ -622,13 +714,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 left: `${dispX}%`,
                                 top: `${pos.yPct}%`,
                                 opacity: controlLayout.buttonOpacity,
-                                transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                                transform: `translate(-50%, -50%) scale(${Math.min(1.05, controlLayout.buttonScale)})`
                               }}
                               className={`absolute cursor-grab active:cursor-grabbing ${
                                 btn.id === 'STICK'
-                                  ? 'w-10 h-10 rounded-full flex items-center justify-center'
-                                  : 'px-2 py-1 rounded-lg'
-                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                                  ? 'w-9 h-9 rounded-full flex items-center justify-center'
+                                  : 'px-1.5 py-0.5 rounded-md'
+                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[8px] font-black font-athletic shadow-lg whitespace-nowrap`}
                             >
                               {btn.label}
                             </div>
@@ -653,13 +745,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 left: `${dispX}%`,
                                 top: `${pos.yPct}%`,
                                 opacity: controlLayout.buttonOpacity,
-                                transform: `translate(-50%, -50%) scale(${Math.min(1.12, controlLayout.buttonScale)})`
+                                transform: `translate(-50%, -50%) scale(${Math.min(1.05, controlLayout.buttonScale)})`
                               }}
                               className={`absolute cursor-grab active:cursor-grabbing ${
                                 btn.id === 'STICK'
-                                  ? 'w-10 h-10 rounded-full flex items-center justify-center'
-                                  : 'px-2 py-1 rounded-lg'
-                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[9px] font-black font-athletic shadow-lg whitespace-nowrap`}
+                                  ? 'w-9 h-9 rounded-full flex items-center justify-center'
+                                  : 'px-1.5 py-0.5 rounded-md'
+                              } bg-slate-950/92 border-2 ${btn.colorClass} text-[8px] font-black font-athletic shadow-lg whitespace-nowrap`}
                             >
                               {btn.label}
                             </div>
@@ -690,12 +782,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
                 <div>
                   <div className="text-slate-200 font-bold">Virtual Analog Thumbstick</div>
-                  <div className="text-[11px] text-slate-400">Dedicated steering stick so your thumb never blocks players</div>
+                  <div className="text-[11px] text-slate-400">Works independently even when On-Screen Action Buttons are OFF</div>
                 </div>
                 {renderTogglePair(controlLayout.showThumbstick, (val) =>
                   updateControlLayout({ showThumbstick: val })
                 )}
               </div>
+
+              {controlLayout.showThumbstick && (
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                  <div>
+                    <div className="text-slate-200 font-bold">Floating Thumbstick</div>
+                    <div className="text-[11px] text-slate-400">Anchors stick at your touch point on the steering side without chasing swipes</div>
+                  </div>
+                  {renderTogglePair(controlLayout.floatingThumbstick !== false, (val) =>
+                    updateControlLayout({ floatingThumbstick: val })
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
                 <div className="flex items-center gap-2.5 min-w-0">

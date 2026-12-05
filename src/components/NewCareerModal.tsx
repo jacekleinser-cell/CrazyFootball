@@ -8,12 +8,14 @@ import { ArrowLeft, AlertCircle } from 'lucide-react';
 
 interface NewCareerModalProps {
   initialSlotId?: number;
-  onConfirm: (slotId: number, teamId: string, coachName: string, difficulty: GameDifficulty) => void;
+  defaultQuarterLength?: number;
+  onConfirm: (slotId: number, teamId: string, coachName: string, difficulty: GameDifficulty, quarterLength: number) => void;
   onCancel: () => void;
 }
 
 export const NewCareerModal: React.FC<NewCareerModalProps> = ({
   initialSlotId = 1,
+  defaultQuarterLength = 3,
   onConfirm,
   onCancel
 }) => {
@@ -31,6 +33,9 @@ export const NewCareerModal: React.FC<NewCareerModalProps> = ({
   const [coachName, setCoachName] = useState(() => getTeamHcName(INITIAL_TEAMS[0].id));
   const [hasCustomCoachName, setHasCustomCoachName] = useState(false);
   const [difficulty, setDifficulty] = useState<GameDifficulty>('Pro');
+  const [quarterLength, setQuarterLength] = useState<number>(
+    [1, 2, 3, 5].includes(defaultQuarterLength) ? defaultQuarterLength : 3
+  );
   const [confFilter, setConfFilter] = useState<'AFC' | 'NFC'>('AFC');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -53,11 +58,11 @@ export const NewCareerModal: React.FC<NewCareerModalProps> = ({
     }
     setErrorMsg(null);
     audio.playSelect();
-    onConfirm(selectedSlotId, selectedTeamId, coachName.trim(), difficulty);
+    onConfirm(selectedSlotId, selectedTeamId, coachName.trim(), difficulty, quarterLength);
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-950/92 flex items-center justify-center p-4 z-50 overflow-y-auto">
       <div className="retro-panel bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-4xl w-full p-5 sm:p-6 flex flex-col gap-5 my-8">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-slate-800">
@@ -79,7 +84,7 @@ export const NewCareerModal: React.FC<NewCareerModalProps> = ({
           {/* Slot selector */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-slate-400">Save Slot:</span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {slotsMeta.map(meta => (
                 <button
                   key={meta.slotId}
@@ -119,8 +124,8 @@ export const NewCareerModal: React.FC<NewCareerModalProps> = ({
           </div>
         )}
 
-        {/* Coach Details & Difficulty */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Coach Details, Difficulty & Quarter Length */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-bold text-slate-300">Head Coach Name</label>
@@ -164,6 +169,26 @@ export const NewCareerModal: React.FC<NewCareerModalProps> = ({
                   }`}
                 >
                   {d}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-300 block mb-1">Quarter Length</label>
+            <div className="grid grid-cols-4 gap-2">
+              {[1, 2, 3, 5].map(mins => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => { audio.playClick(); setQuarterLength(mins); }}
+                  className={`min-h-[44px] py-2 rounded-xl text-xs font-bold font-mono transition ${
+                    quarterLength === mins
+                      ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {mins}m
                 </button>
               ))}
             </div>

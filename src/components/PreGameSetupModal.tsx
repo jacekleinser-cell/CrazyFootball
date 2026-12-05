@@ -149,7 +149,7 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
                   {awayTeam.city} {awayTeam.name}
                 </div>
                 <div className="text-xs text-slate-400 font-mono tabular-nums">
-                  {awayStanding ? `${awayStanding.wins}-${awayStanding.losses} · ` : ''}OVR {awayRating.overall} (OFF {awayRating.offense} / DEF {awayRating.defense})
+                  {awayStanding ? `${awayStanding.wins}-${awayStanding.losses}${awayStanding.ties > 0 ? `-${awayStanding.ties}` : ''} · ` : ''}OVR {awayRating.overall} (OFF {awayRating.offense} / DEF {awayRating.defense})
                   {awayInjuredCount > 0 && <span className="text-rose-400"> · {awayInjuredCount} INJ</span>}
                 </div>
               </div>
@@ -191,7 +191,7 @@ export const PreGameSetupModal: React.FC<PreGameSetupModalProps> = ({
                   {homeTeam.city} {homeTeam.name}
                 </div>
                 <div className="text-xs text-slate-400 font-mono tabular-nums">
-                  {homeStanding ? `${homeStanding.wins}-${homeStanding.losses} · ` : ''}OVR {homeRating.overall} (OFF {homeRating.offense} / DEF {homeRating.defense})
+                  {homeStanding ? `${homeStanding.wins}-${homeStanding.losses}${homeStanding.ties > 0 ? `-${homeStanding.ties}` : ''} · ` : ''}OVR {homeRating.overall} (OFF {homeRating.offense} / DEF {homeRating.defense})
                   {homeInjuredCount > 0 && <span className="text-rose-400"> · {homeInjuredCount} INJ</span>}
                 </div>
               </div>

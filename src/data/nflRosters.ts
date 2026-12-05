@@ -49,7 +49,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Terrel', lastName: 'Bernard', position: 'LB', number: 43, age: 27, ratingOffset: 1, skinTone: 3 },
     { firstName: 'Matt', lastName: 'Milano', position: 'LB', number: 58, age: 32, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Christian', lastName: 'Benford', position: 'CB', number: 47, age: 26, ratingOffset: 2, skinTone: 4 },
-    { firstName: 'Taron', lastName: 'Johnson', position: 'CB', number: 7, age: 30, ratingOffset: 1, skinTone: 3 },
+    { firstName: 'Maxwell', lastName: 'Hairston', position: 'CB', number: 31, age: 23, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Taylor', lastName: 'Rapp', position: 'S', number: 9, age: 29, ratingOffset: 0, skinTone: 2 },
     { firstName: 'Tyler', lastName: 'Bass', position: 'K', number: 2, age: 29, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Brad', lastName: 'Robbins', position: 'P', number: 16, age: 28, ratingOffset: -1, skinTone: 1 },
@@ -66,7 +66,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
   mia: [
     { firstName: 'Malik', lastName: 'Willis', position: 'QB', number: 7, age: 27, ratingOffset: 2, skinTone: 4 },
     { firstName: 'De\'Von', lastName: 'Achane', position: 'RB', number: 28, age: 25, ratingOffset: 4, skinTone: 4 },
-    { firstName: 'Jaylen', lastName: 'Waddle', position: 'WR', number: 17, age: 28, ratingOffset: 5, skinTone: 4 },
+    { firstName: 'Nick', lastName: 'Westbrook-Ikhine', position: 'WR', number: 83, age: 29, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Malik', lastName: 'Washington', position: 'WR', number: 6, age: 25, ratingOffset: -1, skinTone: 4 },
     { firstName: 'Greg', lastName: 'Dulcich', position: 'TE', number: 85, age: 26, ratingOffset: -2, skinTone: 1 },
     { firstName: 'Patrick', lastName: 'Paul', position: 'LT', number: 52, age: 25, ratingOffset: -1, skinTone: 4 },
@@ -85,9 +85,9 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Jason', lastName: 'Sanders', position: 'K', number: 7, age: 31, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Jake', lastName: 'Bailey', position: 'P', number: 16, age: 29, ratingOffset: -1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Zach', lastName: 'Wilson', position: 'QB', number: 0, age: 27, ratingOffset: -11, skinTone: 1, isBenched: true },
+    { firstName: 'Kyle', lastName: 'McCord', position: 'QB', number: 6, age: 24, ratingOffset: -5, skinTone: 1, isBenched: true },
     { firstName: 'Jaylen', lastName: 'Wright', position: 'RB', number: 5, age: 23, ratingOffset: -6, skinTone: 4, isBenched: true },
-    { firstName: 'Nick', lastName: 'Westbrook-Ikhine', position: 'WR', number: 83, age: 29, ratingOffset: -5, skinTone: 4, isBenched: true },
+    { firstName: 'Dee', lastName: 'Eskridge', position: 'WR', number: 84, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Tahj', lastName: 'Washington', position: 'WR', number: 80, age: 25, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Julian', lastName: 'Hill', position: 'TE', number: 89, age: 26, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Larry', lastName: 'Borom', position: 'OL', number: 72, age: 27, ratingOffset: -8, skinTone: 4, isBenched: true },
@@ -102,7 +102,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Hunter', lastName: 'Henry', position: 'TE', number: 85, age: 32, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Will', lastName: 'Campbell', position: 'LT', number: 66, age: 22, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Cole', lastName: 'Strange', position: 'LG', number: 69, age: 28, ratingOffset: -1, skinTone: 1 },
-    { firstName: 'Garrett', lastName: 'Bradbury', position: 'C', number: 65, age: 31, ratingOffset: 0, skinTone: 1 },
+    { firstName: 'Jared', lastName: 'Wilson', position: 'C', number: 58, age: 23, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Mike', lastName: 'Onwenu', position: 'RG', number: 71, age: 29, ratingOffset: 3, skinTone: 4 },
     { firstName: 'Morgan', lastName: 'Moses', position: 'RT', number: 76, age: 35, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Keion', lastName: 'White', position: 'DE', number: 99, age: 27, ratingOffset: 1, skinTone: 4 },
@@ -116,6 +116,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Andres', lastName: 'Borregales', position: 'K', number: 36, age: 24, ratingOffset: 1, skinTone: 2 },
     { firstName: 'Bryce', lastName: 'Baringer', position: 'P', number: 17, age: 27, ratingOffset: 1, skinTone: 1 },
     // Backups & Depth
+    { firstName: 'Tommy', lastName: 'DeVito', position: 'QB', number: 16, age: 28, ratingOffset: -9, skinTone: 1, isBenched: true },
     { firstName: 'Joshua', lastName: 'Dobbs', position: 'QB', number: 18, age: 31, ratingOffset: -10, skinTone: 3, isBenched: true },
     { firstName: 'TreVeyon', lastName: 'Henderson', position: 'RB', number: 32, age: 24, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Kayshon', lastName: 'Boutte', position: 'WR', number: 9, age: 24, ratingOffset: -6, skinTone: 4, isBenched: true },
@@ -137,8 +138,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Alijah', lastName: 'Vera-Tucker', position: 'RG', number: 75, age: 27, ratingOffset: 3, skinTone: 2 },
     { firstName: 'Armand', lastName: 'Membou', position: 'RT', number: 70, age: 22, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Will', lastName: 'McDonald', position: 'DE', number: 99, age: 27, ratingOffset: 2, skinTone: 4 },
-    { firstName: 'Harrison', lastName: 'Phillips', position: 'DT', number: 97, age: 30, ratingOffset: 1, skinTone: 1 },
-    { firstName: 'Jermaine', lastName: 'Johnson', position: 'DE', number: 11, age: 27, ratingOffset: 3, skinTone: 3 },
+    { firstName: 'T\'Vondre', lastName: 'Sweat', position: 'DT', number: 93, age: 25, ratingOffset: 2, skinTone: 4 },
+    { firstName: 'Micheal', lastName: 'Clemons', position: 'DE', number: 72, age: 29, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Quincy', lastName: 'Williams', position: 'LB', number: 56, age: 30, ratingOffset: 4, skinTone: 4 },
     { firstName: 'Jamien', lastName: 'Sherwood', position: 'LB', number: 44, age: 26, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Brandon', lastName: 'Stephens', position: 'CB', number: 21, age: 29, ratingOffset: 1, skinTone: 4 },
@@ -147,13 +148,13 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Greg', lastName: 'Zuerlein', position: 'K', number: 9, age: 39, ratingOffset: -1, skinTone: 1 },
     { firstName: 'Austin', lastName: 'McNamara', position: 'P', number: 14, age: 25, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Justin', lastName: 'Fields', position: 'QB', number: 1, age: 27, ratingOffset: -4, skinTone: 4, isBenched: true },
+    { firstName: 'Tyrod', lastName: 'Taylor', position: 'QB', number: 2, age: 37, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Braelon', lastName: 'Allen', position: 'RB', number: 0, age: 22, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Allen', lastName: 'Lazard', position: 'WR', number: 17, age: 31, ratingOffset: -5, skinTone: 3, isBenched: true },
     { firstName: 'Josh', lastName: 'Reynolds', position: 'WR', number: 8, age: 31, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Jeremy', lastName: 'Ruckert', position: 'TE', number: 89, age: 26, ratingOffset: -7, skinTone: 1, isBenched: true },
     { firstName: 'Max', lastName: 'Mitchell', position: 'OL', number: 61, age: 27, ratingOffset: -9, skinTone: 1, isBenched: true },
-    { firstName: 'Micheal', lastName: 'Clemons', position: 'DE', number: 72, age: 29, ratingOffset: -7, skinTone: 4, isBenched: true },
+    { firstName: 'Harrison', lastName: 'Phillips', position: 'DT', number: 97, age: 30, ratingOffset: -1, skinTone: 1, isBenched: true },
     { firstName: 'Andre', lastName: 'Cisco', position: 'S', number: 8, age: 26, ratingOffset: -4, skinTone: 4, isBenched: true }
   ],
   bal: [
@@ -196,7 +197,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Justin', lastName: 'Tucker', position: 'K', number: 9, age: 37, ratingOffset: 3, skinTone: 1 },
     { firstName: 'Jordan', lastName: 'Stout', position: 'P', number: 11, age: 28, ratingOffset: -1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Cooper', lastName: 'Rush', position: 'QB', number: 15, age: 33, ratingOffset: -11, skinTone: 1, isBenched: true },
+    { firstName: 'Jacoby', lastName: 'Brissett', position: 'QB', number: 7, age: 34, ratingOffset: -5, skinTone: 4, isBenched: true },
+    { firstName: 'Tyler', lastName: 'Huntley', position: 'QB', number: 2, age: 28, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Justice', lastName: 'Hill', position: 'RB', number: 43, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'DeAndre', lastName: 'Hopkins', position: 'WR', number: 10, age: 34, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Devontez', lastName: 'Walker', position: 'WR', number: 81, age: 25, ratingOffset: -9, skinTone: 4, isBenched: true },
@@ -253,7 +255,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Dax', lastName: 'Hill', position: 'CB', number: 23, age: 26, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   cle: [
-    { firstName: 'Kenny', lastName: 'Pickett', position: 'QB', number: 8, age: 28, ratingOffset: -2, skinTone: 1 },
+    { firstName: 'Deshaun', lastName: 'Watson', position: 'QB', number: 4, age: 31, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Jerome', lastName: 'Ford', position: 'RB', number: 34, age: 27, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Jerry', lastName: 'Jeudy', position: 'WR', number: 3, age: 27, ratingOffset: 3, skinTone: 4 },
     { firstName: 'Cedric', lastName: 'Tillman', position: 'WR', number: 19, age: 26, ratingOffset: -1, skinTone: 4 },
@@ -262,7 +264,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Joel', lastName: 'Bitonio', position: 'LG', number: 75, age: 35, ratingOffset: 4, skinTone: 1 },
     { firstName: 'Ethan', lastName: 'Pocic', position: 'C', number: 55, age: 31, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Wyatt', lastName: 'Teller', position: 'RG', number: 77, age: 32, ratingOffset: 2, skinTone: 1 },
-    { firstName: 'Jack', lastName: 'Conklin', position: 'RT', number: 78, age: 32, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Tytus', lastName: 'Howard', position: 'RT', number: 71, age: 30, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Myles', lastName: 'Garrett', position: 'DE', number: 95, age: 31, ratingOffset: 12, skinTone: 4 },
     { firstName: 'Maliek', lastName: 'Collins', position: 'DT', number: 96, age: 31, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Alex', lastName: 'Wright', position: 'DE', number: 99, age: 26, ratingOffset: 0, skinTone: 4 },
@@ -274,12 +276,12 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Dustin', lastName: 'Hopkins', position: 'K', number: 7, age: 36, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Corey', lastName: 'Bojorquez', position: 'P', number: 13, age: 30, ratingOffset: 1, skinTone: 2 },
     // Backups & Depth
-    { firstName: 'Joe', lastName: 'Flacco', position: 'QB', number: 15, age: 41, ratingOffset: -6, skinTone: 1, isBenched: true },
+    { firstName: 'Shedeur', lastName: 'Sanders', position: 'QB', number: 12, age: 24, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Quinshon', lastName: 'Judkins', position: 'RB', number: 10, age: 23, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Diontae', lastName: 'Johnson', position: 'WR', number: 18, age: 30, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Jamari', lastName: 'Thrash', position: 'WR', number: 80, age: 26, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Harold', lastName: 'Fannin Jr.', position: 'TE', number: 44, age: 22, ratingOffset: -5, skinTone: 4, isBenched: true },
-    { firstName: 'Luke', lastName: 'Wypler', position: 'OL', number: 56, age: 25, ratingOffset: -8, skinTone: 1, isBenched: true },
+    { firstName: 'Jack', lastName: 'Conklin', position: 'OL', number: 78, age: 32, ratingOffset: -2, skinTone: 1, isBenched: true },
     { firstName: 'Mason', lastName: 'Graham', position: 'DT', number: 94, age: 23, ratingOffset: -3, skinTone: 1, isBenched: true },
     { firstName: 'Greg', lastName: 'Newsome II', position: 'CB', number: 0, age: 26, ratingOffset: -4, skinTone: 4, isBenched: true }
   ],
@@ -287,7 +289,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Aaron', lastName: 'Rodgers', position: 'QB', number: 8, age: 43, ratingOffset: 3, skinTone: 1 },
     { firstName: 'Jaylen', lastName: 'Warren', position: 'RB', number: 30, age: 28, ratingOffset: 1, skinTone: 4 },
     { firstName: 'DK', lastName: 'Metcalf', position: 'WR', number: 4, age: 29, ratingOffset: 5, skinTone: 4 },
-    { firstName: 'Calvin', lastName: 'Austin III', position: 'WR', number: 19, age: 27, ratingOffset: -1, skinTone: 4 },
+    { firstName: 'Michael', lastName: 'Pittman Jr.', position: 'WR', number: 11, age: 29, ratingOffset: 4, skinTone: 3 },
     { firstName: 'Jonnu', lastName: 'Smith', position: 'TE', number: 81, age: 31, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Broderick', lastName: 'Jones', position: 'LT', number: 77, age: 25, ratingOffset: -1, skinTone: 4 },
     { firstName: 'Isaac', lastName: 'Seumalo', position: 'LG', number: 73, age: 33, ratingOffset: 2, skinTone: 2 },
@@ -307,6 +309,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     // Backups & Depth
     { firstName: 'Mason', lastName: 'Rudolph', position: 'QB', number: 2, age: 31, ratingOffset: -10, skinTone: 1, isBenched: true },
     { firstName: 'Kaleb', lastName: 'Johnson', position: 'RB', number: 20, age: 23, ratingOffset: -4, skinTone: 4, isBenched: true },
+    { firstName: 'Calvin', lastName: 'Austin III', position: 'WR', number: 19, age: 27, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Roman', lastName: 'Wilson', position: 'WR', number: 10, age: 25, ratingOffset: -6, skinTone: 2, isBenched: true },
     { firstName: 'Pat', lastName: 'Freiermuth', position: 'TE', number: 88, age: 28, ratingOffset: -1, skinTone: 1, isBenched: true },
     { firstName: 'Darnell', lastName: 'Washington', position: 'TE', number: 80, age: 25, ratingOffset: -6, skinTone: 4, isBenched: true },
@@ -336,7 +339,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Christian', lastName: 'Kirk', position: 'WR', number: 13, age: 30, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Dalton', lastName: 'Schultz', position: 'TE', number: 86, age: 30, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Cam', lastName: 'Robinson', position: 'LT', number: 74, age: 31, ratingOffset: 0, skinTone: 4 },
-    { firstName: 'Tytus', lastName: 'Howard', position: 'LG', number: 71, age: 30, ratingOffset: 0, skinTone: 4 },
+    { firstName: 'Aireontae', lastName: 'Ersery', position: 'LG', number: 79, age: 24, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Jarrett', lastName: 'Patterson', position: 'C', number: 70, age: 27, ratingOffset: -1, skinTone: 1 },
     { firstName: 'Laken', lastName: 'Tomlinson', position: 'RG', number: 78, age: 34, ratingOffset: -1, skinTone: 4 },
     { firstName: 'Blake', lastName: 'Fisher', position: 'RT', number: 54, age: 23, ratingOffset: -1, skinTone: 4 },
@@ -349,22 +352,22 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Kamari', lastName: 'Lassiter', position: 'CB', number: 4, age: 23, ratingOffset: 2, skinTone: 4 },
     { firstName: 'C.J.', lastName: 'Gardner-Johnson', position: 'S', number: 22, age: 29, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Ka\'imi', lastName: 'Fairbairn', position: 'K', number: 15, age: 32, ratingOffset: 3, skinTone: 2 },
-    { firstName: 'Tommy', lastName: 'Townsend', position: 'P', number: 6, age: 30, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Kai', lastName: 'Kroeger', position: 'P', number: 16, age: 24, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
     { firstName: 'Davis', lastName: 'Mills', position: 'QB', number: 10, age: 28, ratingOffset: -10, skinTone: 1, isBenched: true },
-    { firstName: 'Nick', lastName: 'Chubb', position: 'RB', number: 27, age: 31, ratingOffset: -3, skinTone: 4, isBenched: true },
+    { firstName: 'David', lastName: 'Montgomery', position: 'RB', number: 5, age: 29, ratingOffset: 3, skinTone: 4, isBenched: true },
     { firstName: 'Jayden', lastName: 'Higgins', position: 'WR', number: 81, age: 24, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Tank', lastName: 'Dell', position: 'WR', number: 3, age: 27, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Brevin', lastName: 'Jordan', position: 'TE', number: 9, age: 26, ratingOffset: -8, skinTone: 4, isBenched: true },
-    { firstName: 'Aireontae', lastName: 'Ersery', position: 'OL', number: 79, age: 24, ratingOffset: -6, skinTone: 4, isBenched: true },
+    { firstName: 'Marte', lastName: 'Mapu', position: 'LB', number: 15, age: 27, ratingOffset: -4, skinTone: 2, isBenched: true },
     { firstName: 'Tim', lastName: 'Settle Jr.', position: 'DT', number: 94, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Calen', lastName: 'Bullock', position: 'S', number: 2, age: 23, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   ind: [
-    { firstName: 'Anthony', lastName: 'Richardson', position: 'QB', number: 5, age: 24, ratingOffset: 0, skinTone: 4 },
+    { firstName: 'Daniel', lastName: 'Jones', position: 'QB', number: 17, age: 29, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Jonathan', lastName: 'Taylor', position: 'RB', number: 28, age: 27, ratingOffset: 6, skinTone: 4 },
-    { firstName: 'Michael', lastName: 'Pittman Jr.', position: 'WR', number: 11, age: 29, ratingOffset: 3, skinTone: 3 },
     { firstName: 'Josh', lastName: 'Downs', position: 'WR', number: 1, age: 25, ratingOffset: 2, skinTone: 4 },
+    { firstName: 'Alec', lastName: 'Pierce', position: 'WR', number: 14, age: 26, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Tyler', lastName: 'Warren', position: 'TE', number: 84, age: 24, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Bernhard', lastName: 'Raimann', position: 'LT', number: 79, age: 29, ratingOffset: 3, skinTone: 1 },
     { firstName: 'Quenton', lastName: 'Nelson', position: 'LG', number: 56, age: 30, ratingOffset: 7, skinTone: 1 },
@@ -374,7 +377,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Laiatu', lastName: 'Latu', position: 'DE', number: 97, age: 26, ratingOffset: 2, skinTone: 2 },
     { firstName: 'DeForest', lastName: 'Buckner', position: 'DT', number: 99, age: 32, ratingOffset: 6, skinTone: 3 },
     { firstName: 'Kwity', lastName: 'Paye', position: 'DE', number: 51, age: 28, ratingOffset: 1, skinTone: 4 },
-    { firstName: 'Zaire', lastName: 'Franklin', position: 'LB', number: 44, age: 30, ratingOffset: 4, skinTone: 4 },
+    { firstName: 'Segun', lastName: 'Olubi', position: 'LB', number: 41, age: 27, ratingOffset: -1, skinTone: 4 },
     { firstName: 'Jaylon', lastName: 'Carlies', position: 'LB', number: 59, age: 25, ratingOffset: -1, skinTone: 4 },
     { firstName: 'Sauce', lastName: 'Gardner', position: 'CB', number: 1, age: 26, ratingOffset: 7, skinTone: 4 },
     { firstName: 'Charvarius', lastName: 'Ward', position: 'CB', number: 7, age: 30, ratingOffset: 4, skinTone: 4 },
@@ -382,12 +385,13 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Spencer', lastName: 'Shrader', position: 'K', number: 3, age: 27, ratingOffset: -1, skinTone: 1 },
     { firstName: 'Rigoberto', lastName: 'Sanchez', position: 'P', number: 8, age: 32, ratingOffset: 0, skinTone: 2 },
     // Backups & Depth
-    { firstName: 'Daniel', lastName: 'Jones', position: 'QB', number: 17, age: 29, ratingOffset: -6, skinTone: 1, isBenched: true },
+    { firstName: 'Anthony', lastName: 'Richardson', position: 'QB', number: 5, age: 24, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'DJ', lastName: 'Giddens', position: 'RB', number: 21, age: 23, ratingOffset: -6, skinTone: 4, isBenched: true },
-    { firstName: 'Alec', lastName: 'Pierce', position: 'WR', number: 14, age: 26, ratingOffset: -4, skinTone: 1, isBenched: true },
+    { firstName: 'Anthony', lastName: 'Gould', position: 'WR', number: 16, age: 25, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Kenny', lastName: 'Moore II', position: 'CB', number: 23, age: 31, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Mo', lastName: 'Alie-Cox', position: 'TE', number: 81, age: 33, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Blake', lastName: 'Freeland', position: 'OL', number: 73, age: 25, ratingOffset: -9, skinTone: 1, isBenched: true },
+    { firstName: 'Colby', lastName: 'Wooden', position: 'DT', number: 96, age: 26, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Grover', lastName: 'Stewart', position: 'DT', number: 90, age: 33, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Nick', lastName: 'Cross', position: 'S', number: 20, age: 25, ratingOffset: -6, skinTone: 4, isBenched: true }
   ],
@@ -419,7 +423,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Dyami', lastName: 'Brown', position: 'WR', number: 5, age: 27, ratingOffset: -7, skinTone: 4, isBenched: true },
     { firstName: 'Johnny', lastName: 'Mundt', position: 'TE', number: 86, age: 32, ratingOffset: -8, skinTone: 1, isBenched: true },
     { firstName: 'Chuma', lastName: 'Edoga', position: 'OL', number: 75, age: 29, ratingOffset: -9, skinTone: 4, isBenched: true },
-    { firstName: 'DaVon', lastName: 'Hamilton', position: 'DT', number: 52, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true },
+    { firstName: 'Ruke', lastName: 'Orhorhoro', position: 'DT', number: 95, age: 25, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Darnell', lastName: 'Savage', position: 'S', number: 6, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true }
   ],
   ten: [
@@ -435,7 +439,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'JC', lastName: 'Latham', position: 'RT', number: 55, age: 23, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Sebastian', lastName: 'Joseph-Day', position: 'DE', number: 91, age: 31, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Jeffery', lastName: 'Simmons', position: 'DT', number: 98, age: 29, ratingOffset: 7, skinTone: 4 },
-    { firstName: 'Dre\'Mont', lastName: 'Jones', position: 'DE', number: 95, age: 29, ratingOffset: 1, skinTone: 4 },
+    { firstName: 'Jermaine', lastName: 'Johnson', position: 'DE', number: 11, age: 27, ratingOffset: 4, skinTone: 3 },
     { firstName: 'Cody', lastName: 'Barton', position: 'LB', number: 50, age: 30, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Otis', lastName: 'Reese', position: 'LB', number: 51, age: 28, ratingOffset: -2, skinTone: 4 },
     { firstName: 'L\'Jarius', lastName: 'Sneed', position: 'CB', number: 38, age: 29, ratingOffset: 4, skinTone: 4 },
@@ -450,14 +454,14 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Van', lastName: 'Jefferson', position: 'WR', number: 12, age: 30, ratingOffset: -7, skinTone: 4, isBenched: true },
     { firstName: 'Gunnar', lastName: 'Helm', position: 'TE', number: 88, age: 24, ratingOffset: -7, skinTone: 1, isBenched: true },
     { firstName: 'Blake', lastName: 'Hance', position: 'OL', number: 68, age: 30, ratingOffset: -9, skinTone: 1, isBenched: true },
-    { firstName: 'T\'Vondre', lastName: 'Sweat', position: 'DT', number: 93, age: 25, ratingOffset: -4, skinTone: 4, isBenched: true },
+    { firstName: 'Solomon', lastName: 'Thomas', position: 'DT', number: 90, age: 31, ratingOffset: -2, skinTone: 3, isBenched: true },
     { firstName: 'Xavier', lastName: 'Woods', position: 'S', number: 25, age: 31, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   den: [
     { firstName: 'Bo', lastName: 'Nix', position: 'QB', number: 10, age: 26, ratingOffset: 2, skinTone: 1 },
     { firstName: 'J.K.', lastName: 'Dobbins', position: 'RB', number: 27, age: 28, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Courtland', lastName: 'Sutton', position: 'WR', number: 14, age: 31, ratingOffset: 4, skinTone: 4 },
-    { firstName: 'Marvin', lastName: 'Mims Jr.', position: 'WR', number: 19, age: 24, ratingOffset: 1, skinTone: 4 },
+    { firstName: 'Jaylen', lastName: 'Waddle', position: 'WR', number: 17, age: 28, ratingOffset: 5, skinTone: 4 },
     { firstName: 'Evan', lastName: 'Engram', position: 'TE', number: 17, age: 32, ratingOffset: 3, skinTone: 3 },
     { firstName: 'Garett', lastName: 'Bolles', position: 'LT', number: 72, age: 34, ratingOffset: 3, skinTone: 1 },
     { firstName: 'Ben', lastName: 'Powers', position: 'LG', number: 74, age: 30, ratingOffset: 1, skinTone: 1 },
@@ -477,6 +481,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     // Backups & Depth
     { firstName: 'Jarrett', lastName: 'Stidham', position: 'QB', number: 8, age: 30, ratingOffset: -10, skinTone: 1, isBenched: true },
     { firstName: 'RJ', lastName: 'Harvey', position: 'RB', number: 37, age: 25, ratingOffset: -4, skinTone: 4, isBenched: true },
+    { firstName: 'Marvin', lastName: 'Mims Jr.', position: 'WR', number: 19, age: 24, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Troy', lastName: 'Franklin', position: 'WR', number: 11, age: 23, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Devaughn', lastName: 'Vele', position: 'WR', number: 81, age: 29, ratingOffset: -6, skinTone: 2, isBenched: true },
     { firstName: 'Adam', lastName: 'Trautman', position: 'TE', number: 82, age: 29, ratingOffset: -8, skinTone: 1, isBenched: true },
@@ -522,7 +527,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Harrison', lastName: 'Butker', position: 'K', number: 7, age: 31, ratingOffset: 4, skinTone: 1 },
     { firstName: 'Matt', lastName: 'Araiza', position: 'P', number: 14, age: 26, ratingOffset: 2, skinTone: 2 },
     // Backups & Depth
-    { firstName: 'Gardner', lastName: 'Minshew', position: 'QB', number: 17, age: 30, ratingOffset: -9, skinTone: 1, isBenched: true },
+    { firstName: 'Justin', lastName: 'Fields', position: 'QB', number: 1, age: 27, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Isiah', lastName: 'Pacheco', position: 'RB', number: 10, age: 27, ratingOffset: -1, skinTone: 2, isBenched: true },
     { firstName: 'Marquise', lastName: 'Brown', position: 'WR', number: 5, age: 29, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'JuJu', lastName: 'Smith-Schuster', position: 'WR', number: 9, age: 30, ratingOffset: -7, skinTone: 2, isBenched: true },
@@ -547,8 +552,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Malcolm', lastName: 'Koonce', position: 'DE', number: 51, age: 28, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Devin', lastName: 'White', position: 'LB', number: 45, age: 28, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Elandon', lastName: 'Roberts', position: 'LB', number: 52, age: 32, ratingOffset: 1, skinTone: 4 },
+    { firstName: 'Taron', lastName: 'Johnson', position: 'CB', number: 7, age: 30, ratingOffset: 2, skinTone: 3 },
     { firstName: 'Eric', lastName: 'Stokes', position: 'CB', number: 22, age: 27, ratingOffset: 0, skinTone: 4 },
-    { firstName: 'Jakorian', lastName: 'Bennett', position: 'CB', number: 0, age: 26, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Jeremy', lastName: 'Chinn', position: 'S', number: 11, age: 28, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Daniel', lastName: 'Carlson', position: 'K', number: 2, age: 31, ratingOffset: 4, skinTone: 1 },
     { firstName: 'AJ', lastName: 'Cole', position: 'P', number: 6, age: 31, ratingOffset: 5, skinTone: 1 },
@@ -560,6 +565,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Michael', lastName: 'Mayer', position: 'TE', number: 87, age: 25, ratingOffset: -5, skinTone: 1, isBenched: true },
     { firstName: 'Thayer', lastName: 'Munford Jr.', position: 'OL', number: 77, age: 27, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Tyree', lastName: 'Wilson', position: 'DE', number: 9, age: 26, ratingOffset: -6, skinTone: 4, isBenched: true },
+    { firstName: 'Jakorian', lastName: 'Bennett', position: 'CB', number: 0, age: 26, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Isaiah', lastName: 'Pola-Mao', position: 'S', number: 20, age: 27, ratingOffset: -7, skinTone: 2, isBenched: true }
   ],
   lac: [
@@ -600,7 +606,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Cameron', lastName: 'Dicker', position: 'K', number: 11, age: 26, ratingOffset: 4, skinTone: 1 },
     { firstName: 'JK', lastName: 'Scott', position: 'P', number: 16, age: 31, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Taylor', lastName: 'Heinicke', position: 'QB', number: 4, age: 33, ratingOffset: -10, skinTone: 1, isBenched: true },
+    { firstName: 'DJ', lastName: 'Uiagalelei', position: 'QB', number: 5, age: 25, ratingOffset: -7, skinTone: 2, isBenched: true },
     { firstName: 'Najee', lastName: 'Harris', position: 'RB', number: 22, age: 28, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Tre\'', lastName: 'Harris', position: 'WR', number: 9, age: 24, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Mike', lastName: 'Williams', position: 'WR', number: 81, age: 32, ratingOffset: -5, skinTone: 4, isBenched: true },
@@ -637,7 +643,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Terence', lastName: 'Steele', position: 'RT', number: 78, age: 29, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Donovan', lastName: 'Ezeiruaku', position: 'DE', number: 41, age: 23, ratingOffset: 2, skinTone: 4 },
     { firstName: 'Quinnen', lastName: 'Williams', position: 'DT', number: 95, age: 29, ratingOffset: 7, skinTone: 4 },
-    { firstName: 'Dante', lastName: 'Fowler Jr.', position: 'DE', number: 56, age: 32, ratingOffset: 1, skinTone: 4 },
+    { firstName: 'Rashan', lastName: 'Gary', position: 'DE', number: 52, age: 29, ratingOffset: 4, skinTone: 4 },
     { firstName: 'Kenneth', lastName: 'Murray Jr.', position: 'LB', number: 9, age: 28, ratingOffset: 0, skinTone: 4 },
     { firstName: 'Marist', lastName: 'Liufau', position: 'LB', number: 35, age: 25, ratingOffset: 0, skinTone: 2 },
     { firstName: 'Trevon', lastName: 'Diggs', position: 'CB', number: 7, age: 28, ratingOffset: 4, skinTone: 4 },
@@ -646,17 +652,18 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Brandon', lastName: 'Aubrey', position: 'K', number: 17, age: 31, ratingOffset: 7, skinTone: 1 },
     { firstName: 'Bryan', lastName: 'Anger', position: 'P', number: 5, age: 38, ratingOffset: 3, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Joe', lastName: 'Milton III', position: 'QB', number: 10, age: 26, ratingOffset: -10, skinTone: 4, isBenched: true },
+    { firstName: 'Will', lastName: 'Grier', position: 'QB', number: 19, age: 31, ratingOffset: -11, skinTone: 1, isBenched: true },
     { firstName: 'Miles', lastName: 'Sanders', position: 'RB', number: 24, age: 29, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Jalen', lastName: 'Tolbert', position: 'WR', number: 1, age: 27, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'KaVontae', lastName: 'Turpin', position: 'WR', number: 9, age: 30, ratingOffset: -7, skinTone: 4, isBenched: true },
     { firstName: 'Luke', lastName: 'Schoonmaker', position: 'TE', number: 86, age: 28, ratingOffset: -7, skinTone: 1, isBenched: true },
     { firstName: 'Brock', lastName: 'Hoffman', position: 'OL', number: 67, age: 27, ratingOffset: -8, skinTone: 1, isBenched: true },
+    { firstName: 'Dante', lastName: 'Fowler Jr.', position: 'DE', number: 56, age: 32, ratingOffset: -2, skinTone: 4, isBenched: true },
     { firstName: 'Kenny', lastName: 'Clark', position: 'DT', number: 97, age: 31, ratingOffset: 2, skinTone: 3, isBenched: true },
     { firstName: 'Donovan', lastName: 'Wilson', position: 'S', number: 6, age: 31, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   nyg: [
-    { firstName: 'Russell', lastName: 'Wilson', position: 'QB', number: 3, age: 38, ratingOffset: 2, skinTone: 3 },
+    { firstName: 'J.J.', lastName: 'McCarthy', position: 'QB', number: 9, age: 23, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Tyrone', lastName: 'Tracy Jr.', position: 'RB', number: 29, age: 27, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Malik', lastName: 'Nabers', position: 'WR', number: 1, age: 23, ratingOffset: 7, skinTone: 4 },
     { firstName: 'Wan\'Dale', lastName: 'Robinson', position: 'WR', number: 17, age: 25, ratingOffset: 1, skinTone: 4 },
@@ -677,7 +684,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Graham', lastName: 'Gano', position: 'K', number: 9, age: 39, ratingOffset: 1, skinTone: 1 },
     { firstName: 'Jamie', lastName: 'Gillan', position: 'P', number: 6, age: 29, ratingOffset: 1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Jaxson', lastName: 'Dart', position: 'QB', number: 6, age: 23, ratingOffset: -4, skinTone: 1, isBenched: true },
+    { firstName: 'Jaxson', lastName: 'Dart', position: 'QB', number: 6, age: 23, ratingOffset: -3, skinTone: 1, isBenched: true },
+    { firstName: 'Jameis', lastName: 'Winston', position: 'QB', number: 19, age: 32, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Cam', lastName: 'Skattebo', position: 'RB', number: 44, age: 24, ratingOffset: -4, skinTone: 1, isBenched: true },
     { firstName: 'Darius', lastName: 'Slayton', position: 'WR', number: 18, age: 29, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Jalin', lastName: 'Hyatt', position: 'WR', number: 13, age: 25, ratingOffset: -8, skinTone: 4, isBenched: true },
@@ -725,14 +733,15 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Jake', lastName: 'Elliott', position: 'K', number: 4, age: 31, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Braden', lastName: 'Mann', position: 'P', number: 10, age: 29, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Tanner', lastName: 'McKee', position: 'QB', number: 16, age: 26, ratingOffset: -10, skinTone: 1, isBenched: true },
+    { firstName: 'Joe', lastName: 'Milton III', position: 'QB', number: 10, age: 26, ratingOffset: -6, skinTone: 4, isBenched: true },
+    { firstName: 'Andy', lastName: 'Dalton', position: 'QB', number: 14, age: 39, ratingOffset: -8, skinTone: 1, isBenched: true },
     { firstName: 'Will', lastName: 'Shipley', position: 'RB', number: 28, age: 24, ratingOffset: -6, skinTone: 1, isBenched: true },
+    { firstName: 'Dontayvion', lastName: 'Wicks', position: 'WR', number: 13, age: 25, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Johnny', lastName: 'Wilson', position: 'WR', number: 89, age: 25, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Ainias', lastName: 'Smith', position: 'WR', number: 82, age: 25, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Grant', lastName: 'Calcaterra', position: 'TE', number: 81, age: 28, ratingOffset: -7, skinTone: 1, isBenched: true },
     { firstName: 'Matt', lastName: 'Pryor', position: 'OL', number: 79, age: 32, ratingOffset: -8, skinTone: 4, isBenched: true },
-    { firstName: 'Jihaad', lastName: 'Campbell', position: 'LB', number: 30, age: 22, ratingOffset: -4, skinTone: 4, isBenched: true },
-    { firstName: 'Sydney', lastName: 'Brown', position: 'S', number: 21, age: 26, ratingOffset: -7, skinTone: 4, isBenched: true }
+    { firstName: 'Jihaad', lastName: 'Campbell', position: 'LB', number: 30, age: 22, ratingOffset: -4, skinTone: 4, isBenched: true }
   ],
   was: [
     {
@@ -804,11 +813,13 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Cairo', lastName: 'Santos', position: 'K', number: 8, age: 35, ratingOffset: 2, skinTone: 2 },
     { firstName: 'Tory', lastName: 'Taylor', position: 'P', number: 19, age: 29, ratingOffset: 2, skinTone: 1 },
     // Backups & Depth
+    { firstName: 'Case', lastName: 'Keenum', position: 'QB', number: 11, age: 38, ratingOffset: -9, skinTone: 1, isBenched: true },
     { firstName: 'Tyson', lastName: 'Bagent', position: 'QB', number: 17, age: 26, ratingOffset: -10, skinTone: 1, isBenched: true },
     { firstName: 'Roschon', lastName: 'Johnson', position: 'RB', number: 23, age: 25, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Olamide', lastName: 'Zaccheaus', position: 'WR', number: 14, age: 29, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Devin', lastName: 'Duvernay', position: 'WR', number: 12, age: 29, ratingOffset: -8, skinTone: 4, isBenched: true },
     { firstName: 'Colston', lastName: 'Loveland', position: 'TE', number: 84, age: 22, ratingOffset: -3, skinTone: 1, isBenched: true },
+    { firstName: 'Garrett', lastName: 'Bradbury', position: 'OL', number: 65, age: 31, ratingOffset: 0, skinTone: 1, isBenched: true },
     { firstName: 'Ozzy', lastName: 'Trapilo', position: 'OL', number: 75, age: 25, ratingOffset: -6, skinTone: 1, isBenched: true },
     { firstName: 'Dayo', lastName: 'Odeyingbo', position: 'DE', number: 94, age: 27, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Jaquan', lastName: 'Brisker', position: 'S', number: 9, age: 27, ratingOffset: -4, skinTone: 4, isBenched: true }
@@ -851,10 +862,11 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Jack', lastName: 'Fox', position: 'P', number: 3, age: 30, ratingOffset: 4, skinTone: 1 },
     // Backups & Depth
     { firstName: 'Hendon', lastName: 'Hooker', position: 'QB', number: 12, age: 28, ratingOffset: -10, skinTone: 4, isBenched: true },
-    { firstName: 'David', lastName: 'Montgomery', position: 'RB', number: 5, age: 29, ratingOffset: -1, skinTone: 4, isBenched: true },
+    { firstName: 'Sione', lastName: 'Vaki', position: 'RB', number: 33, age: 25, ratingOffset: -6, skinTone: 2, isBenched: true },
     { firstName: 'Tim', lastName: 'Patrick', position: 'WR', number: 12, age: 33, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Isaac', lastName: 'TeSlaa', position: 'WR', number: 18, age: 24, ratingOffset: -7, skinTone: 1, isBenched: true },
     { firstName: 'Brock', lastName: 'Wright', position: 'TE', number: 89, age: 27, ratingOffset: -8, skinTone: 1, isBenched: true },
+    { firstName: 'Juice', lastName: 'Scruggs', position: 'OL', number: 70, age: 26, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Giovanni', lastName: 'Manu', position: 'OL', number: 59, age: 25, ratingOffset: -9, skinTone: 2, isBenched: true },
     { firstName: 'Tyleik', lastName: 'Williams', position: 'DT', number: 91, age: 23, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Kerby', lastName: 'Joseph', position: 'S', number: 31, age: 26, ratingOffset: -2, skinTone: 4, isBenched: true }
@@ -887,9 +899,9 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Zach', lastName: 'Tom', position: 'RT', number: 50, age: 27, ratingOffset: 4, skinTone: 2 },
     { firstName: 'Micah', lastName: 'Parsons', position: 'DE', number: 1, age: 27, ratingOffset: 10, skinTone: 4 },
     { firstName: 'Devonte', lastName: 'Wyatt', position: 'DT', number: 95, age: 28, ratingOffset: 2, skinTone: 4 },
-    { firstName: 'Rashan', lastName: 'Gary', position: 'DE', number: 52, age: 29, ratingOffset: 4, skinTone: 4 },
+    { firstName: 'Lukas', lastName: 'Van Ness', position: 'DE', number: 90, age: 25, ratingOffset: 2, skinTone: 1 },
+    { firstName: 'Zaire', lastName: 'Franklin', position: 'LB', number: 44, age: 30, ratingOffset: 3, skinTone: 4 },
     { firstName: 'Edgerrin', lastName: 'Cooper', position: 'LB', number: 56, age: 25, ratingOffset: 3, skinTone: 4 },
-    { firstName: 'Quay', lastName: 'Walker', position: 'LB', number: 7, age: 26, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Nate', lastName: 'Hobbs', position: 'CB', number: 21, age: 27, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Keisean', lastName: 'Nixon', position: 'CB', number: 25, age: 29, ratingOffset: 1, skinTone: 4 },
     { firstName: 'Xavier', lastName: 'McKinney', position: 'S', number: 29, age: 27, ratingOffset: 7, skinTone: 4 },
@@ -902,7 +914,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Romeo', lastName: 'Doubs', position: 'WR', number: 87, age: 26, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Luke', lastName: 'Musgrave', position: 'TE', number: 88, age: 26, ratingOffset: -6, skinTone: 1, isBenched: true },
     { firstName: 'Jordan', lastName: 'Morgan', position: 'OL', number: 77, age: 25, ratingOffset: -7, skinTone: 1, isBenched: true },
-    { firstName: 'Lukas', lastName: 'Van Ness', position: 'DE', number: 90, age: 25, ratingOffset: -3, skinTone: 1, isBenched: true },
+    { firstName: 'Quay', lastName: 'Walker', position: 'LB', number: 7, age: 26, ratingOffset: -1, skinTone: 4, isBenched: true },
     { firstName: 'Evan', lastName: 'Williams', position: 'S', number: 33, age: 25, ratingOffset: -6, skinTone: 1, isBenched: true }
   ],
   min: [
@@ -927,7 +939,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Will', lastName: 'Reichard', position: 'K', number: 16, age: 25, ratingOffset: 2, skinTone: 1 },
     { firstName: 'Ryan', lastName: 'Wright', position: 'P', number: 17, age: 26, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'J.J.', lastName: 'McCarthy', position: 'QB', number: 9, age: 23, ratingOffset: -3, skinTone: 1, isBenched: true },
+    { firstName: 'Kirk', lastName: 'Cousins', position: 'QB', number: 8, age: 38, ratingOffset: -2, skinTone: 1, isBenched: true },
+    { firstName: 'Carson', lastName: 'Wentz', position: 'QB', number: 11, age: 34, ratingOffset: -8, skinTone: 1, isBenched: true },
     { firstName: 'Jordan', lastName: 'Mason', position: 'RB', number: 24, age: 27, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Jalen', lastName: 'Nailor', position: 'WR', number: 83, age: 27, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Tai', lastName: 'Felton', position: 'WR', number: 13, age: 23, ratingOffset: -7, skinTone: 4, isBenched: true },
@@ -958,13 +971,16 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Younghoe', lastName: 'Koo', position: 'K', number: 6, age: 32, ratingOffset: 1, skinTone: 2 },
     { firstName: 'Bradley', lastName: 'Pinion', position: 'P', number: 13, age: 32, ratingOffset: 1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Easton', lastName: 'Stick', position: 'QB', number: 12, age: 31, ratingOffset: -10, skinTone: 1, isBenched: true },
+    { firstName: 'Tua', lastName: 'Tagovailoa', position: 'QB', number: 1, age: 28, ratingOffset: -1, skinTone: 2, isBenched: true },
+    { firstName: 'Cooper', lastName: 'Rush', position: 'QB', number: 15, age: 33, ratingOffset: -9, skinTone: 1, isBenched: true },
     { firstName: 'Tyler', lastName: 'Allgeier', position: 'RB', number: 25, age: 26, ratingOffset: -4, skinTone: 2, isBenched: true },
     { firstName: 'Ray-Ray', lastName: 'McCloud III', position: 'WR', number: 34, age: 30, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Casey', lastName: 'Washington', position: 'WR', number: 82, age: 25, ratingOffset: -9, skinTone: 4, isBenched: true },
     { firstName: 'Charlie', lastName: 'Woerner', position: 'TE', number: 89, age: 29, ratingOffset: -8, skinTone: 1, isBenched: true },
     { firstName: 'Storm', lastName: 'Norton', position: 'OL', number: 77, age: 32, ratingOffset: -9, skinTone: 1, isBenched: true },
+    { firstName: 'Maason', lastName: 'Smith', position: 'DT', number: 94, age: 24, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'James', lastName: 'Pearce Jr.', position: 'DE', number: 27, age: 23, ratingOffset: -3, skinTone: 4, isBenched: true },
+    { firstName: 'Sydney', lastName: 'Brown', position: 'S', number: 21, age: 26, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Xavier', lastName: 'Watts', position: 'S', number: 31, age: 25, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   car: [
@@ -989,7 +1005,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Eddy', lastName: 'Pineiro', position: 'K', number: 4, age: 31, ratingOffset: 2, skinTone: 2 },
     { firstName: 'Sam', lastName: 'Martin', position: 'P', number: 10, age: 36, ratingOffset: -1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Andy', lastName: 'Dalton', position: 'QB', number: 14, age: 39, ratingOffset: -10, skinTone: 1, isBenched: true },
+    { firstName: 'Jack', lastName: 'Plummer', position: 'QB', number: 16, age: 27, ratingOffset: -10, skinTone: 1, isBenched: true },
     { firstName: 'Rico', lastName: 'Dowdle', position: 'RB', number: 5, age: 28, ratingOffset: -4, skinTone: 4, isBenched: true },
     { firstName: 'Adam', lastName: 'Thielen', position: 'WR', number: 19, age: 36, ratingOffset: -4, skinTone: 1, isBenched: true },
     { firstName: 'Jalen', lastName: 'Coker', position: 'WR', number: 18, age: 24, ratingOffset: -6, skinTone: 3, isBenched: true },
@@ -1051,7 +1067,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Chase', lastName: 'McLaughlin', position: 'K', number: 4, age: 30, ratingOffset: 3, skinTone: 1 },
     { firstName: 'Riley', lastName: 'Dixon', position: 'P', number: 9, age: 33, ratingOffset: 0, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Teddy', lastName: 'Bridgewater', position: 'QB', number: 10, age: 34, ratingOffset: -10, skinTone: 4, isBenched: true },
+    { firstName: 'Jalon', lastName: 'Daniels', position: 'QB', number: 6, age: 24, ratingOffset: -6, skinTone: 4, isBenched: true },
     { firstName: 'Rachaad', lastName: 'White', position: 'RB', number: 1, age: 27, ratingOffset: -3, skinTone: 4, isBenched: true },
     { firstName: 'Jalen', lastName: 'McMillan', position: 'WR', number: 15, age: 25, ratingOffset: -4, skinTone: 3, isBenched: true },
     { firstName: 'Sterling', lastName: 'Shepard', position: 'WR', number: 17, age: 33, ratingOffset: -6, skinTone: 4, isBenched: true },
@@ -1061,22 +1077,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Tykee', lastName: 'Smith', position: 'S', number: 23, age: 25, ratingOffset: -5, skinTone: 4, isBenched: true }
   ],
   ari: [
-    {
-      firstName: 'Carson',
-      lastName: 'Beck',
-      position: 'QB',
-      number: 15,
-      age: 24,
-      ratingOffset: 1,
-      skinTone: 1,
-      attributeOverrides: {
-        throwPower: 87,
-        throwAccuracy: 85,
-        mobility: 76,
-        vision: 84,
-        awareness: 83
-      }
-    },
+    { firstName: 'Gardner', lastName: 'Minshew', position: 'QB', number: 17, age: 30, ratingOffset: 0, skinTone: 1 },
     { firstName: 'James', lastName: 'Conner', position: 'RB', number: 6, age: 31, ratingOffset: 4, skinTone: 4 },
     { firstName: 'Marvin', lastName: 'Harrison Jr.', position: 'WR', number: 18, age: 24, ratingOffset: 4, skinTone: 4 },
     { firstName: 'Michael', lastName: 'Wilson', position: 'WR', number: 14, age: 26, ratingOffset: 0, skinTone: 3 },
@@ -1097,7 +1098,8 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Chad', lastName: 'Ryland', position: 'K', number: 38, age: 27, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Blake', lastName: 'Gillikin', position: 'P', number: 12, age: 28, ratingOffset: 1, skinTone: 1 },
     // Backups & Depth
-    { firstName: 'Jacoby', lastName: 'Brissett', position: 'QB', number: 7, age: 34, ratingOffset: -9, skinTone: 4, isBenched: true },
+    { firstName: 'Carson', lastName: 'Beck', position: 'QB', number: 15, age: 24, ratingOffset: -3, skinTone: 1, isBenched: true },
+    { firstName: 'Josh', lastName: 'Johnson', position: 'QB', number: 16, age: 40, ratingOffset: -10, skinTone: 4, isBenched: true },
     { firstName: 'Trey', lastName: 'Benson', position: 'RB', number: 33, age: 24, ratingOffset: -5, skinTone: 4, isBenched: true },
     { firstName: 'Greg', lastName: 'Dortch', position: 'WR', number: 4, age: 28, ratingOffset: -7, skinTone: 4, isBenched: true },
     { firstName: 'Zay', lastName: 'Jones', position: 'WR', number: 17, age: 31, ratingOffset: -7, skinTone: 4, isBenched: true },
@@ -1113,36 +1115,36 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
       position: 'QB',
       number: 9,
       age: 38,
-      ratingOffset: 10,
+      ratingOffset: 5,
       skinTone: 1,
       attributeOverrides: {
-        throwPower: 99,
-        throwAccuracy: 99,
-        mobility: 84,
-        vision: 99,
-        awareness: 99,
-        stamina: 99
+        throwPower: 93,
+        throwAccuracy: 91,
+        mobility: 68,
+        vision: 92,
+        awareness: 93,
+        stamina: 88
       }
     },
-    { firstName: 'Kyren', lastName: 'Williams', position: 'RB', number: 23, age: 26, ratingOffset: 8, skinTone: 4, attributeOverrides: { speed: 97, agility: 98, carrying: 98, strength: 94, vision: 98 } },
-    { firstName: 'Puka', lastName: 'Nacua', position: 'WR', number: 12, age: 25, ratingOffset: 10, skinTone: 2, attributeOverrides: { speed: 98, catching: 99, routeRunning: 99, agility: 98, jumping: 97 } },
-    { firstName: 'Davante', lastName: 'Adams', position: 'WR', number: 17, age: 34, ratingOffset: 10, skinTone: 4, attributeOverrides: { speed: 97, catching: 99, routeRunning: 99, agility: 97, jumping: 97 } },
-    { firstName: 'Tyler', lastName: 'Higbee', position: 'TE', number: 89, age: 33, ratingOffset: 6, skinTone: 1, attributeOverrides: { catching: 97, strength: 97, speed: 93, runBlock: 96, routeRunning: 95 } },
-    { firstName: 'Alaric', lastName: 'Jackson', position: 'LT', number: 77, age: 28, ratingOffset: 6, skinTone: 4, attributeOverrides: { passBlock: 98, runBlock: 97, strength: 98 } },
-    { firstName: 'Steve', lastName: 'Avila', position: 'LG', number: 73, age: 27, ratingOffset: 6, skinTone: 2, attributeOverrides: { passBlock: 97, runBlock: 98, strength: 98 } },
-    { firstName: 'Coleman', lastName: 'Shelton', position: 'C', number: 65, age: 31, ratingOffset: 5, skinTone: 1, attributeOverrides: { passBlock: 96, runBlock: 97, awareness: 98 } },
-    { firstName: 'Kevin', lastName: 'Dotson', position: 'RG', number: 69, age: 30, ratingOffset: 7, skinTone: 4, attributeOverrides: { passBlock: 97, runBlock: 98, strength: 99 } },
-    { firstName: 'Rob', lastName: 'Havenstein', position: 'RT', number: 79, age: 34, ratingOffset: 6, skinTone: 1, attributeOverrides: { passBlock: 97, runBlock: 97, strength: 97 } },
-    { firstName: 'Jared', lastName: 'Verse', position: 'DE', number: 8, age: 26, ratingOffset: 9, skinTone: 4, attributeOverrides: { passRush: 99, speed: 96, strength: 98, tackling: 97 } },
-    { firstName: 'Kobie', lastName: 'Turner', position: 'DT', number: 91, age: 27, ratingOffset: 8, skinTone: 4, attributeOverrides: { passRush: 98, runDefense: 98, strength: 99, tackling: 97 } },
-    { firstName: 'Braden', lastName: 'Fiske', position: 'DE', number: 55, age: 26, ratingOffset: 7, skinTone: 1, attributeOverrides: { passRush: 97, speed: 95, tackling: 96 } },
-    { firstName: 'Omar', lastName: 'Speights', position: 'LB', number: 48, age: 25, ratingOffset: 5, skinTone: 4, attributeOverrides: { tackling: 97, speed: 95, coverage: 94, awareness: 96 } },
-    { firstName: 'Nate', lastName: 'Landman', position: 'LB', number: 53, age: 28, ratingOffset: 5, skinTone: 1, attributeOverrides: { tackling: 98, runDefense: 97, coverage: 93, speed: 94 } },
-    { firstName: 'Trent', lastName: 'McDuffie', position: 'CB', number: 22, age: 26, ratingOffset: 8, skinTone: 4, attributeOverrides: { coverage: 98, speed: 98, agility: 98, tackling: 95 } },
-    { firstName: 'Darious', lastName: 'Williams', position: 'CB', number: 31, age: 33, ratingOffset: 7, skinTone: 4, attributeOverrides: { coverage: 98, speed: 98, agility: 97, catching: 95 } },
-    { firstName: 'Kamren', lastName: 'Curl', position: 'S', number: 3, age: 27, ratingOffset: 7, skinTone: 4, attributeOverrides: { coverage: 97, speed: 96, tackling: 97, jumping: 96 } },
-    { firstName: 'Joshua', lastName: 'Karty', position: 'K', number: 16, age: 24, ratingOffset: 6, skinTone: 1, attributeOverrides: { kickPower: 98, kickAccuracy: 98 } },
-    { firstName: 'Ethan', lastName: 'Evans', position: 'P', number: 42, age: 25, ratingOffset: 6, skinTone: 1, attributeOverrides: { kickPower: 98, kickAccuracy: 97 } },
+    { firstName: 'Kyren', lastName: 'Williams', position: 'RB', number: 23, age: 26, ratingOffset: 4, skinTone: 4 },
+    { firstName: 'Puka', lastName: 'Nacua', position: 'WR', number: 12, age: 25, ratingOffset: 7, skinTone: 2 },
+    { firstName: 'Davante', lastName: 'Adams', position: 'WR', number: 17, age: 34, ratingOffset: 5, skinTone: 4 },
+    { firstName: 'Tyler', lastName: 'Higbee', position: 'TE', number: 89, age: 33, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Alaric', lastName: 'Jackson', position: 'LT', number: 77, age: 28, ratingOffset: 2, skinTone: 4 },
+    { firstName: 'Steve', lastName: 'Avila', position: 'LG', number: 73, age: 27, ratingOffset: 2, skinTone: 2 },
+    { firstName: 'Coleman', lastName: 'Shelton', position: 'C', number: 65, age: 31, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Kevin', lastName: 'Dotson', position: 'RG', number: 69, age: 30, ratingOffset: 3, skinTone: 4 },
+    { firstName: 'Rob', lastName: 'Havenstein', position: 'RT', number: 79, age: 34, ratingOffset: 2, skinTone: 1 },
+    { firstName: 'Jared', lastName: 'Verse', position: 'DE', number: 8, age: 26, ratingOffset: 6, skinTone: 4 },
+    { firstName: 'Kobie', lastName: 'Turner', position: 'DT', number: 91, age: 27, ratingOffset: 4, skinTone: 4 },
+    { firstName: 'Braden', lastName: 'Fiske', position: 'DE', number: 55, age: 26, ratingOffset: 3, skinTone: 1 },
+    { firstName: 'Omar', lastName: 'Speights', position: 'LB', number: 48, age: 25, ratingOffset: 0, skinTone: 4 },
+    { firstName: 'Nate', lastName: 'Landman', position: 'LB', number: 53, age: 28, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Trent', lastName: 'McDuffie', position: 'CB', number: 22, age: 26, ratingOffset: 6, skinTone: 4 },
+    { firstName: 'Darious', lastName: 'Williams', position: 'CB', number: 31, age: 33, ratingOffset: 2, skinTone: 4 },
+    { firstName: 'Kamren', lastName: 'Curl', position: 'S', number: 3, age: 27, ratingOffset: 3, skinTone: 4 },
+    { firstName: 'Joshua', lastName: 'Karty', position: 'K', number: 16, age: 24, ratingOffset: 1, skinTone: 1 },
+    { firstName: 'Ethan', lastName: 'Evans', position: 'P', number: 42, age: 25, ratingOffset: 1, skinTone: 1 },
     // Backups & Depth
     { firstName: 'Jimmy', lastName: 'Garoppolo', position: 'QB', number: 11, age: 35, ratingOffset: -8, skinTone: 1, isBenched: true },
     { firstName: 'Blake', lastName: 'Corum', position: 'RB', number: 22, age: 26, ratingOffset: -5, skinTone: 4, isBenched: true },
@@ -1180,7 +1182,7 @@ const RAW_NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = {
     { firstName: 'Dominick', lastName: 'Puni', position: 'RG', number: 77, age: 26, ratingOffset: 3, skinTone: 2 },
     { firstName: 'Colton', lastName: 'McKivitz', position: 'RT', number: 68, age: 30, ratingOffset: 0, skinTone: 1 },
     { firstName: 'Nick', lastName: 'Bosa', position: 'DE', number: 97, age: 29, ratingOffset: 8, skinTone: 1 },
-    { firstName: 'Jordan', lastName: 'Elliott', position: 'DT', number: 99, age: 29, ratingOffset: 0, skinTone: 4 },
+    { firstName: 'Osa', lastName: 'Odighizuwa', position: 'DT', number: 97, age: 28, ratingOffset: 4, skinTone: 4 },
     { firstName: 'Mykel', lastName: 'Williams', position: 'DE', number: 98, age: 22, ratingOffset: 3, skinTone: 4 },
     { firstName: 'Fred', lastName: 'Warner', position: 'LB', number: 54, age: 30, ratingOffset: 9, skinTone: 2 },
     { firstName: 'Dee', lastName: 'Winters', position: 'LB', number: 53, age: 25, ratingOffset: -1, skinTone: 4 },
@@ -1277,7 +1279,13 @@ function hashTeamSeed(str: string): number {
   return h >>> 0;
 }
 
-function expandRosterTo52(teamId: string, baseRoster: SeedRosterPlayer[]): SeedRosterPlayer[] {
+const GLOBAL_SEEDED_NAMES = new Set<string>(
+  Object.values(RAW_NFL_TEAM_ROSTERS)
+    .flat()
+    .map((p) => `${p.firstName} ${p.lastName}`.toLowerCase())
+);
+
+function expandRosterTo52(teamId: string, baseRoster: SeedRosterPlayer[], globalUsedNames: Set<string>): SeedRosterPlayer[] {
   const roster: SeedRosterPlayer[] = baseRoster.map((p) => ({ ...p }));
   const usedNumbers = new Set<number>(roster.map((p) => p.number));
   const usedNames = new Set<string>(roster.map((p) => `${p.firstName} ${p.lastName}`.toLowerCase()));
@@ -1293,12 +1301,20 @@ function expandRosterTo52(teamId: string, baseRoster: SeedRosterPlayer[]): SeedR
       let firstName = DEPTH_FIRST_NAMES[nextRand() % DEPTH_FIRST_NAMES.length];
       let lastName = DEPTH_LAST_NAMES[nextRand() % DEPTH_LAST_NAMES.length];
       let guard = 0;
-      while (usedNames.has(`${firstName} ${lastName}`.toLowerCase()) && guard < 80) {
-        firstName = DEPTH_FIRST_NAMES[(nextRand() + guard) % DEPTH_FIRST_NAMES.length];
-        lastName = DEPTH_LAST_NAMES[(nextRand() + guard * 7) % DEPTH_LAST_NAMES.length];
+      while (
+        (usedNames.has(`${firstName} ${lastName}`.toLowerCase()) ||
+          globalUsedNames.has(`${firstName} ${lastName}`.toLowerCase())) &&
+        guard < DEPTH_FIRST_NAMES.length * DEPTH_LAST_NAMES.length
+      ) {
+        const fIdx = (nextRand() + guard) % DEPTH_FIRST_NAMES.length;
+        const lIdx = (nextRand() + Math.floor(guard / DEPTH_FIRST_NAMES.length) + guard * 7) % DEPTH_LAST_NAMES.length;
+        firstName = DEPTH_FIRST_NAMES[fIdx];
+        lastName = DEPTH_LAST_NAMES[lIdx];
         guard++;
       }
-      usedNames.add(`${firstName} ${lastName}`.toLowerCase());
+      const key = `${firstName} ${lastName}`.toLowerCase();
+      usedNames.add(key);
+      globalUsedNames.add(key);
 
       let jersey = spec.numMin + (nextRand() % (spec.numMax - spec.numMin + 1));
       let numGuard = 0;
@@ -1329,10 +1345,11 @@ function expandRosterTo52(teamId: string, baseRoster: SeedRosterPlayer[]): SeedR
   return roster.slice(0, 52);
 }
 
+const _globalUsedNames = new Set<string>(GLOBAL_SEEDED_NAMES);
 export const NFL_TEAM_ROSTERS: Record<string, SeedRosterPlayer[]> = Object.fromEntries(
   Object.entries(RAW_NFL_TEAM_ROSTERS).map(([teamId, roster]) => [
     teamId,
-    expandRosterTo52(teamId, roster)
+    expandRosterTo52(teamId, roster, _globalUsedNames)
   ])
 );
 

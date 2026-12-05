@@ -21,10 +21,10 @@ const GUIDE_STEPS: {
 }[] = [
   {
     id: 'PRE_SNAP',
-    badge: 'STEP 1 OF 4 · PRE-SNAP HUD',
-    title: 'Call Play, Tap RB (Runs) & Snap!',
+    badge: 'STEP 1 OF 4 · PRE-SNAP & DESIGN',
+    title: 'Call Play, Auto Coach, Design (2/Qtr) & Snap!',
     instruction:
-      'Pick any Playbook scheme, Audible, or Flip at top-right. On Run plays, tap your Running Back (RB) first — then tap SNAP or pull back on the turf!',
+      'Tap PLAYBOOK, let AUTO COACH pick the optimal situational call, or open DESIGN (2/Qtr) to draw routes. On Run plays, tap your RB first — then tap SNAP BALL!',
     actionHint: 'Try snapping the ball now to advance automatically',
     spotlightClass: 'top-2 right-2 w-[280px] sm:w-[360px] h-14',
     arrowCorner: 'TOP_RIGHT'
@@ -32,9 +32,9 @@ const GUIDE_STEPS: {
   {
     id: 'PASSING',
     badge: 'STEP 2 OF 4 · PASSING & SCRAMBLE',
-    title: 'Pull-Back Slingshot or Quick-Tap [1][2][3]',
+    title: 'Pull-Back Slingshot or Tap WR1 / WR2 / TE',
     instruction:
-      'Pull BACK & aim with your finger (or mouse) to throw Bullet/Lob passes, tap [1] WR1 / [2] WR2 / [3] TE for instant bullets, PUMP to freeze DBs, or tap QB RUN to scramble!',
+      'Pull BACK & aim with your finger to throw Bullet/Lob passes, tap WR1 / WR2 / TE (or tap receivers directly) for quick throws, PUMP to freeze DBs, or tap QB RUN!',
     actionHint: 'Throw a pass or take off running to advance',
     spotlightClass: 'bottom-4 right-3 w-64 h-44',
     arrowCorner: 'CENTER_LEFT'
@@ -44,17 +44,17 @@ const GUIDE_STEPS: {
     badge: 'STEP 3 OF 4 · BALL CARRIER MOVES',
     title: 'Stiff Arm, Hurdle, Juke & Swipe Free!',
     instruction:
-      'Steer with the Thumbstick (bottom-left) or drag on turf. Use STIFF ARM (R) to flatten tacklers, HURDLE (Space), JUKE (Q/E), SLIDE/DIVE (F) — or SWIPE BACK & FORTH when surrounded to break free!',
+      'Steer with the Thumbstick (bottom-left) or drag on turf. Tap STIFF ARM to shove tacklers, HURDLE to leap, JUKE ▲/▼, SLIDE / DIVE — or SWIPE BACK & FORTH when blocked!',
     actionHint: 'Make a move downfield or tap Next when ready',
     spotlightClass: 'bottom-4 right-3 w-72 h-44',
     arrowCorner: 'BOTTOM_CONTROLS'
   },
   {
     id: 'DEFENSE',
-    badge: 'STEP 4 OF 4 · DEFENSE & BLOCK SHEDDING',
-    title: 'Auto-Pursuit, Pick & Swipe Back-and-Forth!',
+    badge: 'STEP 4 OF 4 · DEFENSE & PLAY DESIGN',
+    title: 'Auto-Pursuit, Design (2/Qtr) & Shed Blockers!',
     instruction:
-      'Your defense rushes & pursues on its own! Steer to jump routes, tap SWITCH (Tab) to swap defenders, PICK (Space) on throws, HIT-STICK (F) for big hits — and SWIPE BACK & FORTH (or tap SHED) to rip free from blockers!',
+      'Adjust shells or draw blitzes in DESIGN (2/Qtr)! Tap any defender or SWITCH to swap, PICK on passes, HIT-STICK for big hits — and SWIPE BACK & FORTH (or tap SHED) to break blocks!',
     actionHint: 'Tap Finish Tour to play uninterrupted!',
     spotlightClass: 'bottom-4 right-3 w-72 h-44',
     arrowCorner: 'BOTTOM_DEFENSE'

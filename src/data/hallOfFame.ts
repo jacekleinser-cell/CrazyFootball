@@ -386,7 +386,7 @@ export const INITIAL_HALL_OF_FAME: HallOfFameEntry[] = [
     teamName: 'New England Patriots',
     teamAbbr: 'NE',
     teamColors: C('#002244', '#B0B7BC', '#C60C30'),
-    inductedSeason: 2026,
+    inductedSeason: 2025,
     yearsPlayed: 11,
     championships: 4,
     mvps: 0,
@@ -552,7 +552,7 @@ export const INITIAL_HALL_OF_FAME: HallOfFameEntry[] = [
     teamName: 'Houston Texans',
     teamAbbr: 'HOU',
     teamColors: C('#03202F', '#FFFFFF', '#A71930'),
-    inductedSeason: 2026,
+    inductedSeason: 2025,
     yearsPlayed: 12,
     championships: 0,
     mvps: 0,
@@ -644,7 +644,7 @@ export const INITIAL_HALL_OF_FAME: HallOfFameEntry[] = [
     teamName: 'Carolina Panthers',
     teamAbbr: 'CAR',
     teamColors: C('#0085CA', '#101820', '#BFC0BF'),
-    inductedSeason: 2026,
+    inductedSeason: 2025,
     yearsPlayed: 8,
     championships: 0,
     mvps: 0,
@@ -774,7 +774,7 @@ export const INITIAL_HALL_OF_FAME: HallOfFameEntry[] = [
     teamName: 'New England Patriots',
     teamAbbr: 'NE',
     teamColors: C('#002244', '#B0B7BC', '#C60C30'),
-    inductedSeason: 2026,
+    inductedSeason: 2025,
     yearsPlayed: 24,
     championships: 4,
     mvps: 0,
@@ -816,13 +816,56 @@ export function isPlayerHofEligible(player: Player): boolean {
   return player.overall >= 88 || player.experience >= 8 || highProduction;
 }
 
+export function getPlayerArchetype(player: Player): string {
+  const p = player.position;
+  const a = player.attributes;
+  if (p === 'QB') {
+    if (a.speed >= 84) return 'Scrambler';
+    if ((a.throwPower || 0) >= 93) return 'Gunslinger';
+    return 'Field General';
+  }
+  if (p === 'RB') {
+    if (a.strength >= 85 || (a.carrying || 0) >= 88) return 'Power Back';
+    if ((a.catching || 0) >= 75) return 'Receiving Back';
+    return 'Elusive Speedster';
+  }
+  if (p === 'WR') {
+    if (a.speed >= 93) return 'Deep Threat';
+    if ((a.catching || 0) >= 90) return 'Possession Target';
+    return 'Slot Technician';
+  }
+  if (p === 'TE') {
+    if ((a.runBlock || 0) >= 78 || (a.passBlock || 0) >= 78) return 'Blocking Enforcer';
+    return 'Vertical Seam Threat';
+  }
+  if (p === 'OL' || p === 'LT' || p === 'LG' || p === 'C' || p === 'RG' || p === 'RT') {
+    return a.strength >= 90 ? 'Power Maul' : 'Pass Protector';
+  }
+  if (p === 'DE' || p === 'DT') {
+    return (a.passRush || 0) >= 85 ? 'Pass Rusher' : 'Run Stopper';
+  }
+  if (p === 'LB') {
+    return (a.tackling || 0) >= 90 ? 'Middle Thumper' : 'Coverage Hybrid';
+  }
+  if (p === 'CB') {
+    return (a.coverage || 0) >= 88 ? 'Shutdown Island' : 'Zone Ballhawk';
+  }
+  if (p === 'S') {
+    return (a.tackling || 0) >= 84 ? 'Box Enforcer' : 'Center Fielder';
+  }
+  if (p === 'K') return 'Clutch Specialist';
+  if (p === 'P') return 'Pinpoint Punter';
+  return 'All-Around';
+}
+
 export function buildHofEntry(
   player: Player,
   team: Team,
   season: number,
   championships = 0,
   mvps = 0,
-  customHighlight?: string
+  customHighlight?: string,
+  allProSelections?: number
 ): HallOfFameEntry {
   const c = player.careerStats;
   let highlight = customHighlight;
@@ -833,6 +876,10 @@ export function buildHofEntry(
       highlight = `${c.rushYards.toLocaleString()} Rush Yds · ${c.rushTds} Rush TDs`;
     } else if (player.position === 'WR' || player.position === 'TE') {
       highlight = `${c.receptions} Rec · ${c.recYards.toLocaleString()} Rec Yds · ${c.recTds} TDs`;
+    } else if (player.position === 'K' || player.position === 'P') {
+      highlight = player.position === 'K'
+        ? `${c.fgMade}/${c.fgAttempts} FG · ${c.games} Games Played`
+        : `${c.punts} Punts · ${c.puntYards.toLocaleString()} Punt Yds`;
     } else {
       highlight = `${c.tackles} Tackles · ${c.sacks} Sacks · ${c.interceptions} INTs`;
     }
@@ -853,6 +900,11 @@ export function buildHofEntry(
     yearsPlayed: Math.max(1, player.experience),
     championships,
     mvps,
+    allProSelections,
+    height: player.height,
+    weight: player.weight,
+    archetype: getPlayerArchetype(player),
+    attributes: { ...player.attributes },
     portrait: { ...player.portrait },
     jerseyNumber: player.number,
     overallPeak: player.overall,

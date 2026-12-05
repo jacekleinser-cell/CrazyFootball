@@ -51,6 +51,12 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
   const userTeam = careerData?.teams.find(t => t.id === careerData.userTeamId) || null;
   const currentPayroll = userTeam ? userTeam.roster.reduce((sum, p) => sum + p.contractSalary, 0) : 0;
   const capSpace = userTeam ? userTeam.salaryCap - currentPayroll : 0;
+  const picksBoughtThisSeason =
+    careerData && careerData.firstRoundPicksBoughtSeason === careerData.season
+      ? Math.max(0, careerData.firstRoundPicksBoughtCount ?? 0)
+      : 0;
+  const MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON = 10;
+  const DRAFT_PICK_CRAZER_COST = 300;
 
   const defaultPlayerId = useMemo(() => {
     if (!userTeam || userTeam.roster.length === 0) return '';
@@ -389,19 +395,62 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
 
   const handleBuyDraftPick = () => {
     if (!requireCareer() || !careerData || !userTeam) return;
-    const cost = 165;
-    const ok = runTeamPurchase(cost, (team, latest) => ({
-      ...team,
-      draftPicks: [
-        {
-          id: `pick-shop-${Date.now()}`,
-          round: 1,
-          year: latest.season + (latest.phase === 'DRAFT' ? 0 : 1),
-          originalTeamId: team.id
-        },
-        ...team.draftPicks
-      ]
-    }));
+    if (picksBoughtThisSeason >= MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON) {
+      audio.playClick();
+      setNotice({
+        text: `Season Limit Reached: You can buy at most ${MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON} 1st-Round Draft Picks per season (${picksBoughtThisSeason}/${MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON}).`,
+        type: 'error'
+      });
+      return;
+    }
+
+    const cost = DRAFT_PICK_CRAZER_COST;
+    const applyDraftPickUpdater = (latest: CareerSaveData): CareerSaveData => {
+      const currentSeasonCount =
+        latest.firstRoundPicksBoughtSeason === latest.season
+          ? Math.max(0, latest.firstRoundPicksBoughtCount ?? 0)
+          : 0;
+      const nextCount = currentSeasonCount + 1;
+      return {
+        ...latest,
+        firstRoundPicksBoughtSeason: latest.season,
+        firstRoundPicksBoughtCount: nextCount,
+        teams: latest.teams.map(team =>
+          team.id === latest.userTeamId
+            ? {
+                ...team,
+                draftPicks: [
+                  {
+                    id: `pick-shop-${Date.now()}`,
+                    round: 1,
+                    year: latest.season + (latest.phase === 'DRAFT' ? 0 : 1),
+                    originalTeamId: team.id
+                  },
+                  ...team.draftPicks
+                ]
+              }
+            : team
+        )
+      };
+    };
+
+    let ok = false;
+    if (onApplyShopTransaction) {
+      ok = onApplyShopTransaction(cost, (latest) => {
+        const currentSeasonCount =
+          latest.firstRoundPicksBoughtSeason === latest.season
+            ? Math.max(0, latest.firstRoundPicksBoughtCount ?? 0)
+            : 0;
+        if (currentSeasonCount >= MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON) {
+          return latest;
+        }
+        return applyDraftPickUpdater(latest);
+      });
+    } else if (onSpendCrazers(cost)) {
+      onUpdateCareer(applyDraftPickUpdater(careerData));
+      ok = true;
+    }
+
     if (!ok) {
       audio.playClick();
       setNotice({ text: `Need ${cost} Crazers (you have ${formatCrazers(crazers, careerData?.slotId)}).`, type: 'error' });
@@ -409,7 +458,7 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
     }
     audio.playSelect();
     setNotice({
-      text: `Acquired an extra 1st-Round Draft Pick for ${userTeam.name}!`,
+      text: `Acquired extra 1st-Round Draft Pick (${picksBoughtThisSeason + 1}/${MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON} this season) for ${userTeam.name}!`,
       type: 'success'
     });
   };
@@ -904,23 +953,36 @@ export const CrazersShopModal: React.FC<CrazersShopModalProps> = ({
                 </button>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-3">
+              <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/35 flex flex-col justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2 text-amber-300 font-athletic font-black text-base">
-                    <Award className="w-4 h-4" />
-                    <span>1ST-ROUND DRAFT PICK</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-amber-300 font-athletic font-black text-base">
+                      <Award className="w-4 h-4" />
+                      <span>1ST-ROUND DRAFT PICK</span>
+                    </div>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                      picksBoughtThisSeason >= MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON
+                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                        : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                    }`}>
+                      {picksBoughtThisSeason}/{MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON} YR
+                    </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-1">
-                    Acquire an extra 1st-Round Draft Pick for your upcoming Draft war room.
+                    Acquire an extra 1st-Round Draft Pick for your upcoming Draft war room (Max {MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON} per season).
                   </p>
                 </div>
                 <button
-                  disabled={crazers < 165}
+                  disabled={crazers < DRAFT_PICK_CRAZER_COST || picksBoughtThisSeason >= MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON}
                   onClick={handleBuyDraftPick}
                   className="min-h-[44px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs font-athletic flex items-center justify-center gap-1.5"
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  <span>BUY FOR 165 CRAZERS</span>
+                  <span>
+                    {picksBoughtThisSeason >= MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON
+                      ? `SEASON LIMIT REACHED (${MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON}/${MAX_SHOP_FIRST_ROUND_PICKS_PER_SEASON})`
+                      : `BUY FOR ${DRAFT_PICK_CRAZER_COST} CRAZERS`}
+                  </span>
                 </button>
               </div>
 

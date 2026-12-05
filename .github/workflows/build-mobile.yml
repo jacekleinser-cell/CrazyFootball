@@ -154,17 +154,17 @@ jobs:
       - name: Publish Direct Uncompressed APK & IPA to Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.9
-          name: CRAZYFOOTBALL v1.0.9 (Direct APK & IPA)
+          tag_name: v2.0.0
+          name: CRAZYFOOTBALL v2.0.0 (Direct APK & IPA)
           draft: false
           prerelease: false
           make_latest: true
           body: |
-            ## CRAZYFOOTBALL v1.0.9 Official Mobile Release
+            ## CRAZYFOOTBALL v2.0.0 Official Mobile Release
 
             Direct binary files (NO `.zip` wrapper):
-            - **Android APK:** [`CRAZYFOOTBALL-Android.apk`](https://github.com/${{ github.repository }}/releases/download/v1.0.9/CRAZYFOOTBALL-Android.apk)
-            - **iOS IPA:** [`CRAZYFOOTBALL-iOS.ipa`](https://github.com/${{ github.repository }}/releases/download/v1.0.9/CRAZYFOOTBALL-iOS.ipa)
+            - **Android APK:** [`CRAZYFOOTBALL-Android.apk`](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-Android.apk)
+            - **iOS IPA:** [`CRAZYFOOTBALL-iOS.ipa`](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-iOS.ipa)
 
             ### Quick Install
             - **Android:** Tap `CRAZYFOOTBALL-Android.apk` on your phone to install directly.
@@ -187,7 +187,7 @@ jobs:
           {
             echo "## CRAZYFOOTBALL Direct Mobile Downloads (Plain .apk & .ipa — No .zip)"
             echo ""
-            echo "- **Android (.apk):** [Download CRAZYFOOTBALL-Android.apk](https://github.com/${{ github.repository }}/releases/download/v1.0.9/CRAZYFOOTBALL-Android.apk)"
-            echo "- **iOS (.ipa):** [Download CRAZYFOOTBALL-iOS.ipa](https://github.com/${{ github.repository }}/releases/download/v1.0.9/CRAZYFOOTBALL-iOS.ipa)"
+            echo "- **Android (.apk):** [Download CRAZYFOOTBALL-Android.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-Android.apk)"
+            echo "- **iOS (.ipa):** [Download CRAZYFOOTBALL-iOS.ipa](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-iOS.ipa)"
           } >> "$GITHUB_STEP_SUMMARY"
 

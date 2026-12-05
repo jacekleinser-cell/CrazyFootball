@@ -28,13 +28,44 @@ class SoundSystem {
   private sfxVol = 0.65;
   private musicVol = 0.30;
   private crowdVol = 0.40;
+  private mediaSessionBound = false;
+  private silentAudioEl: HTMLAudioElement | null = null;
 
   public isAllMuted(): boolean {
     return this.sfxVol <= 0 && this.musicVol <= 0 && this.crowdVol <= 0;
   }
 
+  public ensureMediaSessionBound() {
+    if (this.mediaSessionBound) return;
+    try {
+      if (typeof window !== 'undefined' && 'mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: 'CRAZYFOOTBALL',
+          artist: 'Stadium Atmosphere & Game FX',
+          album: 'CRAZYFOOTBALL'
+        });
+        // Tiny silent WAV data URI to maintain active media audio stream
+        const silentWavUri = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA==';
+        if (!this.silentAudioEl) {
+          const audioEl = document.createElement('audio');
+          audioEl.src = silentWavUri;
+          audioEl.loop = true;
+          audioEl.volume = 0.001;
+          audioEl.style.display = 'none';
+          document.body.appendChild(audioEl);
+          this.silentAudioEl = audioEl;
+        }
+        this.silentAudioEl.play().catch(() => {});
+        this.mediaSessionBound = true;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   private initContext() {
     if (this.isAllMuted()) return;
+    this.ensureMediaSessionBound();
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||

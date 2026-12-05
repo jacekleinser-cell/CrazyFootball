@@ -172,7 +172,7 @@ export function generateDraftClass(season: number): DraftProspect[] {
     }
 
     const personalities: PlayerPersonality[] = [
-      'Natural Leader', 'Competitive', 'Quiet Professional', 'Team Player', 'Ambitious Rookie', 'Veteran Leader', 'Inconsistent Performer'
+      'Natural Leader', 'Competitive', 'Quiet Professional', 'Team Player', 'Ambitious Rookie', 'Inconsistent Performer'
     ];
     const personality = personalities[Math.floor(Math.random() * personalities.length)];
 

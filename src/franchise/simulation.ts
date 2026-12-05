@@ -41,13 +41,13 @@ export function calculateTeamRating(team: Team): { overall: number; offense: num
     ? defPlayers.reduce((acc, p) => acc + p.overall, 0) / defPlayers.length
     : 70;
 
-  const trainingBonus = (team.facilities?.training || 1) * 0.5;
-  const hcBonus = (team.coaches?.find(c => c.role === 'HEAD_COACH')?.rating || 3) * 0.5;
+  const trainingBonus = ((team.facilities?.training ?? 3) - 3) * 0.5;
+  const hcBonus = ((team.coaches?.find(c => c.role === 'HEAD_COACH')?.rating ?? 3) - 3) * 0.5;
 
   return {
-    offense: Math.round(offAvg + trainingBonus),
-    defense: Math.round(defAvg + trainingBonus),
-    overall: Math.round((offAvg + defAvg) / 2 + hcBonus)
+    offense: Math.min(99, Math.round(offAvg + trainingBonus)),
+    defense: Math.min(99, Math.round(defAvg + trainingBonus)),
+    overall: Math.min(99, Math.round((offAvg + defAvg) / 2 + hcBonus))
   };
 }
 
@@ -164,18 +164,29 @@ export function simulateRemainingFromSnapshot(
   const qLenSec = Math.max(60, quarterLengthMin * 60);
   const totalSec = qLenSec * 4;
   const remSec = Math.max(0, (4 - Math.min(4, Math.max(1, snapshot.quarter || 1))) * qLenSec + Math.max(0, snapshot.timeRemaining || 0));
-  const fraction = Math.min(1, Math.max(0.05, remSec / totalSec));
+  const rawFraction = totalSec > 0 ? remSec / totalSec : 0.5;
+  // Ensure authentic scoring pacing for remaining quarters (never artificial 7-pt cap)
+  const fraction = Math.min(1, Math.max(0.38, rawFraction));
 
   const quantizeDelta = (raw: number) => {
-    if (raw <= 1) return 0;
+    if (raw < 2.5) return 0;
     const tds = Math.floor(raw / 7);
     const rem = raw - tds * 7;
-    const fgs = rem >= 2.5 ? 1 : 0;
-    return Math.max(0, tds * 7 + fgs * 3);
+    const fgs = rem >= 2.2 ? 1 : 0;
+    return Math.max(tds > 0 ? tds * 7 + fgs * 3 : fgs * 3, 0);
   };
 
-  let homeScore = (snapshot.homeScore || 0) + quantizeDelta(fullSim.homeScore * fraction);
-  let awayScore = (snapshot.awayScore || 0) + quantizeDelta(fullSim.awayScore * fraction);
+  let addHome = quantizeDelta(fullSim.homeScore * fraction);
+  let addAway = quantizeDelta(fullSim.awayScore * fraction);
+
+  // If match was basically at the beginning (Q1 or early Q2 with low scores), ensure full NFL high scores
+  if ((snapshot.homeScore || 0) <= 7 && (snapshot.awayScore || 0) <= 7 && (snapshot.quarter || 1) <= 2) {
+    addHome = Math.max(17, addHome);
+    addAway = Math.max(14, addAway);
+  }
+
+  let homeScore = (snapshot.homeScore || 0) + addHome;
+  let awayScore = (snapshot.awayScore || 0) + addAway;
 
   if (homeScore === awayScore && (isPlayoff || remSec > 0)) {
     if (Math.random() > 0.48) {
@@ -208,17 +219,34 @@ export function computeAwardRaces(
 
   const offValue = (e: { player: Team['roster'][number]; wins: number }) => {
     const s = e.player.seasonStats;
+    const efficiencyBonus = e.player.position === 'QB' ? (s.passTds - s.interceptionsThrown * 1.6) * 2.2 : 0;
     const statScore =
-      s.passYards * 0.045 +
-      s.passTds * 4.5 -
-      s.interceptionsThrown * 3.2 +
-      s.rushYards * 0.1 +
-      s.rushTds * 6 +
-      s.recYards * 0.1 +
-      s.recTds * 6 +
-      s.receptions * 0.4 +
-      e.wins * 4.2;
-    return statScore + e.player.overall * 0.12;
+      s.passYards * 0.042 +
+      s.passTds * 4.4 -
+      s.interceptionsThrown * 3.6 +
+      efficiencyBonus +
+      s.rushYards * 0.095 +
+      s.rushTds * 5.8 +
+      s.recYards * 0.095 +
+      s.recTds * 5.8 +
+      s.receptions * 0.38 +
+      e.wins * 6.8;
+    return statScore + e.player.overall * 0.14;
+  };
+
+  // OPOY rewards explosive yardage/TD volume & skill-position dominance distinctly from team-win MVP voting
+  const opoyValue = (e: { player: Team['roster'][number]; wins: number }) => {
+    const s = e.player.seasonStats;
+    const isQb = e.player.position === 'QB';
+    const scrimmageScore =
+      s.rushYards * 0.155 +
+      s.rushTds * 8.2 +
+      s.recYards * 0.155 +
+      s.recTds * 8.2 +
+      s.receptions * 0.78;
+    const passScore =
+      (s.passYards * 0.032 + s.passTds * 3.1 - s.interceptionsThrown * 2.4) * (isQb ? 0.92 : 1.0);
+    return passScore + scrimmageScore + e.wins * 1.4 + e.player.overall * 0.12;
   };
 
   const defValue = (e: { player: Team['roster'][number]; wins: number }) => {
@@ -291,13 +319,27 @@ export function computeAwardRaces(
     }));
 
   const mvpSorted = [...allEntries]
-    .map(e => ({ ...e, score: isDefPos(e.player.position) ? defValue(e) * 0.92 : offValue(e) }))
+    .map(e => ({ ...e, score: isDefPos(e.player.position) ? defValue(e) * 0.88 : offValue(e) }))
     .sort((a, b) => b.score - a.score);
 
-  const opoySorted = [...allEntries]
+  const mvpWinnerId = mvpSorted[0]?.player.id;
+  const rawOpoySorted = [...allEntries]
     .filter(e => isOffPos(e.player.position))
-    .map(e => ({ ...e, score: offValue(e) }))
+    .map(e => ({ ...e, score: opoyValue(e) }))
     .sort((a, b) => b.score - a.score);
+
+  // Like real AP voting, if the MVP already took top spot and a dominant non-MVP offensive star is close, highlight that runner-up for OPOY
+  const opoySorted =
+    mvpWinnerId &&
+    rawOpoySorted[0]?.player.id === mvpWinnerId &&
+    rawOpoySorted.length > 1 &&
+    rawOpoySorted[1].score >= rawOpoySorted[0].score * 0.72
+      ? [
+          rawOpoySorted[1],
+          rawOpoySorted[0],
+          ...rawOpoySorted.slice(2)
+        ]
+      : rawOpoySorted;
 
   const dpoySorted = [...allEntries]
     .filter(e => isDefPos(e.player.position))
@@ -371,7 +413,7 @@ export function computeAwardRaces(
       teamColors: c.team.colors,
       teamRecord: `${c.wins}-${c.losses}${c.ties > 0 ? `-${c.ties}` : ''}`,
       score: Math.round(c.score * 10) / 10,
-      statsSummary: `${c.wins}-${c.losses} Record · ${c.pf} PF / ${c.pa} PA (${c.pf - c.pa >= 0 ? '+' : ''}${c.pf - c.pa})`,
+      statsSummary: `${c.wins}-${c.losses}${c.ties > 0 ? `-${c.ties}` : ''} Record · ${c.pf} PF / ${c.pa} PA (${c.pf - c.pa >= 0 ? '+' : ''}${c.pf - c.pa})`,
       isCoach: true
     }));
 
@@ -511,12 +553,13 @@ function distributeStats(
   let qbInts = 0;
 
   if (qb) {
-    const att = Math.round(26 + Math.random() * 16 + (opponentScore > score ? 6 : 0));
-    const compPct = Math.max(0.54, Math.min(0.76, 0.58 + ((qb.attributes.throwAccuracy ?? qb.overall) - 70) * 0.004));
+    const att = Math.round(25 + Math.random() * 13 + (opponentScore > score ? 5 : 0));
+    const compPct = Math.max(0.55, Math.min(0.75, 0.59 + ((qb.attributes.throwAccuracy ?? qb.overall) - 70) * 0.0038));
     const comp = Math.max(12, Math.min(att - 2, Math.round(att * compPct)));
-    const ypa = 6.6 + ((qb.attributes.throwPower ?? qb.overall) - 70) * 0.065 + (Math.random() * 1.8 - 0.7);
-    const yards = Math.max(120, Math.round(comp * (ypa / Math.max(0.55, compPct))));
-    const ints = Math.random() < (opponentScore > score + 7 ? 0.55 : 0.30) ? (Math.random() < 0.2 ? 2 : 1) : 0;
+    // Realistic NFL YPA (6.1 - 7.7 YPA -> ~200-275 pass yds/game, ~3,600-4,750 yds/season)
+    const ypa = 6.15 + ((qb.attributes.throwPower ?? qb.overall) - 70) * 0.038 + (Math.random() * 1.45 - 0.65);
+    const yards = Math.max(115, Math.min(410, Math.round(att * ypa)));
+    const ints = Math.random() < (opponentScore > score + 7 ? 0.52 : 0.28) ? (Math.random() < 0.2 ? 2 : 1) : 0;
     const sacksTaken = Math.floor(Math.random() * 4);
 
     totalPassYards = yards;
@@ -677,22 +720,45 @@ function distributeStats(
   let topDefenderInfo: { name: string; number: number; tackles: number; sacks: number; ints: number } | undefined;
   let bestDefScore = -1;
 
-  defenders.forEach(def => {
+  defenders.forEach((def, defIdx) => {
     def.seasonStats.games += 1;
     def.careerStats.games += 1;
     const isDL = ['DE', 'LE', 'RE', 'DT', 'DT1', 'DT2'].includes(def.position);
+    const isEdge = ['DE', 'LE', 'RE'].includes(def.position);
     const isLB = def.position === 'LB';
     const isDB = def.position === 'CB' || def.position === 'S';
+    const passRushSkill = def.attributes.passRush ?? def.overall;
+    const passRushNorm = Math.max(0, Math.min(1, (passRushSkill - 64) / 34));
 
     const tackles = isLB
       ? Math.round(4 + Math.random() * 5)
       : isDB
         ? Math.round(3 + Math.random() * 4)
-        : Math.round(2 + Math.random() * 3.5);
-    const tfl = (isDL || isLB) && Math.random() < 0.34 ? 1 : 0;
-    const sack = isDL && Math.random() < 0.42 ? 1 : isLB && Math.random() < 0.18 ? 1 : 0;
+        : Math.round(2 + Math.random() * 4);
+    const tfl = (isDL || isLB) && Math.random() < 0.28 + passRushNorm * 0.28 ? (Math.random() < 0.22 ? 2 : 1) : 0;
+
+    let sack = 0;
+    if (isEdge) {
+      // Top edge rushers (90+ rush) average ~1.05 sacks/gm (16-21 sacks/17g); depth rushers get 5-10
+      const baseProb = 0.28 + passRushNorm * 0.52 + (defIdx < 2 ? 0.06 : 0);
+      if (Math.random() < baseProb) {
+        sack = 1;
+        if (Math.random() < 0.14 + passRushNorm * 0.28) sack += 1;
+        if (passRushNorm > 0.72 && Math.random() < 0.08) sack += 1;
+      }
+    } else if (isDL) {
+      const dtProb = 0.16 + passRushNorm * 0.34;
+      if (Math.random() < dtProb) {
+        sack = Math.random() < 0.16 + passRushNorm * 0.14 ? 2 : 1;
+      }
+    } else if (isLB) {
+      const lbProb = 0.14 + passRushNorm * 0.28;
+      if (Math.random() < lbProb) {
+        sack = Math.random() < 0.18 * passRushNorm ? 2 : 1;
+      }
+    }
     const int = isDB && Math.random() < 0.24 ? 1 : isLB && Math.random() < 0.08 ? 1 : 0;
-    const ff = Math.random() < 0.09 ? 1 : 0;
+    const ff = Math.random() < 0.09 + (sack > 0 ? 0.08 : 0) ? 1 : 0;
     const defTd = int > 0 && Math.random() < 0.12 ? 1 : 0;
 
     def.seasonStats.tackles += tackles;

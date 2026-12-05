@@ -3,12 +3,14 @@ import { CareerSaveData, Team, GameScheduleMatch, Player } from '../types';
 import { audio } from '../utils/audio';
 import { formatPlayerName, formatCrazers } from '../utils/storage';
 import { calculateTeamRating } from '../franchise/simulation';
+import { calculatePlayoffSeeds } from '../franchise/schedule';
 import { describeMatchupRivalry, getRivalryKey } from '../data/rivalries';
 import {
   Trophy, Users, Calendar, Building, Briefcase,
   RefreshCw, Play, FastForward, DollarSign,
   Sparkles, ChevronRight, Zap, Flame, Award, Dumbbell,
-  Activity, Newspaper, BarChart3, FileText, AlertTriangle, ArrowRightLeft
+  Activity, Newspaper, BarChart3, FileText, AlertTriangle, ArrowRightLeft,
+  CheckCircle2, X
 } from 'lucide-react';
 
 interface FranchiseHubProps {
@@ -82,12 +84,38 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
 
   const ratings = calculateTeamRating(userTeam);
 
-  // Find next unplayed match for user's team in current week (or upcoming)
-  const nextMatch = careerData.schedule.find(
+  const currentWeekHasGames =
+    careerData.phase === 'REGULAR_SEASON' && careerData.week >= 1 && careerData.week <= 18
+      ? careerData.schedule.some(m => m.week === careerData.week && !m.isPlayed)
+      : false;
+
+  const currentWeekUserMatch = careerData.schedule.find(
     m => !m.isPlayed && m.week === Math.max(1, careerData.week) && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id)
-  ) || careerData.schedule.find(
-    m => !m.isPlayed && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id)
   );
+
+  const isUserByeWeek = Boolean(
+    careerData.phase === 'REGULAR_SEASON' &&
+    careerData.week >= 1 &&
+    careerData.week <= 18 &&
+    currentWeekHasGames &&
+    !currentWeekUserMatch
+  );
+
+  const nextMatch = currentWeekUserMatch || (
+    isUserByeWeek
+      ? undefined
+      : careerData.schedule.find(m => !m.isPlayed && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id))
+  );
+
+  const nextAfterByeMatch = isUserByeWeek
+    ? careerData.schedule.find(
+        m => !m.isPlayed && m.week > careerData.week && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id)
+      )
+    : undefined;
+  const nextAfterByeOppId = nextAfterByeMatch
+    ? (nextAfterByeMatch.homeTeamId === userTeam.id ? nextAfterByeMatch.awayTeamId : nextAfterByeMatch.homeTeamId)
+    : null;
+  const nextAfterByeOpp = nextAfterByeOppId ? careerData.teams.find(t => t.id === nextAfterByeOppId) : null;
 
   const opponentId = nextMatch
     ? (nextMatch.homeTeamId === userTeam.id ? nextMatch.awayTeamId : nextMatch.homeTeamId)
@@ -113,6 +141,23 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
 
   const latestChamp = careerData.history?.find(h => h.season === careerData.season);
   const champTeam = latestChamp ? careerData.teams.find(t => t.id === latestChamp.championTeamId) : null;
+
+  const afcSeeds = calculatePlayoffSeeds(careerData.standings, careerData.teams, 'AFC');
+  const nfcSeeds = calculatePlayoffSeeds(careerData.standings, careerData.teams, 'NFC');
+  const userSeedEntry = [...afcSeeds, ...nfcSeeds].find(s => s.team.id === userTeam.id);
+  const showPlayoffClinchModal = Boolean(
+    careerData.week === 19 &&
+    (careerData.phase === 'PLAYOFFS' || careerData.phase === 'CHAMPIONSHIP') &&
+    userSeedEntry &&
+    (careerData.shownPlayoffClinchSeason ?? 0) < careerData.season
+  );
+
+  const acknowledgePlayoffClinch = () => {
+    onUpdateCareer({
+      ...careerData,
+      shownPlayoffClinchSeason: careerData.season
+    });
+  };
 
   const injuredUserPlayers = userTeam.roster.filter(p => Boolean(p.injuryStatus));
   const recentNews = careerData.recentNews || [];
@@ -159,6 +204,93 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
 
   return (
     <div className="retro-panel w-full max-w-[1400px] mx-auto flex flex-col gap-6 p-4 sm:p-6 bg-slate-950 text-slate-100 rounded-2xl border-2 border-slate-800">
+      {/* Playoffs Clinched Celebration Modal */}
+      {showPlayoffClinchModal && userSeedEntry && (
+        <div className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="retro-panel bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border-2 border-amber-400 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => { audio.playClick(); acknowledgePlayoffClinch(); }}
+              aria-label="Close playoff clinch celebration"
+              className="absolute top-3 right-3 p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="w-16 h-16 rounded-2xl bg-amber-400/20 border-2 border-amber-400 flex items-center justify-center mx-auto mb-3 shadow-lg">
+              <Trophy className="w-9 h-9 text-amber-400" />
+            </div>
+
+            <div className="text-[10px] font-pixel text-amber-400 tracking-widest uppercase">
+              SEASON {careerData.season} POSTSEASON
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black font-athletic text-white mt-1 uppercase tracking-wide">
+              PLAYOFFS CLINCHED!
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 mt-1.5">
+              {userTeam.city} {userTeam.name} punched their ticket as the{' '}
+              <strong className="text-amber-300">#{userSeedEntry.seed} {userTeam.conference} Seed</strong> ({userStanding.wins}-{userStanding.losses}{userStanding.ties > 0 ? `-${userStanding.ties}` : ''}).
+            </p>
+
+            <div className="mt-4 p-3.5 rounded-xl bg-slate-950/85 border border-slate-800 text-xs text-left space-y-1.5">
+              <div className="flex items-center gap-1.5 text-emerald-300 font-bold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  {userSeedEntry.seed === 1
+                    ? '1st-Round Bye Earned! You advance directly to Divisional Weekend.'
+                    : `Wild Card Matchup Ready${opponentTeam ? ` vs ${opponentTeam.city} ${opponentTeam.name}` : ''}!`}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Play every round all the way to the Grand Crazy Bowl championship.
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 mt-5">
+              {nextMatch && !nextMatch.isPlayed ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playSelect();
+                    acknowledgePlayoffClinch();
+                    onPlayNextMatch(nextMatch);
+                  }}
+                  className="min-h-[46px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm font-athletic flex items-center justify-center gap-2 shadow-lg"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>PLAY WILD CARD GAME</span>
+                </button>
+              ) : onSimulatePlayoffRound ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playSelect();
+                    acknowledgePlayoffClinch();
+                    onSimulatePlayoffRound();
+                  }}
+                  className="min-h-[46px] w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm font-athletic flex items-center justify-center gap-2 shadow-lg"
+                >
+                  <FastForward className="w-4 h-4" />
+                  <span>ADVANCE PAST 1ST-ROUND BYE</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  acknowledgePlayoffClinch();
+                  onOpenPlayoffs();
+                }}
+                className="min-h-[42px] w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs font-athletic border border-slate-700"
+              >
+                VIEW PLAYOFF BRACKET
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* In-Progress Active Match Lock Banner */}
       {careerData.inProgressMatch && (() => {
         const im = careerData.inProgressMatch;
@@ -228,7 +360,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
       })()}
 
       {/* Franchise Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b-2 border-slate-800">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border border-slate-800/90 px-4 sm:px-5 py-3.5 shadow-xl flex flex-wrap items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => {
@@ -237,61 +369,64 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
               onInspectTeam(userTeam);
             }
           }}
-          className="flex items-center gap-4 text-left group rounded-xl p-1 -m-1 hover:bg-slate-900/70 transition"
+          className="flex items-center gap-3.5 text-left group rounded-xl p-1 -m-1 hover:bg-white/[0.03] transition min-w-0"
           title="Click to view full roster"
         >
           <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center font-athletic text-2xl font-black shadow-lg shrink-0"
+            className="w-12 h-12 sm:w-13 sm:h-13 rounded-xl flex items-center justify-center font-athletic text-xl sm:text-2xl font-black shadow-lg shrink-0 tracking-tight"
             style={{
               backgroundColor: userTeam.colors.primary,
               color: userTeam.colors.text,
-              border: `2px solid ${userTeam.colors.accent}`
+              border: `1.5px solid ${userTeam.colors.accent}`
             }}
           >
             {userTeam.abbreviation}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black font-athletic tracking-tight text-white group-hover:text-amber-300 transition">
+              <h1 className="text-lg sm:text-2xl font-black font-athletic tracking-tight text-white group-hover:text-amber-300 transition truncate">
                 {userTeam.city} {userTeam.name}
               </h1>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-400 font-semibold font-pixel">
+              <span className="text-[11px] font-athletic font-bold uppercase tracking-[0.14em] text-amber-400/90">
                 {userTeam.conference} {userTeam.division}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1 font-medium tabular-nums">
-              <span>Head Coach: <strong className="text-slate-200">{careerData.coachName}</strong></span>
-              <span>·</span>
-              <span>Record: <strong className="text-amber-400">{userStanding.wins}-{userStanding.losses}-{userStanding.ties}</strong></span>
-              <span>·</span>
-              <span>Fan Approval: <strong className="text-emerald-400">{userTeam.fanApproval}%</strong></span>
-              <span>·</span>
-              <span>Chemistry: <strong className="text-cyan-400">{userTeam.chemistry || 80}%</strong></span>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 mt-0.5 font-medium tabular-nums">
+              <span>Coach <strong className="text-slate-100 font-semibold">{careerData.coachName}</strong></span>
+              <span className="text-slate-600">·</span>
+              <span>Record <strong className="text-amber-400 font-semibold">{userStanding.wins}-{userStanding.losses}-{userStanding.ties}</strong></span>
+              <span className="text-slate-600">·</span>
+              <span>Fans <strong className="text-emerald-400 font-semibold">{userTeam.fanApproval}%</strong></span>
+              <span className="text-slate-600">·</span>
+              <span>Chem <strong className="text-sky-400 font-semibold">{userTeam.chemistry || 80}%</strong></span>
             </div>
           </div>
         </button>
 
-        {/* Quick Franchise Stats & Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Quick Franchise Telemetry & Actions */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => { audio.playClick(); onOpenCrazersShop(); }}
-            className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border-2 border-amber-500/45 text-xs transition"
+            className="min-h-[42px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-400/40 text-xs transition cursor-pointer"
             title="Open Crazers Shop"
           >
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-mono font-bold text-amber-300 tabular-nums">{formatCrazers(crazers, careerData?.slotId)} CRAZERS</span>
+            <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="font-athletic font-bold tracking-wide text-amber-300 tabular-nums">
+              {formatCrazers(crazers, careerData?.slotId)} <span className="text-amber-200/80 font-semibold">CRAZERS</span>
+            </span>
           </button>
 
-          <div className="retro-card min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs tabular-nums">
-            <DollarSign className="w-4 h-4 text-emerald-400" />
-            <span>Budget: <strong className="text-white">${userTeam.budget}M</strong></span>
+          <div className="min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs tabular-nums">
+            <DollarSign className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="text-slate-400">Budget</span>
+            <strong className="text-white font-semibold">${userTeam.budget}M</strong>
           </div>
 
           <button
             onClick={onExitToMenu}
-            className="retro-btn-dark min-h-[44px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300"
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 text-xs font-semibold text-slate-200 hover:text-white transition cursor-pointer"
           >
             Main Menu
           </button>
@@ -302,10 +437,17 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Next Match Card */}
         <div className="retro-card lg:col-span-2 flex flex-col justify-between p-5 sm:p-6 rounded-2xl relative overflow-hidden">
-          <div className="retro-turf-strip -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3 mb-3 border-b-2 border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-300 font-pixel drop-shadow">
-              {getWeekHeading()}
-            </span>
+          <div className="retro-turf-strip -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3 mb-3 border-b-2 border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-300 font-pixel drop-shadow">
+                {getWeekHeading()}
+              </span>
+              {careerData.week >= 19 && userSeedEntry && (
+                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[9px] font-black">
+                  #{userSeedEntry.seed} {userTeam.conference} SEED
+                </span>
+              )}
+            </div>
             <span className="text-xs text-slate-200 font-mono font-bold tabular-nums">
               Season {careerData.season}
             </span>
@@ -339,6 +481,53 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>START WEEK 1</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : isUserByeWeek ? (
+            <div className="my-4 p-4 rounded-xl bg-sky-500/10 border border-sky-400/40 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-xs font-pixel text-sky-300 uppercase tracking-wider">
+                    WEEK {careerData.week} · TEAM BYE WEEK
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    {userTeam.city} {userTeam.name} have a scheduled Bye in Week {careerData.week}. Rest injured players, manage contracts/trades, or simulate around the league to advance to Week {careerData.week + 1}.
+                  </p>
+                  {nextAfterByeOpp && nextAfterByeMatch && (
+                    <div className="text-[11px] font-mono text-amber-300 pt-1">
+                      Up Next (Week {nextAfterByeMatch.week}): {nextAfterByeMatch.homeTeamId === userTeam.id ? 'vs' : '@'} {nextAfterByeOpp.city} {nextAfterByeOpp.name}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() =>
+                    onSimulateNextMatch({
+                      id: `bye-w${careerData.week}-${userTeam.id}`,
+                      week: careerData.week,
+                      homeTeamId: userTeam.id,
+                      awayTeamId: userTeam.id,
+                      isPlayed: false
+                    })
+                  }
+                  className="min-h-[44px] flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm tracking-wide font-athletic shadow-lg transition cursor-pointer"
+                >
+                  <FastForward className="w-4 h-4" />
+                  <span>SIMULATE WEEK {careerData.week} (ADVANCE TO WEEK {careerData.week + 1})</span>
+                </button>
+                {onOpenWeeklyScores && (
+                  <button
+                    onClick={() => {
+                      audio.playClick();
+                      onOpenWeeklyScores(Math.max(1, careerData.week > 1 ? careerData.week - 1 : 1));
+                    }}
+                    className="min-h-[44px] px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-sky-500/50 text-sky-300 hover:text-white font-bold text-xs tracking-wider transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <BarChart3 className="w-4 h-4 text-sky-400" />
+                    <span>SCORES &amp; STATS</span>
                   </button>
                 )}
               </div>
@@ -386,7 +575,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                       {userTeam.city} {userTeam.name}
                     </div>
                     <div className="text-xs text-slate-400 font-mono tabular-nums">
-                      {userStanding.wins}-{userStanding.losses} (OVR: {ratings.overall}) · <span className="text-sky-400">Roster</span>
+                      {userStanding.wins}-{userStanding.losses}{userStanding.ties > 0 ? `-${userStanding.ties}` : ''} (OVR: {ratings.overall}) · <span className="text-sky-400">Roster</span>
                     </div>
                   </div>
                 </button>
@@ -410,7 +599,7 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                       {opponentTeam.city} {opponentTeam.name}
                     </div>
                     <div className="text-xs text-slate-400 font-mono tabular-nums">
-                      <span className="text-sky-400">Roster</span> · {opponentStanding?.wins || 0}-{opponentStanding?.losses || 0} (OVR: {opponentRatings?.overall || 75})
+                      <span className="text-sky-400">Roster</span> · {opponentStanding?.wins || 0}-{opponentStanding?.losses || 0}{(opponentStanding?.ties || 0) > 0 ? `-${opponentStanding?.ties}` : ''} (OVR: {opponentRatings?.overall || 75})
                     </div>
                   </div>
                   <div
@@ -897,19 +1086,19 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
         </div>
 
         {/* Weekly League Wire & Dynamic Starter Ticker */}
-        <div className="retro-card p-4 sm:p-5 rounded-2xl flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-pixel text-sky-400">
-              <Newspaper className="w-4 h-4 text-sky-400" />
+        <div className="retro-card p-4 sm:p-5 rounded-2xl flex flex-col gap-3 overflow-hidden min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-pixel text-sky-400 whitespace-nowrap shrink-0">
+              <Newspaper className="w-4 h-4 text-sky-400 shrink-0" />
               <span>LEAGUE WIRE</span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 min-w-0">
               {(['ALL', 'STARTERS', 'INJURIES'] as const).map(tab => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => { audio.playClick(); setWireTab(tab); }}
-                  className={`px-2 py-0.5 rounded text-[9px] font-pixel transition cursor-pointer ${
+                  className={`px-2 py-1 rounded text-[9px] font-pixel transition cursor-pointer whitespace-nowrap shrink-0 ${
                     wireTab === tab
                       ? 'bg-sky-400 text-slate-950 font-bold'
                       : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -923,10 +1112,12 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
 
           {/* User QB Quick Lineup Rotation Bar */}
           {userQBs.length >= 2 && activeUserQB && (
-            <div className="p-2 rounded-xl bg-slate-950/80 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <span className="text-[9px] font-pixel text-amber-400 uppercase">QB1: </span>
-                <span className="font-bold text-white truncate text-[11px]">
+            <div className="p-2.5 rounded-xl bg-slate-950/85 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                <span className="text-[9px] font-pixel text-amber-400 uppercase whitespace-nowrap shrink-0">
+                  QB1:
+                </span>
+                <span className="block font-bold text-white truncate text-[11px] min-w-0">
                   #{activeUserQB.number} {formatPlayerName(activeUserQB)} ({activeUserQB.overall} OVR)
                 </span>
               </div>
@@ -934,10 +1125,10 @@ export const FranchiseHub: React.FC<FranchiseHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handlePromoteQB(backupUserQBs[0])}
-                  className="px-2 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10px] shrink-0 transition cursor-pointer flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10px] whitespace-nowrap shrink-0 transition cursor-pointer flex items-center gap-1"
                   title="Promote backup QB to starter"
                 >
-                  <ArrowRightLeft className="w-3 h-3" />
+                  <ArrowRightLeft className="w-3 h-3 shrink-0" />
                   <span>Start #{backupUserQBs[0].number} {formatPlayerName(backupUserQBs[0])}</span>
                 </button>
               )}

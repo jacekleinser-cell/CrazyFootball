@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CareerSaveData, GameSettings } from '../types';
 import { audio } from '../utils/audio';
-import { listSaveSlots, getSettings, saveSettings, redeemSecretCode, formatCrazers, SavedQuickMatch } from '../utils/storage';
+import { listSaveSlots, getSettings, saveSettings, redeemSecretCode, formatCrazers, SavedQuickMatch, APP_VERSION } from '../utils/storage';
 import { CrazyLogo } from './CrazyLogo';
 import {
   Play,
@@ -32,6 +32,7 @@ interface MainMenuProps {
     awayScore: number;
     homeScore: number;
     userWon: boolean;
+    wasTie?: boolean;
   } | null;
   refreshKey?: number;
   onContinueCareer: () => void;
@@ -71,7 +72,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onCodeRedeemed
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const resolvedSettings = settings || getSettings();
+  const activeSlotId = activeCareer?.slotId ?? null;
+  const resolvedSettings = settings || getSettings(activeSlotId);
   const [isAudioMuted, setIsAudioMuted] = useState(
     () => resolvedSettings.soundVolume === 0 && resolvedSettings.musicVolume === 0 && resolvedSettings.crowdVolume === 0
   );
@@ -105,11 +107,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   }, [activeTeam]);
 
   useEffect(() => {
-    const s = settings || getSettings();
+    const s = settings || getSettings(activeSlotId);
     audio.setVolumes(s.soundVolume, s.musicVolume, s.crowdVolume);
     setIsAudioMuted(s.soundVolume === 0 && s.musicVolume === 0 && s.crowdVolume === 0);
     setIsMusicOn(audio.isMusicActive());
-  }, [settings]);
+  }, [settings, activeSlotId]);
 
   useEffect(() => {
     return () => {
@@ -476,7 +478,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   }, [activeTeam]);
 
   const handleAudioToggle = () => {
-    const base = settings || getSettings();
+    const base = settings || getSettings(activeSlotId);
     if (isAudioMuted) {
       const next: GameSettings = {
         ...base,
@@ -484,7 +486,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         musicVolume: 30,
         crowdVolume: 40
       };
-      saveSettings(next);
+      saveSettings(next, activeSlotId);
       onUpdateSettings?.(next);
       audio.setVolumes(next.soundVolume, next.musicVolume, next.crowdVolume);
       setIsAudioMuted(false);
@@ -496,7 +498,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         musicVolume: 0,
         crowdVolume: 0
       };
-      saveSettings(next);
+      saveSettings(next, activeSlotId);
       onUpdateSettings?.(next);
       audio.setVolumes(0, 0, 0);
       audio.stopMenuMusic();
@@ -506,7 +508,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   };
 
   const handleMusicToggle = () => {
-    const base = settings || getSettings();
+    const base = settings || getSettings(activeSlotId);
     if (audio.isMusicActive()) {
       audio.playClick();
       audio.stopMenuMusic();
@@ -518,7 +520,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         musicVolume: Math.max(25, base.musicVolume || 30),
         crowdVolume: base.crowdVolume || 40
       };
-      saveSettings(next);
+      saveSettings(next, activeSlotId);
       onUpdateSettings?.(next);
       audio.setVolumes(next.soundVolume, next.musicVolume, next.crowdVolume);
       audio.startMenuMusic();
@@ -628,25 +630,25 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* Center Front-Office Console */}
       <div className="relative z-10 w-full max-w-2xl mx-auto my-auto py-5 flex flex-col items-center">
         {/* Clean Brand Title */}
-        <div className="flex flex-col items-center gap-1.5 mb-5">
-          <div className="flex items-center gap-3">
-            <div className="drop-shadow-[0_6px_18px_rgba(245,158,11,0.3)]">
-              <CrazyLogo size={54} />
+        <div className="flex flex-col items-center gap-1.5 mb-5 max-w-full">
+          <div className="flex items-center justify-center gap-2.5 sm:gap-3">
+            <div className="drop-shadow-[0_6px_18px_rgba(245,158,11,0.3)] shrink-0">
+              <CrazyLogo size={44} className="w-10 h-10 sm:w-[52px] sm:h-[52px]" />
             </div>
-            <h1 className="text-4xl sm:text-6xl font-black italic tracking-tighter text-white font-athletic drop-shadow-[0_4px_0_#020617]">
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-black italic tracking-tighter text-white font-athletic drop-shadow-[0_4px_0_#020617]">
               CRAZY<span className="text-amber-400">FOOTBALL</span>
             </h1>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] sm:text-xs font-pixel px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/60 text-amber-300 font-bold tracking-widest shadow">
-              VERSION 1.0.9
+              VERSION {APP_VERSION}
             </span>
           </div>
         </div>
 
         {/* Active Save Slot Card */}
         {activeCareer && activeTeam ? (
-          <div className="w-full rounded-2xl bg-slate-900/90 border border-slate-700/90 p-4 sm:p-5 mb-4 shadow-xl backdrop-blur-md">
+          <div className="w-full rounded-2xl bg-slate-900/95 border border-slate-700/90 p-4 sm:p-5 mb-4 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div
@@ -716,10 +718,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
           </div>
         ) : (
-          <div className="w-full rounded-2xl bg-slate-900/90 border border-slate-700/90 p-4 sm:p-5 mb-4 text-center shadow-xl backdrop-blur-md">
+          <div className="w-full rounded-2xl bg-slate-900/95 border border-slate-700/90 p-4 sm:p-5 mb-4 text-center shadow-xl">
             <div className="text-sm font-black font-athletic text-white">NO ACTIVE FRANCHISE SLOT</div>
             <p className="text-xs text-slate-400 mt-1 mb-3">
-              Start a new dynasty or load one of your independent Save Slots (1, 2, or 3).
+              Start a new dynasty or load one of your 6 independent Save Slots.
             </p>
             <button
               onClick={() => {
@@ -736,7 +738,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* Saved In-Progress Quick Match Card */}
         {savedQuickMatch && (
-          <div className="w-full rounded-2xl bg-sky-950/60 border-2 border-sky-400/60 p-3.5 sm:p-4 mb-4 shadow-xl backdrop-blur-md">
+          <div className="w-full rounded-2xl bg-sky-950/90 border-2 border-sky-400/60 p-3.5 sm:p-4 mb-4 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -787,8 +789,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="text-xs sm:text-sm font-athletic font-bold text-white">
               <span className="text-emerald-300 uppercase font-pixel text-[10px] mr-2">SIM FINAL</span>
               {lastSimulatedQuickResult.awayAbbr} {lastSimulatedQuickResult.awayScore} — {lastSimulatedQuickResult.homeAbbr} {lastSimulatedQuickResult.homeScore}
-              <span className={`ml-2 text-xs font-mono ${lastSimulatedQuickResult.userWon ? 'text-emerald-300' : 'text-rose-300'}`}>
-                ({lastSimulatedQuickResult.userWon ? 'WIN' : 'LOSS'})
+              <span
+                className={`ml-2 text-xs font-mono ${
+                  lastSimulatedQuickResult.wasTie
+                    ? 'text-amber-300'
+                    : lastSimulatedQuickResult.userWon
+                      ? 'text-emerald-300'
+                      : 'text-rose-300'
+                }`}
+              >
+                ({lastSimulatedQuickResult.wasTie ? 'TIE' : lastSimulatedQuickResult.userWon ? 'WIN' : 'LOSS'})
               </span>
             </div>
             {onDismissSimulatedQuickResult && (
@@ -833,8 +843,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <div className="flex items-center gap-3">
               <FolderOpen className="w-4 h-4 text-sky-400 shrink-0" />
               <div>
-                <div className="text-sm font-black font-athletic text-white">SAVE SLOTS (1 · 2 · 3)</div>
-                <div className="text-[11px] text-slate-400">{slotCount} of 3 slots saved · Upload/Export JSON</div>
+                <div className="text-sm font-black font-athletic text-white">SAVE SLOTS (1 – 6)</div>
+                <div className="text-[11px] text-slate-400">{slotCount} of 6 slots saved · CrazyFootball/slots.js</div>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -881,7 +891,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       {/* Secret Code Redemption Modal */}
       {showCodeModal && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-slate-950/92 flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border-2 border-emerald-500/60 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center gap-2">
@@ -931,7 +941,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 return (
                   <div className="space-y-1">
                     <div className="text-[10px] font-pixel text-slate-400">SELECT TARGET SLOT</div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                       {occupiedSlots.map(s => (
                         <button
                           key={s.slotId}

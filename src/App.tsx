@@ -49,8 +49,12 @@ import {
   SavedQuickMatch,
   saveQuickMatchProgress,
   loadQuickMatchProgress,
-  clearQuickMatchProgress
+  clearQuickMatchProgress,
+  APP_VERSION
 } from './utils/storage';
+import { initializeDeviceBackupFolder } from './utils/deviceBackup';
+import { requestScreenWakeLock } from './utils/wakeLock';
+import { registerServiceWorkerAndNotifications } from './utils/notifications';
 import { simulateGame, simulateRemainingFromSnapshot, simulateWeek, updateStandingsWithMatch, recoverTeamInjuries, SimNewsEvent, StarterUpdateEvent } from './franchise/simulation';
 import {
   ensurePlayoffWeekMatches,
@@ -59,7 +63,7 @@ import {
   getDivisionStandings
 } from './franchise/schedule';
 import { audio } from './utils/audio';
-import { Zap, BookOpen, FolderOpen } from 'lucide-react';
+import { Zap, BookOpen, FolderOpen, Smartphone } from 'lucide-react';
 
 type ActiveView =
   | 'MAIN_MENU'
@@ -80,8 +84,6 @@ type ActiveView =
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ActiveView>('MAIN_MENU');
-  const [settings, setSettings] = useState<GameSettings>(getSettings);
-
   // Career state (respects last active slot id strictly)
   const [careerData, setCareerData] = useState<CareerSaveData | null>(() => {
     const preferredId = getActiveSlotId();
@@ -97,6 +99,10 @@ export default function App() {
     }
     return null;
   });
+
+  const [settings, setSettings] = useState<GameSettings>(() =>
+    getSettings(careerData?.slotId ?? getActiveSlotId())
+  );
 
   // Active match data
   const [activeMatch, setActiveMatch] = useState<{
@@ -121,7 +127,11 @@ export default function App() {
     awayScore: number;
     homeScore: number;
     userWon: boolean;
+    wasTie?: boolean;
   } | null>(null);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
 
   // Pre-game ball & roster scouting setup before every match
   const [pendingMatchSetup, setPendingMatchSetup] = useState<{
@@ -158,22 +168,55 @@ export default function App() {
   const [showContractModal, setShowContractModal] = useState(false);
   const newlyInjuredIdsRef = React.useRef<Set<string>>(new Set());
 
-  // Hide native mobile status bar / clock when wrapped in Capacitor (iOS IPA / Android APK)
+  // Hide native mobile status bar / clock & lock screen awake + landscape orientation
   useEffect(() => {
     const sb = (window as any)?.Capacitor?.Plugins?.StatusBar;
     if (sb) {
       sb.setOverlaysWebView?.({ overlay: true }).catch?.(() => {});
       sb.hide?.().catch?.(() => {});
     }
+    registerServiceWorkerAndNotifications();
+    void requestScreenWakeLock();
+
+    const tryLockLandscape = () => {
+      try {
+        (screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
+      } catch {
+        // unsupported on this browser
+      }
+      setIsPortrait(window.innerHeight > window.innerWidth);
+    };
+    const handleGesture = () => {
+      audio.ensureMediaSessionBound();
+      void requestScreenWakeLock();
+    };
+
+    tryLockLandscape();
+    window.addEventListener('resize', tryLockLandscape);
+    window.addEventListener('orientationchange', tryLockLandscape);
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture, { passive: true });
+    return () => {
+      window.removeEventListener('resize', tryLockLandscape);
+      window.removeEventListener('orientationchange', tryLockLandscape);
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
   }, []);
 
-  // Keep per-slot active id & Crazers wallet strictly synced whenever the active slot changes
+  // Auto-create & hydrate CrazyFootball/slots.js folder on device startup
+  useEffect(() => {
+    void initializeDeviceBackupFolder(APP_VERSION);
+  }, []);
+
+  // Keep per-slot active id, isolated slot settings & Crazers wallet strictly synced whenever the active slot changes
   useEffect(() => {
     const slotId = careerData?.slotId ?? null;
     if (slotId) {
       setActiveSlotId(slotId);
     }
     setCrazers(getCrazers(slotId));
+    setSettings(getSettings(slotId));
   }, [careerData?.slotId]);
 
   const showToast = (msg: string) => {
@@ -261,11 +304,13 @@ export default function App() {
     slotId: number,
     teamId: string,
     coachName: string,
-    difficulty: GameDifficulty
+    difficulty: GameDifficulty,
+    quarterLength: number = 3
   ) => {
-    const newCareer = createNewCareer(slotId, teamId, coachName, difficulty);
+    const newCareer = createNewCareer(slotId, teamId, coachName, difficulty, quarterLength);
     setActiveSlotId(newCareer.slotId);
     setCrazers(getCrazers(newCareer.slotId));
+    setSettings(getSettings(newCareer.slotId));
     setCareerData(newCareer);
     setSaveRefreshKey(k => k + 1);
     setShowNewCareer(false);
@@ -293,10 +338,14 @@ export default function App() {
     showToast(`Season ${completedSeason} Week 1 is ready for kickoff!`);
   };
 
-  // Handler: Induct Eligible Legend into Hall of Fame
+  // Handler: Induct Eligible Legend into Hall of Fame (Strictly 1 Inductee Per Season Year)
   const handleInductPlayer = (player: Player, team: Team) => {
     if (!careerData) return;
     const currentHof = careerData.hallOfFame || [...INITIAL_HALL_OF_FAME];
+    if (currentHof.some(h => h.inductedSeason === careerData.season)) {
+      showToast(`Season ${careerData.season} Hall of Fame class is already full (1 inductee per year).`);
+      return;
+    }
     const key = `${player.firstName} ${player.lastName}__${team.id}`.toLowerCase();
     if (currentHof.some(h => `${h.playerName.toLowerCase()}__${h.teamId}` === key)) {
       return;
@@ -637,21 +686,26 @@ export default function App() {
   ) => {
     if (!activeMatch) return;
 
+    const isTie = homeScore === awayScore;
     const userWon = activeMatch.isUserHome
       ? homeScore > awayScore
       : awayScore > homeScore;
     const userPoints = activeMatch.isUserHome ? homeScore : awayScore;
     const rivalryMeta = describeMatchupRivalry(activeMatch.homeTeam, activeMatch.awayTeam);
     const rivalryBonus = rivalryMeta.isRivalry && userWon ? 20 : 0;
-    const matchCrazers = 10 + (userWon ? 15 : 0) + rivalryBonus + Math.min(10, Math.floor(userPoints / 4)) + challengeBonusCrazers;
+    const winOrTieBonus = userWon ? 15 : isTie ? 8 : 0;
+    const matchCrazers = 10 + winOrTieBonus + rivalryBonus + Math.min(10, Math.floor(userPoints / 4)) + challengeBonusCrazers;
+    const baseLabel = rivalryBonus > 0 ? 'Rivalry Win' : userWon ? 'Victory' : isTie ? 'Tie Game' : 'Match';
     const rewardLabel =
       challengeBonusCrazers > 0
-        ? `${rivalryBonus > 0 ? 'Rivalry Win' : userWon ? 'Victory' : 'Match'} + ${challengeBonusCrazers} Match Bonus`
+        ? `${baseLabel} + ${challengeBonusCrazers} Match Bonus`
         : rivalryBonus > 0
           ? 'Rivalry Victory Bonus'
           : userWon
             ? 'Victory Reward'
-            : 'Match Reward';
+            : isTie
+              ? 'Tie Game Reward'
+              : 'Match Reward';
 
     if (activeMatch.isQuickMatch) {
       clearQuickMatchProgress();
@@ -905,9 +959,10 @@ export default function App() {
     }
 
     const isUserHome = im.homeTeamId === working.userTeamId;
+    const isTie = finalHome === finalAway;
     const userWon = isUserHome ? finalHome > finalAway : finalAway > finalHome;
     const userPts = isUserHome ? finalHome : finalAway;
-    const crazersWon = 6 + (userWon ? 10 : 0) + Math.min(5, Math.floor(userPts / 7));
+    const crazersWon = 6 + (userWon ? 10 : isTie ? 5 : 0) + Math.min(5, Math.floor(userPts / 7));
     const nextBalance = addCrazers(crazersWon, working.slotId);
     setCrazers(nextBalance);
 
@@ -968,9 +1023,10 @@ export default function App() {
         userTeamId: qm.userTeamId
       }
     );
+    const isTie = sim.homeScore === sim.awayScore;
     const userWon = qm.isUserHome ? sim.homeScore > sim.awayScore : sim.awayScore > sim.homeScore;
     const userPts = qm.isUserHome ? sim.homeScore : sim.awayScore;
-    const crazersEarned = 6 + (userWon ? 10 : 0) + Math.min(5, Math.floor(userPts / 7));
+    const crazersEarned = 6 + (userWon ? 10 : isTie ? 5 : 0) + Math.min(5, Math.floor(userPts / 7));
     clearQuickMatchProgress();
     setSavedQuickMatch(null);
     setLastSimulatedQuickResult({
@@ -978,9 +1034,10 @@ export default function App() {
       homeAbbr: qm.homeTeam.abbreviation,
       awayScore: sim.awayScore,
       homeScore: sim.homeScore,
-      userWon
+      userWon,
+      wasTie: isTie
     });
-    handleEarnCrazers(crazersEarned, userWon ? 'Quick Sim Win' : 'Quick Sim');
+    handleEarnCrazers(crazersEarned, userWon ? 'Quick Sim Win' : isTie ? 'Quick Sim Tie' : 'Quick Sim');
   };
 
   const handleDiscardQuickMatch = () => {
@@ -1010,7 +1067,7 @@ export default function App() {
     <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between selection:bg-amber-500 selection:text-slate-950 ${settings.crtFilter ? 'crt-overlay' : ''}`}>
       {/* Clean Top Broadcast Header */}
       {currentView !== 'LIVE_GAME' && (
-        <header className="flex items-center justify-between gap-3 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950/95 backdrop-blur-md sticky top-0 z-40">
+        <header className="flex items-center justify-between gap-3 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950 sticky top-0 z-40">
           <div className="flex items-center gap-3">
             <button
               onClick={() => { audio.playClick(); setCurrentView('MAIN_MENU'); }}
@@ -1018,7 +1075,7 @@ export default function App() {
             >
               <CrazyLogo size={26} />
               <span>CRAZYFOOTBALL</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-pixel">v1.0.9</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-pixel">v{APP_VERSION}</span>
             </button>
             {careerData && currentView !== 'MAIN_MENU' && (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-mono text-amber-300">
@@ -1065,6 +1122,38 @@ export default function App() {
             </button>
           </div>
         </header>
+      )}
+
+      {isPortrait && (
+        <div className="fixed inset-0 z-[100] bg-slate-950/98 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none">
+          <div className="w-16 h-16 rounded-2xl bg-amber-400/15 border-2 border-amber-400 flex items-center justify-center mb-4 animate-bounce">
+            <Smartphone className="w-8 h-8 text-amber-400 rotate-90" />
+          </div>
+          <div className="text-[11px] font-pixel text-amber-400 tracking-widest uppercase mb-2">
+            LANDSCAPE MODE ONLY
+          </div>
+          <h2 className="text-xl sm:text-2xl font-black font-athletic text-white uppercase tracking-wide max-w-sm">
+            ROTATE YOUR DEVICE SIDEWAYS TO PLAY CRAZYFOOTBALL
+          </h2>
+          <p className="text-xs text-slate-400 mt-2 max-w-xs">
+            CRAZYFOOTBALL runs exclusively in horizontal landscape orientation for full-field camera and controls.
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await document.documentElement.requestFullscreen?.();
+                await (screen.orientation as any)?.lock?.('landscape');
+              } catch {
+                // ignore unsupported
+              }
+              setIsPortrait(window.innerHeight > window.innerWidth);
+            }}
+            className="mt-5 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black font-athletic text-xs tracking-wider shadow-lg"
+          >
+            LOCK LANDSCAPE FULLSCREEN
+          </button>
+        </div>
       )}
 
       {/* Persistent Franchise Quick-Nav Bar (Draft ONLY visible at Season Start) */}
@@ -1300,6 +1389,7 @@ export default function App() {
           const isCrazyBowlChampionship = Boolean(activeMatch.scheduleMatchRef && activeMatch.scheduleMatchRef.week === 22);
           return (
             <GameCanvas
+              slotId={activeMatch.isQuickMatch ? null : (careerData?.slotId ?? null)}
               homeTeam={activeMatch.homeTeam}
               awayTeam={activeMatch.awayTeam}
               userTeamId={activeMatch.userTeamId}
@@ -1311,6 +1401,7 @@ export default function App() {
               gameplan={activeMatch.gameplan}
               isRivalryGame={riv.isRivalry || isCrazyBowlChampionship}
               rivalryTrophy={riv.trophyName || (isCrazyBowlChampionship ? 'GRAND CRAZY BOWL' : undefined)}
+              isPlayoff={Boolean(activeMatch.scheduleMatchRef?.isPlayoff)}
               odds={{
                 cpuDefenseOdds: settings.cpuDefenseOdds,
                 cpuOffenseOdds: settings.cpuOffenseOdds
@@ -1336,16 +1427,24 @@ export default function App() {
                 setShowSettings(true);
               }}
               onUpdateOnScreenControls={(enabled) => {
+                const targetSlot = activeMatch.isQuickMatch ? null : (careerData?.slotId ?? null);
                 const next = { ...settings, onScreenControls: enabled };
-                saveSettings(next);
+                saveSettings(next, targetSlot);
                 setSettings(next);
+                if (targetSlot) {
+                  setCareerData(prev => (prev ? { ...prev, settings: next } : prev));
+                }
               }}
               onToggleSoundMuted={(muted) => {
+                const targetSlot = activeMatch.isQuickMatch ? null : (careerData?.slotId ?? null);
                 const next = muted
                   ? { ...settings, soundVolume: 0, musicVolume: 0, crowdVolume: 0 }
                   : { ...settings, soundVolume: 65, musicVolume: 30, crowdVolume: 40 };
-                saveSettings(next);
+                saveSettings(next, targetSlot);
                 setSettings(next);
+                if (targetSlot) {
+                  setCareerData(prev => (prev ? { ...prev, settings: next } : prev));
+                }
               }}
               onPlayerInjured={(teamId, playerId, injuryType, weeks) => {
                 newlyInjuredIdsRef.current.add(playerId);
@@ -1383,6 +1482,7 @@ export default function App() {
                 // Pause button inside the game always returns to the Home Menu (never Franchise Hub)
                 setCurrentView('MAIN_MENU');
                 setActiveMatch(null);
+                setSettings(getSettings(careerData?.slotId ?? null));
               }}
             />
           );
@@ -1623,6 +1723,7 @@ export default function App() {
             const synced = data.week >= 19 ? ensurePlayoffWeekMatches(data) : data;
             setActiveSlotId(synced.slotId);
             setCrazers(getCrazers(synced.slotId));
+            setSettings(getSettings(synced.slotId));
             setCareerData(synced);
             setSaveRefreshKey(k => k + 1);
             setShowSaveSlots(false);
@@ -1640,13 +1741,16 @@ export default function App() {
               const remaining = listSaveSlots().find(s => !s.empty && s.slotId !== slotId);
               if (remaining) {
                 const nextLoaded = loadCareer(remaining.slotId);
-                setActiveSlotId(nextLoaded ? nextLoaded.slotId : null);
+                const nextId = nextLoaded ? nextLoaded.slotId : null;
+                setActiveSlotId(nextId);
                 setCareerData(nextLoaded);
-                setCrazers(getCrazers(nextLoaded ? nextLoaded.slotId : null));
+                setCrazers(getCrazers(nextId));
+                setSettings(getSettings(nextId));
               } else {
                 setActiveSlotId(null);
                 setCareerData(null);
                 setCrazers(getCrazers(null));
+                setSettings(getSettings(null));
               }
               if (currentView !== 'MAIN_MENU' && currentView !== 'PRACTICE') {
                 setCurrentView('MAIN_MENU');
@@ -1659,6 +1763,7 @@ export default function App() {
               const reloaded = loadCareer(slotId);
               if (reloaded) setCareerData(reloaded);
               setCrazers(getCrazers(slotId));
+              setSettings(getSettings(slotId));
             }
           }}
           onClose={() => {
@@ -1671,6 +1776,7 @@ export default function App() {
       {showNewCareer && (
         <NewCareerModal
           initialSlotId={newCareerSlotId}
+          defaultQuarterLength={settings.quarterLength}
           onConfirm={handleCreateNewCareer}
           onCancel={() => setShowNewCareer(false)}
         />
@@ -1678,6 +1784,8 @@ export default function App() {
 
       {showQuickMatch && (
         <QuickMatchModal
+          defaultDifficulty={settings.difficulty}
+          defaultQuarterLength={settings.quarterLength}
           onStartMatch={handleStartQuickMatch}
           onInspectTeam={(team) => setInspectedTeam(team)}
           onCancel={() => setShowQuickMatch(false)}
@@ -1712,9 +1820,33 @@ export default function App() {
 
       {showSettings && (
         <SettingsModal
+          slotId={activeMatch?.isQuickMatch ? null : (careerData?.slotId ?? null)}
           currentSettings={settings}
           initialTab={settingsInitialTab}
-          onUpdateSettings={(updated) => setSettings(updated)}
+          onUpdateSettings={(updated) => {
+            setSettings(updated);
+            if (!activeMatch?.isQuickMatch && careerData) {
+              setCareerData(prev => (prev ? { ...prev, settings: updated } : prev));
+            }
+            setActiveMatch(prev =>
+              prev
+                ? {
+                    ...prev,
+                    quarterLength: updated.quarterLength,
+                    difficulty: updated.difficulty
+                  }
+                : prev
+            );
+            setPendingMatchSetup(prev =>
+              prev
+                ? {
+                    ...prev,
+                    quarterLength: updated.quarterLength,
+                    difficulty: updated.difficulty
+                  }
+                : prev
+            );
+          }}
           onClose={() => setShowSettings(false)}
         />
       )}

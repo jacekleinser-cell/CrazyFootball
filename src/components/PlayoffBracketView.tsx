@@ -46,6 +46,14 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
   const isUserInPlayoffs =
     afcSeeds.some(s => s.team.id === userTeamId) ||
     nfcSeeds.some(s => s.team.id === userTeamId);
+  const userSeedEntry = [...afcSeeds, ...nfcSeeds].find(s => s.team.id === userTeamId);
+  const userActivePlayoffMatch = playoffMatches.find(
+    m => !m.isPlayed && (m.homeTeamId === userTeamId || m.awayTeamId === userTeamId)
+  );
+  const userActiveOppId = userActivePlayoffMatch
+    ? (userActivePlayoffMatch.homeTeamId === userTeamId ? userActivePlayoffMatch.awayTeamId : userActivePlayoffMatch.homeTeamId)
+    : null;
+  const userActiveOpp = userActiveOppId ? teamMap.get(userActiveOppId) : null;
 
   const seasonChamp = history.find(h => h.season === season);
   const champTeam = seasonChamp ? teamMap.get(seasonChamp.championTeamId) : null;
@@ -87,7 +95,7 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
           {isUserInPlayoffs ? (
             <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold font-athletic flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>{userTeam.city} {userTeam.name} In Playoff Picture</span>
+              <span>{userTeam.city} {userTeam.name} #{userSeedEntry?.seed} Seed</span>
             </div>
           ) : (
             <div className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs">
@@ -104,7 +112,7 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black font-athletic flex items-center gap-1.5 transition shadow"
             >
               <FastForward className="w-4 h-4" />
-              <span>{week < 19 ? 'SIMULATE TO PLAYOFFS' : 'SIMULATE CURRENT ROUND'}</span>
+              <span>{week < 19 ? 'SIMULATE TO PLAYOFFS' : userActivePlayoffMatch ? 'SIMULATE ROUND' : 'SIMULATE CURRENT ROUND'}</span>
             </button>
           )}
 
@@ -122,6 +130,55 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* User Playoff Road Hero Strip (Play Every Playoff Game Directly) */}
+      {phase !== 'OFFSEASON' && week >= 19 && isUserInPlayoffs && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/18 via-amber-500/10 to-slate-900 border-2 border-amber-400/70 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[9px] font-black">
+                #{userSeedEntry?.seed} {userTeam.conference} SEED
+              </span>
+              <span className="text-xs font-pixel text-amber-300 uppercase tracking-wider">
+                YOUR PLAYOFF ROAD · {roundConfigs.find(r => r.week === week)?.title || `WEEK ${week}`}
+              </span>
+            </div>
+            <div className="text-base sm:text-lg font-black font-athletic text-white mt-1">
+              {userActivePlayoffMatch && userActiveOpp
+                ? `${userActivePlayoffMatch.homeTeamId === userTeamId ? 'Hosting' : 'Visiting'} ${userActiveOpp.city} ${userActiveOpp.name}`
+                : week === 19 && userSeedEntry?.seed === 1
+                  ? 'First-Round Bye Earned — Advancing to Divisional Playoffs'
+                  : 'Playoff Elimination Complete — Remainder of Bracket Simulated'}
+            </div>
+          </div>
+
+          {userActivePlayoffMatch ? (
+            <button
+              type="button"
+              onClick={() => {
+                audio.playSelect();
+                onPlayMatch(userActivePlayoffMatch);
+              }}
+              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm font-athletic flex items-center gap-2 shadow-lg transition"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>PLAY PLAYOFF GAME</span>
+            </button>
+          ) : week === 19 && userSeedEntry?.seed === 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                audio.playSelect();
+                onSimulateRound();
+              }}
+              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm font-athletic flex items-center gap-2 shadow-lg transition"
+            >
+              <FastForward className="w-4 h-4" />
+              <span>ADVANCE PAST BYE TO DIVISIONAL</span>
+            </button>
+          ) : null}
+        </div>
+      )}
 
       {/* Champion Banner when Crazy Bowl finished */}
       {phase === 'OFFSEASON' && champTeam && seasonChamp && (
@@ -321,7 +378,7 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
                     </div>
                   </div>
                   <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    {s.standing.wins}-{s.standing.losses}
+                    {s.standing.wins}-{s.standing.losses}{s.standing.ties > 0 ? `-${s.standing.ties}` : ''}
                   </span>
                 </button>
               );
@@ -380,7 +437,7 @@ export const PlayoffBracketView: React.FC<PlayoffBracketViewProps> = ({
                     </div>
                   </div>
                   <span className="font-mono text-xs text-slate-400 tabular-nums">
-                    {s.standing.wins}-{s.standing.losses}
+                    {s.standing.wins}-{s.standing.losses}{s.standing.ties > 0 ? `-${s.standing.ties}` : ''}
                   </span>
                 </button>
               );

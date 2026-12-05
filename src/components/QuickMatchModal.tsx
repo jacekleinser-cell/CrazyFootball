@@ -6,6 +6,8 @@ import { audio } from '../utils/audio';
 import { ArrowLeft, Zap } from 'lucide-react';
 
 interface QuickMatchModalProps {
+  defaultDifficulty?: GameDifficulty;
+  defaultQuarterLength?: number;
   onStartMatch: (
     homeTeam: Team,
     awayTeam: Team,
@@ -18,14 +20,18 @@ interface QuickMatchModalProps {
 }
 
 export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
+  defaultDifficulty = 'Pro',
+  defaultQuarterLength = 3,
   onStartMatch,
   onInspectTeam,
   onCancel
 }) => {
   const [homeTeamId, setHomeTeamId] = useState(INITIAL_TEAMS[0].id);
   const [awayTeamId, setAwayTeamId] = useState(INITIAL_TEAMS[1].id);
-  const [difficulty, setDifficulty] = useState<GameDifficulty>('Pro');
-  const [quarterLength, setQuarterLength] = useState(5);
+  const [difficulty, setDifficulty] = useState<GameDifficulty>(defaultDifficulty);
+  const [quarterLength, setQuarterLength] = useState(
+    [1, 2, 3, 5].includes(defaultQuarterLength) ? defaultQuarterLength : 3
+  );
   const [weather, setWeather] = useState<WeatherType>('CLEAR');
 
   const homeTeam = INITIAL_TEAMS.find(t => t.id === homeTeamId) || INITIAL_TEAMS[0];
@@ -48,7 +54,7 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
     ));
 
   return (
-    <div className="fixed inset-0 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-slate-950/92 flex items-center justify-center p-4 z-50">
       <div className="retro-panel bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-xl w-full p-5 sm:p-6 flex flex-col gap-5">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b-2 border-slate-800">

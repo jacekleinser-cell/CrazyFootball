@@ -314,11 +314,21 @@ export interface AwardRaceCategory {
 
 export type DefensiveScheme =
   | 'COVER_1_PRESS'
+  | 'COVER_1_ROBBER'
   | 'COVER_2_ZONE'
+  | 'COVER_2_MAN'
   | 'COVER_3_SKY'
+  | 'COVER_3_MATCH'
   | 'TAMPA_2'
   | 'QUARTERS_4'
+  | 'COVER_6_HALF'
   | 'NICKEL_BLITZ'
+  | 'DOUBLE_A_GAP'
+  | 'CORNER_CAT_BLITZ'
+  | 'FIRE_ZONE_BLITZ'
+  | 'NICKEL_COVER_3'
+  | 'DIME_PASS_SHELL'
+  | 'PREVENT_DEEP'
   | 'ZERO_BLITZ'
   | 'GOAL_LINE';
 
@@ -343,6 +353,11 @@ export interface HallOfFameEntry {
   yearsPlayed: number;
   championships: number;
   mvps: number;
+  allProSelections?: number;
+  height?: string;
+  weight?: number;
+  archetype?: string;
+  attributes?: PlayerAttributes;
   portrait: PlayerPortrait;
   jerseyNumber: number;
   overallPeak: number;
@@ -418,6 +433,7 @@ export interface ControlLayoutConfig {
   buttonOpacity: number;  // 0.45 - 1.0
   leftHanded: boolean;
   showThumbstick: boolean;
+  floatingThumbstick?: boolean;
   leftCluster: ControlClusterOffset;
   rightCluster: ControlClusterOffset;
   offenseButtons?: Partial<Record<OffenseButtonId, ControlClusterOffset>>;
@@ -445,6 +461,7 @@ export interface GameSettings {
 export interface SavedMatchSnapshot {
   quarter: number;
   timeRemaining: number;
+  quarterLengthMin?: number;
   playClock: number;
   homeScore: number;
   awayScore: number;
@@ -452,6 +469,10 @@ export interface SavedMatchSnapshot {
   awayTimeouts: number;
   homePlayTimeouts?: number;
   awayPlayTimeouts?: number;
+  homeOffPlayDesignsLeft?: number;
+  awayOffPlayDesignsLeft?: number;
+  homeDefPlayDesignsLeft?: number;
+  awayDefPlayDesignsLeft?: number;
   userChallengesLeft?: number;
   cpuChallengesLeft?: number;
   possession: 'HOME' | 'AWAY';
@@ -460,6 +481,9 @@ export interface SavedMatchSnapshot {
   lineOfScrimmage: number;
   firstDownLine: number;
   extraPointMode?: 'PAT' | 'TWO_PT' | null;
+  clockStoppedForStoppage?: boolean;
+  twoMinuteWarnedQ2?: boolean;
+  twoMinuteWarnedQ4?: boolean;
   weather: WeatherType;
   ballStyle?: BallStyle;
   gameplan?: GameplanType;
@@ -476,6 +500,14 @@ export interface SavedMatchSnapshot {
   driveYards?: number;
   currentDrivePlays?: number;
   lastPlayResultText?: string;
+  firstHalfReceiver?: 'HOME' | 'AWAY';
+  overtimeState?: {
+    period: number;
+    firstPossessor: 'HOME' | 'AWAY';
+    homePossessed: boolean;
+    awayPossessed: boolean;
+    isPlayoff: boolean;
+  };
 }
 
 export interface RetiredPlayerSummary {
@@ -553,6 +585,9 @@ export interface CareerSaveData {
   rivalries?: Record<string, RivalryRecord>;
   rewardedDivChampionSeason?: number;
   rewardedCrazyBowlSeason?: number;
+  firstRoundPicksBoughtSeason?: number;
+  firstRoundPicksBoughtCount?: number;
+  shownPlayoffClinchSeason?: number;
   needsFirstGameGuide?: boolean;
   inProgressMatch?: {
     matchId: string;
@@ -614,6 +649,35 @@ export interface CustomRouteOffset {
   dy: number; // pixel offset from receiver start Y
 }
 
+export interface DefenseZoneDrop {
+  defenderSlotIndex: number; // 0..6 (0-3 DBs, 4-5 LBs)
+  dxFromLos: number;         // yard pixels ahead/behind LOS
+  yNorm: number;             // 0..1 vertical field ratio
+  radiusPx: number;
+}
+
+export interface DefenseBlitzLane {
+  defenderSlotIndex: number;
+  targetDxFromLos: number;   // negative into offense backfield
+  targetY: number;           // field Y pixel
+}
+
+export interface CustomDefenseSchemeConfig {
+  scheme: DefensiveScheme;
+  coverageDepth: 'PRESS' | 'BALANCED' | 'CUSHION';
+  shadeDirection: 'INSIDE' | 'BALANCED' | 'OUTSIDE';
+  qbSpyEnabled: boolean;
+  blitzLanes: DefenseBlitzLane[];
+  zoneDrops: DefenseZoneDrop[];
+}
+
+export interface AutoCoachCallInfo {
+  side: 'OFFENSE' | 'DEFENSE';
+  playName: string;
+  fieldZone: string;
+  reason: string;
+}
+
 export interface OffensivePlay {
   id: string;
   name: string;
@@ -625,6 +689,9 @@ export interface OffensivePlay {
     route: PlayRouteType;
   }[];
   customWaypoints?: Record<number, CustomRouteOffset[]>;
+  motionTarget?: 'NONE' | 'WR1' | 'WR2' | 'TE';
+  isPlayAction?: boolean;
+  isFlipped?: boolean;
   isRunLeft?: boolean;
   isRunInside?: boolean;
   isQbBootleg?: boolean;

@@ -222,18 +222,100 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                    {attrs.map(a => (
-                      <div key={a.label} className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex items-center justify-between font-mono tabular-nums">
-                        <span className="text-slate-400">{a.label}</span>
-                        <strong className={a.value >= 85 ? 'text-emerald-400' : a.value >= 75 ? 'text-amber-300' : 'text-slate-200'}>
-                          {a.value}
-                        </strong>
+                {isExpanded && (() => {
+                  const s = player.seasonStats;
+                  const c = player.careerStats || player.seasonStats;
+                  const isDef = ['DE', 'DT', 'LB', 'CB', 'S'].includes(player.position);
+                  const isKicker = ['K', 'P'].includes(player.position);
+                  const statRows = isDef
+                    ? [
+                        { label: 'GP', sea: s.games, car: c.games },
+                        { label: 'TKL', sea: s.tackles, car: c.tackles },
+                        { label: 'TFL', sea: s.tacklesForLoss, car: c.tacklesForLoss },
+                        { label: 'SCK', sea: s.sacks, car: c.sacks },
+                        { label: 'INT', sea: s.interceptions, car: c.interceptions },
+                        { label: 'FF', sea: s.forcedFumbles, car: c.forcedFumbles },
+                        { label: 'TD', sea: s.defensiveTds, car: c.defensiveTds }
+                      ]
+                    : player.position === 'QB'
+                      ? [
+                          { label: 'GP', sea: s.games, car: c.games },
+                          { label: 'CMP/ATT', sea: `${s.passCompletions}/${s.passAttempts}`, car: `${c.passCompletions}/${c.passAttempts}` },
+                          { label: 'PASS YDS', sea: s.passYards, car: c.passYards },
+                          { label: 'PASS TD', sea: s.passTds, car: c.passTds },
+                          { label: 'INT', sea: s.interceptionsThrown, car: c.interceptionsThrown },
+                          { label: 'RUSH YDS', sea: s.rushYards, car: c.rushYards },
+                          { label: 'RUSH TD', sea: s.rushTds, car: c.rushTds }
+                        ]
+                      : player.position === 'RB'
+                        ? [
+                            { label: 'GP', sea: s.games, car: c.games },
+                            { label: 'CAR', sea: s.rushCarries, car: c.rushCarries },
+                            { label: 'RUSH YDS', sea: s.rushYards, car: c.rushYards },
+                            { label: 'RUSH TD', sea: s.rushTds, car: c.rushTds },
+                            { label: 'REC', sea: s.receptions, car: c.receptions },
+                            { label: 'REC YDS', sea: s.recYards, car: c.recYards },
+                            { label: 'FUM', sea: s.fumbles, car: c.fumbles }
+                          ]
+                        : isKicker
+                          ? [
+                              { label: 'GP', sea: s.games, car: c.games },
+                              { label: 'FG', sea: `${s.fgMade}/${s.fgAttempts}`, car: `${c.fgMade}/${c.fgAttempts}` },
+                              { label: 'PUNTS', sea: s.punts, car: c.punts },
+                              { label: 'PUNT YDS', sea: s.puntYards, car: c.puntYards }
+                            ]
+                          : [
+                              { label: 'GP', sea: s.games, car: c.games },
+                              { label: 'REC', sea: s.receptions, car: c.receptions },
+                              { label: 'TGT', sea: s.targets, car: c.targets },
+                              { label: 'REC YDS', sea: s.recYards, car: c.recYards },
+                              { label: 'REC TD', sea: s.recTds, car: c.recTds },
+                              { label: 'TKL', sea: s.tackles, car: c.tackles }
+                            ];
+
+                  return (
+                    <div className="pt-2.5 border-t border-slate-800/80 space-y-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        {attrs.map(a => (
+                          <div key={a.label} className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex items-center justify-between font-mono tabular-nums">
+                            <span className="text-slate-400">{a.label}</span>
+                            <strong className={a.value >= 85 ? 'text-emerald-400' : a.value >= 75 ? 'text-amber-300' : 'text-slate-200'}>
+                              {a.value}
+                            </strong>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 text-[10px] font-mono tabular-nums overflow-x-auto">
+                        <div className="text-[9px] font-pixel text-amber-400 mb-1.5">SEASON VS CAREER STATS</div>
+                        <table className="w-full text-center">
+                          <thead className="text-slate-400 border-b border-slate-800">
+                            <tr>
+                              <th className="text-left pb-1 pr-2">SPLIT</th>
+                              {statRows.map(col => (
+                                <th key={col.label} className="pb-1 px-1.5">{col.label}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr className="text-slate-100 border-b border-slate-800/60">
+                              <td className="text-left py-1 pr-2 text-amber-300 font-bold">SEA</td>
+                              {statRows.map(col => (
+                                <td key={col.label} className="py-1 px-1.5">{col.sea}</td>
+                              ))}
+                            </tr>
+                            <tr className="text-emerald-300">
+                              <td className="text-left py-1 pr-2 font-bold">CAR</td>
+                              {statRows.map(col => (
+                                <td key={col.label} className="py-1 px-1.5 font-bold">{col.car}</td>
+                              ))}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
@@ -248,7 +330,7 @@ export const TeamRosterModal: React.FC<TeamRosterModalProps> = ({
             </span>
             <span className="flex items-center gap-1 text-[11px]">
               <Shield className="w-3.5 h-3.5 text-sky-400" />
-              <span>Click any player card for key ratings</span>
+              <span>Tap any player card for ratings, season &amp; career stats</span>
             </span>
           </div>
         )}

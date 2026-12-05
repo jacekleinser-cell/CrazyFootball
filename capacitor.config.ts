@@ -19,6 +19,14 @@ const config: CapacitorConfig = {
       overlaysWebView: true,
       style: 'DARK',
       backgroundColor: '#050811'
+    },
+    SplashScreen: {
+      launchShowDuration: 900,
+      launchAutoHide: true,
+      backgroundColor: '#050811',
+      androidSplashResourceName: 'splash',
+      androidScaleType: 'CENTER_INSIDE',
+      showSpinner: false
     }
   }
 };

@@ -5,7 +5,7 @@ import {
   BookOpen,
   Gamepad2,
   Shield,
-  Flag,
+  Target,
   ShoppingBag,
   Sparkles,
   ChevronLeft,
@@ -37,172 +37,157 @@ interface GuideStep {
 const GUIDE_STEPS: GuideStep[] = [
   {
     id: 1,
-    shortLabel: '1. Save Slots',
-    title: 'Career Save Slots & Backups',
-    subtitle: 'Your franchise lives inside Slot 1, 2, or 3 — everything saves automatically.',
+    shortLabel: '1. 6 Save Slots',
+    title: '6 Independent Slots & Auto Backups',
+    subtitle: 'Slots 1–6 stay completely separate — including controls, Crazers, and on-device backups.',
     icon: <Save className="w-5 h-5 text-amber-400" />,
     accentColor: 'border-amber-400/50 bg-amber-500/10 text-amber-300',
-    tip: 'Every Slot keeps its own Team, Crazers Wallet, Draft Picks, Practice XP, and Gear. Always check the top-left Slot badge to see which franchise you are managing.',
+    tip: 'Your device automatically backs up every career inside CrazyFootball/slots.js. Even if you delete a slot in-game, that backup stays safe in your files.',
     controls: [
       {
-        action: 'Pick or Switch Slots',
-        buttons: ['SLOT 1 / 2 / 3', 'SAVE SLOTS'],
-        detail: 'Load an existing career, start a fresh team, or export/import .json backup files from your device.'
+        action: '6 Isolated Franchises',
+        buttons: ['SAVE SLOTS 1–6', 'PER-SLOT SETTINGS'],
+        detail: 'Each slot keeps its own team, roster, Crazers wallet, shop boosts, quarter length, and custom touch control layout.'
       },
       {
-        action: 'Season-Start Draft & Trades',
-        buttons: ['DRAFT BOARD', 'TRADES'],
-        detail: 'Open your career with a 7-round draft, then deal picks or starters before the Week 9 Trade Deadline.'
+        action: 'Auto-Backup & File Recovery',
+        buttons: ['CrazyFootball/slots.js', 'EXPORT / IMPORT'],
+        detail: 'Every save updates CrazyFootball/slots.js on your device so you can restore or transfer any dynasty anytime.'
       },
       {
         action: 'Live Match Lock & Difficulty',
-        buttons: ['SETTINGS', 'RESUME / FORFEIT'],
-        detail: 'Games lock once kicked off for realism. Tune Difficulty, Quarter Length, CPU Odds, or Controls in Settings.'
+        buttons: ['SETTINGS', '3 MIN DEFAULT'],
+        detail: 'Quarters default to 3 minutes with full realistic clock rules. Tune difficulty, quarter clock, or touch button positions per slot.'
       }
     ]
   },
   {
     id: 2,
-    shortLabel: '2. Passing',
-    title: 'Snap, Slingshot Aim & Quick Pass',
-    subtitle: 'Read the routes pre-snap, call audibles, and fire dots into tight windows.',
+    shortLabel: '2. Offense & Designer',
+    title: 'Auto Coach, Pro Play Designer & Passing',
+    subtitle: 'Let Auto Coach pick smart situational calls or draw custom offense schemes twice per quarter.',
     icon: <Gamepad2 className="w-5 h-5 text-amber-400" />,
     accentColor: 'border-amber-400/50 bg-amber-500/10 text-amber-300',
-    tip: 'Watch your QB Throw Power ring and defender leverage. Throwing off-balance or under blitz pressure adds scatter — step into throws or dump off to [3] TE / RB.',
+    tip: 'On running plays, always tap your Running Back (RB) on the turf before tapping SNAP BALL so the handoff triggers cleanly.',
     controls: [
       {
-        action: 'Call Plays & Snap',
-        buttons: ['PLAYBOOK', 'FLIP', 'AUDIBLE', 'SNAP BALL', 'Space'],
-        detail: 'Pick from 68+ plays, mirror routes with FLIP, or change pre-snap with AUDIBLE. Tap SNAP BALL or press Space to hike.'
+        action: 'Situational Auto Coach & Snap',
+        buttons: ['AUTO COACH', 'PLAYBOOK', 'FLIP', 'SNAP BALL'],
+        detail: 'AUTO COACH detects your yard line, down & distance, and clock urgency to select the sharpest play. Use FLIP or AUDIBLE before snapping.'
       },
       {
-        action: 'Slingshot Pass (Precision)',
-        buttons: ['TOUCH & PULL BACK', 'RELEASE'],
-        detail: 'Touch anywhere and pull back to aim the dotted trajectory arc directly into open turf, then release to throw.'
+        action: 'Offense Pro Play Designer (2/Qtr)',
+        buttons: ['DESIGN (2/QTR)', 'FORMATION', 'MOTION / PA FAKE', 'DRAW ROUTE'],
+        detail: 'Pick Formation, toggle Pre-Snap Motion or Play Action Fake, pick from 9 route presets, or drag directly on the turf to draw custom receiver paths.'
       },
       {
-        action: 'Instant Quick Throw',
-        buttons: ['TAP RECEIVER', '[1] WR1', '[2] WR2', '[3] TE'],
-        detail: 'Tap any route-running receiver on the field, press the on-screen [1] [2] [3] buttons, or hit number keys 1 / 2 / 3.'
-      },
-      {
-        action: 'Custom Play A Timeout',
-        buttons: ['PAUSE', 'PLAY A TIMEOUT', 'APPLY & SNAP'],
-        detail: 'Once per game, draw bespoke receiver routes directly onto the turf chalkboard before snapping.'
+        action: 'Slingshot Aim & Quick Tap Pass',
+        buttons: ['PULL BACK & RELEASE', 'WR1', 'WR2', 'TE'],
+        detail: 'Pull back anywhere on the field with your finger to aim the dotted throw arc and release, or tap WR1 / WR2 / TE (or the receiver directly) for fast throws.'
       }
     ]
   },
   {
     id: 3,
-    shortLabel: '3. Run, Hurdle & Slide',
-    title: 'Ball Carrier, Hurdles & QB Slides',
-    subtitle: 'Cut through holes, leap defenders mid-stride, and slide feet-first to protect your QB.',
+    shortLabel: '3. Ball Carrier',
+    title: 'Touch Thumbstick, Stiff Arm & Swipes',
+    subtitle: 'Shred tacklers with agile jukes, stiff arms, athletic hurdles, and safe QB slides.',
     icon: <Sparkles className="w-5 h-5 text-emerald-400" />,
     accentColor: 'border-emerald-400/50 bg-emerald-500/10 text-emerald-300',
-    tip: 'Scrambling past the line of scrimmage turns your DIVE button into SLIDE — sliding ends the play safely feet-first with zero fumble risk!',
+    tip: 'Scrambling past the line of scrimmage turns DIVE into SLIDE — slide feet-first to protect your QB and draw flags on late hits!',
     controls: [
       {
-        action: 'Steer & Sprint',
-        buttons: ['DRAG FIELD', 'WASD / ARROWS', 'SHIFT'],
-        detail: 'Ball carriers auto-advance downfield. Drag anywhere (or hold WASD/Arrows) to weave lanes; hold Shift or drag farther to sprint.'
+        action: 'Steer & Sprint by Touch',
+        buttons: ['THUMBSTICK', 'DRAG FIELD'],
+        detail: 'Use the bottom-left touch stick or drag anywhere on the turf to cut through blocks and sprint away from pursuit.'
       },
       {
-        action: 'Juke Left / Right',
-        buttons: ['SWIPE UP / DOWN', 'JUKE ▲ / ▼', 'Q / E'],
-        detail: 'Sharp lateral cuts scaled by Agility rating make defenders whiff in the open field.'
+        action: 'Stiff Arm & Break Tackles',
+        buttons: ['STIFF ARM', 'SWIPE BACK & FORTH'],
+        detail: 'Tap STIFF ARM to shove off approaching defenders, or swipe your finger back and forth quickly when wrapped up to break free.'
       },
       {
-        action: 'Athletic Hurdle',
-        buttons: ['QUICK TAP TURF', 'HURDLE', 'Space'],
-        detail: 'Time a jump cleanly over an incoming low tackler — Jumping & Agility decide whether you clear them cleanly.'
-      },
-      {
-        action: 'QB Feet-First Slide or Dive',
-        buttons: ['SLIDE / DIVE', 'SWIPE RIGHT', 'F / Enter'],
-        detail: 'As a scrambling QB past the line, hit SLIDE to protect yourself (late diving defenders get flagged!). With RB/WR, DIVE for extra yardage.'
+        action: 'Juke, Hurdle & Slide / Dive',
+        buttons: ['JUKE ▲ / ▼', 'HURDLE', 'SLIDE / DIVE'],
+        detail: 'Swipe up/down or tap JUKE to make defenders miss, tap HURDLE to leap low tacklers, or tap SLIDE / DIVE to finish runs cleanly.'
       }
     ]
   },
   {
     id: 4,
-    shortLabel: '4. Defense & Picks',
-    title: 'Real Defense, Sheds & Interceptions',
-    subtitle: 'Track the sky-blue pass target, time your Ball-Hawk leap, and jump passing lanes.',
+    shortLabel: '4. Defense & Designer',
+    title: 'Defense Play Designer, Picks & Sheds',
+    subtitle: 'Call shells and blitzes, draw defensive assignments twice a quarter, and jump routes.',
     icon: <Shield className="w-5 h-5 text-sky-400" />,
     accentColor: 'border-sky-400/50 bg-sky-500/10 text-sky-300',
-    tip: 'When the CPU throws a pass, a glowing sky-blue PICK / LEAP ring appears where the ball will land. Sprint inside it and press PICK / LEAP (Space) right as the ball arrives for an interception!',
+    tip: 'When the opponent throws a pass, sprint into the glowing sky-blue target ring and tap PICK / LEAP right as the football arrives.',
     controls: [
       {
-        action: 'Steer & Switch Defender',
-        buttons: ['DRAG / WASD', 'TAP PLAYER', 'SWITCH', 'Tab'],
-        detail: 'Steer your highlighted defender manually. Tap any defender on turf or hit SWITCH (Tab) to jump to the nearest player.'
+        action: 'Defense Pro Play Designer (2/Qtr)',
+        buttons: ['DESIGN (2/QTR)', 'SHELL / SHADE', 'QB SPY', 'DRAW BLITZ/ZONE'],
+        detail: 'Set coverage shell (Cover 1/2/3/4/Zero), cushion or press, shade inside/outside, toggle QB Spy, or draw custom blitz lanes and zone drops right on turf.'
       },
       {
-        action: 'Ball-Hawk Pick & Swat',
-        buttons: ['PICK / LEAP', 'TAP BALL ZONE', 'Space'],
-        detail: 'While the pass is airborne, press PICK / LEAP to lunge toward the sky-blue landing zone and high-point the interception.'
+        action: 'Switch Defender & Ball-Hawk',
+        buttons: ['SWITCH', 'TAP DEFENDER', 'PICK / LEAP'],
+        detail: 'Tap any defender or press SWITCH to take control nearest the ball. Tap PICK / LEAP inside the blue pass circle to swat or intercept.'
       },
       {
-        action: 'Shed Offensive Linemen',
-        buttons: ['SHED', 'SWIPE UP / DOWN', 'Q / E'],
-        detail: 'When engaged by a blocker (amber BLOCKED! alert), hit SHED to rip past the OL and pressure the quarterback.'
-      },
-      {
-        action: 'Hit-Stick Diving Tackle',
-        buttons: ['HIT-STICK', 'SWIPE AT CARRIER', 'F / Enter'],
-        detail: 'Launch a hard diving tackle to force fumbles — just do not dive into a sliding QB or throw-released QB!'
+        action: 'Shed Blockers & Hit-Stick',
+        buttons: ['SHED', 'SWIPE BACK & FORTH', 'HIT-STICK'],
+        detail: 'Swipe back and forth or tap SHED when blocked to disengage offensive linemen, and tap HIT-STICK for big tackles.'
       }
     ]
   },
   {
     id: 5,
-    shortLabel: '5. Flags & Reviews',
-    title: 'Two-Way Penalties, Challenges & Replays',
-    subtitle: 'Refs call fouls on BOTH teams — and close calls go under the Booth Review hood.',
-    icon: <Flag className="w-5 h-5 text-rose-400" />,
+    shortLabel: '5. Kicking, Clock & Playoffs',
+    title: 'Dual-Stage FGs, Running Clock & Playoffs',
+    subtitle: 'Nail two-step field goals, manage two-minute warnings, and fight through every playoff round.',
+    icon: <Target className="w-5 h-5 text-rose-400" />,
     accentColor: 'border-rose-400/50 bg-rose-500/10 text-rose-300',
-    tip: 'Penalties now cut both ways: Illegal Forward Pass, Offensive Holding, Roughing the Passer, Unnecessary Roughness on slides, and Defensive Pass Interference apply to both YOU and the CPU.',
+    tip: 'The clock keeps running between plays unless you run out of bounds, call a timeout, hit the Two-Minute Warning, punt, score, or commit a penalty.',
     controls: [
       {
-        action: 'Accept or Decline Flags',
-        buttons: ['ACCEPT PENALTY', 'DECLINE PENALTY'],
-        detail: 'Flags show whether the foul is on YOUR TEAM or OPPONENT. Accept yardage & auto first downs, or decline to keep the play result.'
+        action: '2-Stage Field Goal Meter',
+        buttons: ['1/2 LOCK AIM', '2/2 SET POWER'],
+        detail: 'First tap locks your horizontal aim line against stadium wind; second tap locks kick power in the green sweet spot.'
       },
       {
-        action: 'Coach Challenge Flag',
-        buttons: ['CHALLENGE (2)', 'RED FLAG'],
-        detail: 'On tight sideline catches, 4th-down spots, or 1-yard line stops, throw the red flag pre-snap to trigger a slow-mo Booth Review.'
+        action: 'Running Clock & Challenges',
+        buttons: ['LIVE / STOP CLOCK', 'CHALLENGE (2)', 'ACCEPT / DECLINE FLAG'],
+        detail: 'Watch the scorebug clock badge (LIVE vs STOP), manage timeouts & 2-minute stops, and challenge tight spots pre-snap.'
       },
       {
-        action: 'Instant Replays',
-        buttons: ['REPLAY', '0.5X / 1.0X', 'SKIP'],
-        detail: 'Big plays, TDs, and turnovers replay automatically, or tap REPLAY pre-snap to rewatch the previous snap.'
+        action: 'Playoffs Clinched & Full Postseason',
+        buttons: ['YOUR PLAYOFF ROAD', 'PLAY EVERY ROUND'],
+        detail: 'Making the postseason triggers PLAYOFFS CLINCHED! Play every single round—from Wild Card (#2–#7) or Divisional after #1 Bye—all the way to the title.'
       }
     ]
   },
   {
     id: 6,
-    shortLabel: '6. Roster & Slot Shop',
-    title: 'Roster Stats, Practice & In-Slot Shop',
-    subtitle: 'Everything you buy or train in the Slot Shop works directly on the field.',
+    shortLabel: '6. Shop, Cap & Cards',
+    title: 'Crazers Purchases, Salary Cap & Career Cards',
+    subtitle: 'Spend Crazers anywhere while keeping cap compliance and tracking lifetime defensive & offensive stats.',
     icon: <ShoppingBag className="w-5 h-5 text-emerald-400" />,
     accentColor: 'border-emerald-400/50 bg-emerald-500/10 text-emerald-300',
-    tip: 'The Crazers Shop lives strictly inside your active Franchise Save Slot so every player pack, attribute boost, stadium upgrade, and drip gear piece attaches to that exact slot.',
+    tip: 'Tap any player card on your Roster or Draft Board to open full Season vs. Career stats — including Tackles, TFL, Sacks, INTs, and Forced Fumbles on defense.',
     controls: [
       {
-        action: 'Slot-Scoped Crazers Shop',
-        buttons: ['SHOP BUTTON (TOP BAR)', 'ELITE PACKS', 'SWAG GEAR'],
-        detail: 'Open Shop from the top header inside any loaded Save Slot. Swag Gear (Visors, Gloves, Arm Sleeves, High Socks) renders live on your player sprites!'
+        action: 'Cap-Safe Crazers Purchases',
+        buttons: ['500 CRZ -> +$100M CAP', '300 CRZ -> 1ST RD PICK', 'FREE AGENCY'],
+        detail: 'Expand your salary cap by $100M for 500 Crazers, buy up to 10 extra 1st-round picks/year for 300 Crazers, or sign players & coaches with Crazers inside cap space.'
       },
       {
-        action: 'Roster & League Stats',
-        buttons: ['ROSTER', 'LEADERS & HOF'],
-        detail: 'Inspect full offense & defense stats for every player (formatted J. Allen), promote bench players, or boost attributes directly.'
+        action: 'Full Player Cards (Offense & Defense)',
+        buttons: ['TAP PLAYER CARD', 'SEASON VS CAREER'],
+        detail: 'Click any player to compare current season totals against full career stats (GP, TKL, TFL, SCK, INT, FF, TD for defenders + passing/rushing/receiving).'
       },
       {
-        action: 'Practice Academy',
-        buttons: ['PRACTICE', 'PASSING / AGILITY / DEFENSE / KICK'],
-        detail: 'Earn free Crazers and fill Skill XP bars to permanently +1 attributes for players inside your current Save Slot.'
+        action: 'Practice & Live Gear',
+        buttons: ['PRACTICE', 'SLOT SHOP', 'SWAG GEAR'],
+        detail: 'Earn Crazers in touch drills, permanently upgrade +1 stats, and equip visors, gloves, sleeves, and socks visible on-field.'
       }
     ]
   }
@@ -226,14 +211,14 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ onClose }) => {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-xl font-black font-athletic text-white tracking-wide truncate">
-                  HOW TO PLAY CRAZYFOOTBALL
+                  CRAZYFOOTBALL v2.0.0 MOBILE GUIDE
                 </h2>
                 <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-pixel text-[9px] shrink-0">
                   {stepIdx + 1}/{GUIDE_STEPS.length}
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 font-athletic truncate">
-                Interactive Controls, Defense Picks, Penalties &amp; Franchise Walkthrough
+                Touch Controls, Play Designers, Dual-Stage FGs, Playoffs &amp; Franchise Walkthrough
               </p>
             </div>
           </div>
@@ -262,7 +247,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ onClose }) => {
           </div>
         </div>
 
-        {/* Interactive Step Pills */}
+        {/* Interactive Step Tabs */}
         <div className="flex items-center gap-1.5 px-4 sm:px-6 py-2.5 bg-slate-950/60 border-b border-slate-800 overflow-x-auto">
           {GUIDE_STEPS.map((s, idx) => (
             <button
@@ -303,7 +288,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ onClose }) => {
             </div>
           </div>
 
-          {/* Visual Button & Action Cards */}
+          {/* Visual Button & Gesture Cards */}
           <div className="space-y-2.5">
             {step.controls.map(ctrl => (
               <div
@@ -333,7 +318,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ onClose }) => {
           </div>
 
           <div className="bg-slate-950/90 border border-sky-500/35 rounded-xl p-3.5 text-xs sm:text-sm text-sky-200 leading-relaxed">
-            <strong className="text-sky-300 uppercase font-athletic tracking-wider">Pro Tip:</strong>{' '}
+            <strong className="text-sky-300 uppercase font-athletic tracking-wider">Coach Tip:</strong>{' '}
             {step.tip}
           </div>
         </div>
