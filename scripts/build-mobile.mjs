@@ -563,7 +563,6 @@ function patchIosAppIcons() {
   const storyboardPath = path.join(rootDir, 'ios', 'App', 'App', 'Base.lproj', 'LaunchScreen.storyboard');
   if (fs.existsSync(storyboardPath)) {
     let sb = fs.readFileSync(storyboardPath, 'utf8');
-    sb = sb.replace(/systemBackgroundColor/g, 'customColorSpace');
     sb = sb.replace(
       /<color\s+key="backgroundColor"[^>]*\/>/g,
       '<color key="backgroundColor" red="0.02" green="0.031" blue="0.067" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>'
