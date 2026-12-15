@@ -1,0 +1,212 @@
+name: Build CRAZYFOOTBALL APK & IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: node scripts/build-mobile.mjs --platform=android --skip-build
+
+      - name: Build Android APK (Signed Release if Keystore Secrets Provided, Else Debug)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p artifacts
+          cd android
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="$(mktemp)"
+            trap 'rm -f "$KEYSTORE_FILE"' EXIT
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$KEYSTORE_FILE" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk ../artifacts/CRAZYFOOTBALL-Android.apk
+            echo "ANDROID_BUILD_TYPE=Signed Release APK" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../artifacts/CRAZYFOOTBALL-Android.apk
+            echo "ANDROID_BUILD_TYPE=Debug Sideload APK (add ANDROID_KEYSTORE_* secrets for Play Store release signing)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Upload CRAZYFOOTBALL-Android.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-Android-APK
+          path: artifacts/CRAZYFOOTBALL-Android.apk
+          retention-days: 30
+
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: node scripts/build-mobile.mjs --platform=ios --skip-build
+
+      - name: Install CocoaPods if Podfile present
+        run: |
+          if [ -f ios/App/Podfile ]; then
+            cd ios/App && pod install
+          fi
+
+      - name: Build iOS App & Package Unsigned IPA (Sign Externally for App Store)
+        run: |
+          rm -rf build/derived Payload artifacts
+          mkdir -p artifacts Payload
+          if [ -f ios/App/Podfile ] && [ -d ios/App/App.xcworkspace ]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination "generic/platform=iOS" \
+              -derivedDataPath "$(pwd)/build/derived" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          else
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination "generic/platform=iOS" \
+              -derivedDataPath "$(pwd)/build/derived" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          fi
+
+          APP_PATH=$(find build/derived/Build/Products -maxdepth 3 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: Built .app bundle not found in build/derived/Build/Products"
+            find build/derived -maxdepth 4 || true
+            exit 1
+          fi
+          cp -R "$APP_PATH" Payload/
+          zip -r -y artifacts/CRAZYFOOTBALL-iOS.ipa Payload
+
+      - name: Upload CRAZYFOOTBALL-iOS.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-iOS-IPA
+          path: artifacts/CRAZYFOOTBALL-iOS.ipa
+          retention-days: 30
+
+  publish-release:
+    name: Publish Direct APK & IPA Release (No .zip)
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-Android-APK
+          path: direct-downloads
+
+      - name: Download iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: CRAZYFOOTBALL-iOS-IPA
+          path: direct-downloads
+
+      - name: Verify Uncompressed APK & IPA Binaries
+        run: |
+          ls -lh direct-downloads/
+          test -f direct-downloads/CRAZYFOOTBALL-Android.apk
+          test -f direct-downloads/CRAZYFOOTBALL-iOS.ipa
+
+      - name: Publish Direct Uncompressed APK & IPA to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: CRAZYFOOTBALL v2.0.0 (Direct APK & IPA)
+          draft: false
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            ## CRAZYFOOTBALL v2.0.0 Official Mobile Release
+
+            Direct binary files (NO `.zip` wrapper):
+            - **Android APK:** [`CRAZYFOOTBALL-Android.apk`](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-Android.apk)
+            - **iOS IPA:** [`CRAZYFOOTBALL-iOS.ipa`](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-iOS.ipa)
+
+            ### Build & Signing Notes
+            - **Android:** Debug sideloadable build by default, or Release signed when `ANDROID_KEYSTORE_*` repository secrets are configured.
+            - **iOS:** Unsigned Release bundle for AltStore/Sideloadly; sign with your Apple Developer certificate & provisioning profile in Xcode for App Store distribution.
+          files: |
+            direct-downloads/CRAZYFOOTBALL-Android.apk
+            direct-downloads/CRAZYFOOTBALL-iOS.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Remove Zipped Workflow Artifacts & Output Direct Download Links
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARTIFACT_IDS=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id')
+          for id in $ARTIFACT_IDS; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
+          done
+
+          {
+            echo "## CRAZYFOOTBALL v2.0.0 Direct Mobile Downloads (Plain .apk & .ipa — No .zip)"
+            echo ""
+            echo "- **Android (.apk):** [Download CRAZYFOOTBALL-Android.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-Android.apk)"
+            echo "- **iOS (.ipa):** [Download CRAZYFOOTBALL-iOS.ipa](https://github.com/${{ github.repository }}/releases/download/v2.0.0/CRAZYFOOTBALL-iOS.ipa)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
